@@ -51,10 +51,14 @@ function probeGPU() {
 }
 
 const colX = (c) => -2.2 + c * 0.25
-// Broches alignées sur les modèles réels (1 unité = 2 cm).
-const dPin = (n) => [-4.78 + n * 0.125, 0.68, -1.0]
-const P5V = [-4.48, 0.73, 1.15]
-const PGND = [-4.355, 0.73, 1.15]
+// Prises des barrettes relevées sur le modèle réel de l'Arduino : les fils entrent dans les trous.
+const DIG_X = [-4.845, -4.715, -4.585, -4.465, -4.335, -4.205, -4.075, -3.955, -3.895, -3.765, -3.645, -3.515, -3.385, -3.265] // D0 → D13
+const PWR_X = [-5.335, -5.205, -5.075, -4.955, -4.825, -4.695, -4.565, -4.445, -4.315, -4.185, -4.065, -3.945, -3.815, -3.695, -3.565, -3.435, -3.305, -3.185]
+const PWR_LABELS = ['NC', 'IOREF', 'RESET', '3V3', '5V', 'GND', 'GND', 'VIN', 'NC', 'NC', 'A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'SDA', 'SCL']
+const SOCK_IN = 0.585 // le bout du fil descend dans la prise (haut des barrettes : 0,66)
+const dPin = (n) => [DIG_X[n], SOCK_IN, -1.005]
+const P5V = [PWR_X[4], SOCK_IN, 1.405]
+const PGND = [PWR_X[5], SOCK_IN, 1.405]
 const lcdPin = (n) => [1.4375 - (n - 1) * 0.1275, 0.575, -0.17]
 
 function mesh(geo, material, x = 0, y = 0, z = 0) {
@@ -80,14 +84,16 @@ function canvasTexture(width, height, draw) {
 function breadboardTexture() {
   const K = 2 // 2048 × 664 : trous et repères nets même de près
   return canvasTexture(1024 * K, 332 * K, (ctx, W, H) => {
-    const X = (wx) => ((wx - 1.4 + 4.07) / 8.14) * W
-    const Y = (wz) => ((wz + 1.12) / 2.64) * H
+    // Mappage UV réel du GLB : u = (x + 4,13) / 8,26 et v = (z + 1,37) / 2,74, inversé sur le canevas.
+    // Les trous dessinés coïncident ainsi avec les points d'arrivée des fils (colX, RAIL, ROWS).
+    const X = (wx) => ((wx - BB.x + 4.13) / 8.26) * W
+    const Y = (wz) => ((1.37 - (wz - BB.z)) / 2.74) * H
     ctx.fillStyle = '#f7f3eb'
     ctx.fillRect(0, 0, W, H)
 
     // Gorge centrale
-    const gy0 = Y(0.06)
-    const gy1 = Y(0.34)
+    const gy0 = Math.min(Y(0.06), Y(0.34))
+    const gy1 = Math.max(Y(0.06), Y(0.34))
     ctx.fillStyle = '#e7e1d4'
     ctx.fillRect(0, gy0, W, gy1 - gy0)
     ctx.strokeStyle = '#cbc3b2'
@@ -105,6 +111,17 @@ function breadboardTexture() {
     ctx.lineTo(W, (gy0 + gy1) / 2)
     ctx.stroke()
 
+    // Texte lisible depuis la caméra du guide (le canevas est vu à l'envers par rapport à la plaque).
+    const text = (str, px, py, font, align = 'center') => {
+      ctx.save()
+      ctx.translate(X(px), Y(py))
+      ctx.scale(1, -1)
+      ctx.font = font
+      ctx.textAlign = align
+      ctx.textBaseline = 'middle'
+      ctx.fillText(str, 0, 0)
+      ctx.restore()
+    }
     // Rails d'alimentation
     const rails = [
       [RAIL.topPlus, '#d9534a', '+'],
@@ -112,8 +129,6 @@ function breadboardTexture() {
       [RAIL.botPlus, '#d9534a', '+'],
       [RAIL.botMinus, '#3f7fd0', '−'],
     ]
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
     for (const [z, color, sign] of rails) {
       const y = Y(z)
       ctx.strokeStyle = color
@@ -125,8 +140,8 @@ function breadboardTexture() {
       ctx.stroke()
       ctx.globalAlpha = 1
       ctx.fillStyle = color
-      ctx.font = `bold ${14 * K}px monospace`
-      ctx.fillText(sign, 18 * K, y + 0.5 * K)
+      text(sign, -2.56, z, `bold ${14 * K}px monospace`)
+      text(sign, 5.34, z, `bold ${14 * K}px monospace`)
     }
 
     // Trous
@@ -142,21 +157,21 @@ function breadboardTexture() {
     }
     for (let c = 0; c < 30; c++) {
       const x = X(colX(c))
-      for (const z of [RAIL.topPlus, RAIL.topMinus, RAIL.botPlus, RAIL.botMinus]) hole(x, Y(z), 3)
-      for (const z of ROWS) hole(x, Y(z), 3.4)
+      // Trous légèrement plus larges que le fil (rayon 0,03) pour qu'on le voie entrer dedans.
+      for (const z of [RAIL.topPlus, RAIL.topMinus, RAIL.botPlus, RAIL.botMinus]) hole(x, Y(z), 4.6)
+      for (const z of ROWS) hole(x, Y(z), 4.8)
     }
 
     // Repères
     ctx.fillStyle = '#9a8f7c'
-    ctx.font = `bold ${9 * K}px monospace`
     for (const c of [0, 4, 9, 14, 19, 24, 29]) {
-      ctx.fillText(String(c + 1), X(colX(c)), Y(-0.82))
-      ctx.fillText(String(c + 1), X(colX(c)), Y(1.2))
+      text(String(c + 1), colX(c), -0.82, `bold ${9 * K}px monospace`)
+      text(String(c + 1), colX(c), 1.2, `bold ${9 * K}px monospace`)
     }
     const letters = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j']
     ROWS.forEach((z, i) => {
-      ctx.fillText(letters[i], 38 * K, Y(z) + 0.5 * K)
-      ctx.fillText(letters[i], W - 38 * K, Y(z) + 0.5 * K)
+      text(letters[i], -2.44, z, `bold ${9 * K}px monospace`)
+      text(letters[i], 5.24, z, `bold ${9 * K}px monospace`)
     })
   })
 }
@@ -224,6 +239,129 @@ function arduinoTexture() {
     ctx.font = 'bold 9px monospace'
     ctx.textAlign = 'left'
     ctx.fillText('PinPilot · UNO R3', X(-1.35), Y(0.62))
+  })
+}
+
+// PCB de l'Arduino réel : redessiné en 2048 px sur le mappage UV du GLB.
+// L'original du modèle (JPEG 1024 px) devient flou dès qu'on zoome sur la carte.
+function arduinoPcbTexture() {
+  return canvasTexture(2048, 2048, (ctx, W, H) => {
+    // Coordonnées locales de la carte (origine au centre du circuit imprimé).
+    const X = (lx) => ((lx + 1.72) / 3.44) * W
+    const Y = (lz) => ((1.33 - lz) / 2.66) * H
+    const TRACE = '#3c77d0'
+    const TRACE2 = '#3366bd'
+    const SILK = '#eef4ff'
+    const GOLD = '#d9ae52'
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
+    ctx.fillStyle = '#1f4a99'
+    ctx.fillRect(0, 0, W, H)
+
+    const line = (pts, width = 7, color = TRACE, alpha = 0.9) => {
+      ctx.globalAlpha = alpha
+      ctx.strokeStyle = color
+      ctx.lineWidth = width
+      ctx.beginPath()
+      pts.forEach(([lx, lz], i) => (i ? ctx.lineTo(X(lx), Y(lz)) : ctx.moveTo(X(lx), Y(lz))))
+      ctx.stroke()
+      ctx.globalAlpha = 1
+    }
+    const gold = (lx, lz, r) => {
+      ctx.fillStyle = GOLD
+      ctx.beginPath()
+      ctx.arc(X(lx), Y(lz), r, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = '#123a7e'
+      ctx.beginPath()
+      ctx.arc(X(lx), Y(lz), r * 0.42, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = 'rgba(255,255,255,0.22)'
+      ctx.beginPath()
+      ctx.arc(X(lx) - r * 0.25, Y(lz) - r * 0.3, r * 0.3, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    const outline = (x0, z0, x1, z1, r = 0.03) => {
+      ctx.globalAlpha = 0.85
+      ctx.strokeStyle = SILK
+      ctx.lineWidth = 5
+      ctx.beginPath()
+      ctx.roundRect(X(x0), Y(z1), X(x1) - X(x0), Y(z0) - Y(z1), r * W / 3.44)
+      ctx.stroke()
+      ctx.globalAlpha = 1
+    }
+
+    // Pistes : bus numérique des prises D0–D13 vers le boîtier DIP.
+    DIG_X.forEach((wx, i) => {
+      const lx = wx - ARDUINO.x
+      const tx = -0.84 + i * 0.132
+      line([[lx, -1.17], [lx, -0.95], [tx, -0.7], [tx, -0.24]], 7, TRACE, 0.88)
+      gold(tx, -0.2, 9)
+    })
+    // Bus du bas du boîtier vers la zone d'alimentation et l'ICSP.
+    for (let j = 0; j < 10; j++) {
+      const sx = -0.72 + j * 0.128
+      const ex = 0.18 + j * 0.15
+      const ez = 0.86 - (j % 3) * 0.07
+      line([[sx, 0.24], [sx, 0.44], [ex, ez - (ex - sx) * 0.25], [ex, ez]], 6, TRACE2, 0.82)
+      gold(ex, ez, 8)
+    }
+    // Bus analogique (A0–A5, SDA, SCL) vers le bord droit.
+    PWR_X.slice(10).forEach((wx, i) => {
+      const lx = wx - ARDUINO.x
+      const ex = 1.58 - (i % 2) * 0.08
+      const ez = 0.86 - i * 0.07
+      line([[lx, 1.15], [lx, 0.98], [ex, ez]], 6, TRACE, 0.8)
+      gold(ex, ez, 8)
+    })
+    // Zone USB / alimentation à gauche.
+    line([[-1.45, -0.58], [-1.15, -0.58], [-0.96, -0.39], [-0.96, -0.24]], 6, TRACE2, 0.8)
+    line([[-1.45, -0.45], [-1.22, -0.45], [-0.9, -0.13], [-0.78, 0.22]], 6, TRACE2, 0.8)
+    line([[-1.45, 0.6], [-1.2, 0.6], [-1.04, 0.46], [-0.92, 0.46]], 6, TRACE2, 0.8)
+    gold(-0.78, 0.22, 8)
+    line([[1.375, 0.14], [1.375, 0.34], [1.36, 0.52], [1.2, 0.68]], 6, TRACE, 0.8)
+    line([[1.505, -0.14], [1.58, -0.22], [1.58, -0.52], [1.3, -0.8]], 6, TRACE, 0.8)
+
+    // Pastilles dorées des prises (visibles entre les blocs de barrettes).
+    DIG_X.forEach((wx) => gold(wx - ARDUINO.x, -1.005 - ARDUINO.z, 14))
+    PWR_X.forEach((wx) => gold(wx - ARDUINO.x, 1.405 - ARDUINO.z, 14))
+    for (const cx of [1.375, 1.505]) for (const cz of [-0.135, -0.01, 0.115]) gold(cx, cz, 13)
+    for (const cx of [-0.665, -0.535]) for (const cz of [-1.0, -0.885]) gold(cx, cz, 13)
+
+    // Sérigraphie blanche : contours, logo, repères de broches.
+    outline(-0.94, -0.24, 0.99, 0.24, 0.06)
+    outline(-1.17, 0.61, -0.42, 1.09, 0.05)
+    outline(-1.56, -0.9, -0.26, 0.74, 0.05)
+    ctx.globalAlpha = 0.85
+    ctx.strokeStyle = SILK
+    ctx.lineWidth = 5
+    ctx.beginPath()
+    ctx.arc(X(-0.705), Y(0.545), 0.2 * (W / 3.44), 0, Math.PI * 2)
+    ctx.stroke()
+    ctx.globalAlpha = 1
+    ctx.fillStyle = SILK
+    // Le canevas est vu à l'envers par rapport à la carte (la caméra du guide regarde depuis +z) :
+    // le texte est dessiné dans le repère « carte vue de dessus » (x vers la droite, z vers le bas)
+    // pour être lisible à l'écran.
+    const text = (str, px, py, font, align = 'left', angle = 0) => {
+      ctx.save()
+      ctx.translate(X(px), Y(py))
+      ctx.scale(1, -1)
+      ctx.rotate(angle)
+      ctx.font = font
+      ctx.textAlign = align
+      ctx.textBaseline = 'alphabetic'
+      ctx.fillText(str, 0, 0)
+      ctx.restore()
+    }
+    text('ARDUINO', 0.95, 0.93, 'bold 38px sans-serif')
+    text('UNO', 0.93, 0.65, '900 112px sans-serif')
+    text('R3', 1.4, 0.65, 'bold 28px monospace')
+    text('DIGITAL (PWM~)', -1.66, -1.06, 'bold 30px sans-serif')
+    const pwm = new Set([3, 5, 6, 9, 10, 11])
+    DIG_X.forEach((wx, i) => text((pwm.has(i) ? '~' : '') + i, wx - ARDUINO.x, -1.06, 'bold 32px sans-serif', 'center'))
+    PWR_LABELS.forEach((label, i) => text(label, PWR_X[i] - ARDUINO.x - 0.045, 0.32, 'bold 30px monospace', 'left', Math.PI / 2))
+    text('ICSP', 1.43, 0.25, 'bold 28px monospace', 'left', Math.PI / 2)
   })
 }
 
@@ -328,10 +466,10 @@ function buildLCD() {
 
 /* ---------- Modèles 3D réels (GLB) ---------- */
 
-function prepareModel(group, maxAniso, lowPower) {
+function prepareModel(group, maxAniso) {
   group.traverse((o) => {
     if (!o.isMesh) return
-    o.castShadow = !lowPower
+    o.castShadow = true
     o.receiveShadow = true
     const mats = Array.isArray(o.material) ? o.material : [o.material]
     for (const m of mats) {
@@ -344,17 +482,29 @@ function prepareModel(group, maxAniso, lowPower) {
   })
 }
 
-async function buildRealArduino(maxAniso, lowPower) {
+async function buildRealArduino(maxAniso) {
   const model = await loadModel('arduino')
   model.scale.setScalar(50) // modèle en mètres : 1 unité = 2 cm
   model.position.set(ARDUINO.x, 0, ARDUINO.z)
   const g = new THREE.Group()
   g.add(model)
-  prepareModel(g, maxAniso, lowPower)
+  prepareModel(g, maxAniso)
+  // PCB redessiné en 2048 px (l'original 1024 du GLB est flou quand on zoome sur la carte).
+  const pcbTex = arduinoPcbTexture()
+  pcbTex.anisotropy = maxAniso
+  g.traverse((o) => {
+    if (o.isMesh && o.material && o.material.name === 'PCB_Blue') {
+      o.material.map = pcbTex
+      o.material.color.set(0xffffff)
+      o.material.roughness = 0.42
+      o.material.metalness = 0
+      o.material.needsUpdate = true
+    }
+  })
   return g
 }
 
-async function buildRealLCD(maxAniso, lowPower) {
+async function buildRealLCD(maxAniso) {
   const model = await loadModel('lcd')
   const inner = new THREE.Group()
   inner.add(model)
@@ -371,11 +521,11 @@ async function buildRealLCD(maxAniso, lowPower) {
   pivot.position.set(LCD_CENTER.x - center.x, LCD_CENTER.y - center.y, LCD_CENTER.z - center.z)
   const g = new THREE.Group()
   g.add(pivot)
-  prepareModel(g, maxAniso, lowPower)
+  prepareModel(g, maxAniso)
   return g
 }
 
-async function buildRealBreadboard(bbTex, maxAniso, lowPower) {
+async function buildRealBreadboard(bbTex, maxAniso) {
   const model = await loadModel('breadboard')
   // On ne garde que la plaque nue : puce, fils, LED, bouton et résistance du fichier sont retirés.
   const meshes = []
@@ -396,7 +546,7 @@ async function buildRealBreadboard(bbTex, maxAniso, lowPower) {
   // Même emprise que la plaque procédurale ; épaisseur ramenée à 0,22 pour garder les fils alignés.
   g.scale.set(50, 0.22 / 0.009, 50)
   g.position.set(BB.x, 0, BB.z)
-  prepareModel(g, maxAniso, lowPower)
+  prepareModel(g, maxAniso)
   return g
 }
 
@@ -406,7 +556,7 @@ const LED_SCENE = [
   [1.05, 'LED_Off_Yellow', { color: 0xffd23a, emissive: 0xe0a008, emissiveIntensity: 0.85 }],
   [2.05, 'LED_Red', null],
 ]
-async function buildRealLeds(maxAniso, lowPower) {
+async function buildRealLeds(maxAniso) {
   const model = await loadModel('leds')
   const lens = {}
   model.traverse((o) => {
@@ -429,15 +579,13 @@ async function buildRealLeds(maxAniso, lowPower) {
       mat.emissive.setHex(tweak.emissive)
     }
     const led = mesh(geo, mat, x, 0.34, 0.82)
-    led.castShadow = !lowPower
     g.add(led)
     for (const s of [-1, 1]) {
       const leg = mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.26, 10), MAT.metal, x + s * 0.0635, 0.22, 0.82)
-      leg.castShadow = !lowPower
       g.add(leg)
     }
   }
-  prepareModel(g, maxAniso, lowPower)
+  prepareModel(g, maxAniso)
   return g
 }
 
@@ -458,17 +606,33 @@ function arc(p0, p1, lift) {
 
 const route = (p0, via, p1) => [p0, ...via, p1]
 
-function buildWire(colorHex, points, stepIndex, lowPower) {
-  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.5)
-  const segs = Math.max(lowPower ? 14 : 24, Math.round(curve.getLength() * (lowPower ? 5 : 8)))
-  const geo = new THREE.TubeGeometry(curve, segs, 0.031, lowPower ? 6 : 10, false)
+// Un fil qui arrive sur un trou de la breadboard y descend à la verticale (au lieu de s'arrêter dessus).
+function plugBreadboard(points) {
+  const pts = points.map((p) => [p[0], p[1], p[2]])
+  const plug = (idx, at) => {
+    const p = pts[idx]
+    // Seuls les points d'arrivée des fils dans la breadboard sont à y = 0,24 (trous des rails).
+    if (!(p[1] > 0.12 && p[1] <= 0.26)) return
+    p[1] = 0.155 // sous la surface de la plaque (0,22) : le fil entre dans le trou
+    pts.splice(at, 0, [p[0], 0.42, p[2]])
+  }
+  plug(pts.length - 1, pts.length - 1)
+  plug(0, 1)
+  return pts
+}
+
+function buildWire(colorHex, points, stepIndex, software) {
+  const pts = plugBreadboard(points)
+  const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.5)
+  const segs = Math.max(software ? 16 : 24, Math.round(curve.getLength() * 8))
+  const geo = new THREE.TubeGeometry(curve, segs, 0.03, software ? 8 : 10, false)
   const material = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.38, metalness: 0.05, transparent: true, opacity: 1 })
   const group = new THREE.Group()
   const tube = new THREE.Mesh(geo, material)
-  tube.castShadow = !lowPower
+  tube.castShadow = true
   group.add(tube)
-  const capGeo = new THREE.SphereGeometry(0.044, lowPower ? 8 : 14, lowPower ? 6 : 10)
-  for (const p of [points[0], points[points.length - 1]]) {
+  const capGeo = new THREE.SphereGeometry(0.042, software ? 10 : 14, software ? 8 : 10)
+  for (const p of [pts[0], pts[pts.length - 1]]) {
     const cap = new THREE.Mesh(capGeo, material)
     cap.position.set(...p)
     group.add(cap)
@@ -477,17 +641,17 @@ function buildWire(colorHex, points, stepIndex, lowPower) {
   return group
 }
 
-function buildWires(lowPower) {
+function buildWires(software) {
   const wires = []
-  const add = (step, color, pts) => wires.push(buildWire(WIRE[color], pts, step, lowPower))
-  // Arrivée sur une broche Arduino : on passe au-dessus de la barrette, par l'arrière.
-  const overPin = (p) => [p[0], 0.76, -1.2]
+  const add = (step, color, pts) => wires.push(buildWire(WIRE[color], pts, step, software))
+  // Arrivée sur une broche Arduino : le fil passe au-dessus de la barrette puis entre à la verticale dans la prise.
+  const overPin = (p) => [[p[0], 0.86, p[2] - 0.17], [p[0], 0.9, p[2]]]
   // Départ d'une broche du LCD : on descend devant l'écran puis on passe sous la carte (y < 0,45).
   const under = (p, xRail, zRail) => route(p, [[p[0], 0.3, -0.1], [xRail, 0.26, -0.62]], [xRail, 0.24, zRail])
 
   // Étape 2 : alimentation de la breadboard
-  add(1, 'red', route(P5V, [[-4.48, 0.92, 1.45], [-3.3, 0.62, 1.86], [-3.02, 0.56, 0.3], [-3.02, 0.5, -1.32], [-2.2, 0.36, -1.12]], [colX(0), 0.24, RAIL.topPlus]))
-  add(1, 'black', route(PGND, [[-4.355, 0.92, 1.4], [-3.46, 0.52, 1.74], [-3.2, 0.46, 0.3], [-3.2, 0.42, -1.24], [-2.2, 0.32, -0.96]], [colX(0), 0.24, RAIL.topMinus]))
+  add(1, 'red', route(P5V, [[P5V[0], 0.86, P5V[2]], [P5V[0] + 0.12, 0.98, 1.6], [-3.9, 0.82, 1.88], [-3.3, 0.62, 1.86], [-3.02, 0.56, 0.3], [-3.02, 0.5, -1.32], [-2.2, 0.5, -1.2]], [colX(0), 0.24, RAIL.topPlus]))
+  add(1, 'black', route(PGND, [[PGND[0], 0.84, PGND[2]], [PGND[0] + 0.1, 0.95, 1.6], [-3.95, 0.78, 1.8], [-3.46, 0.52, 1.74], [-3.2, 0.46, 0.3], [-3.2, 0.42, -1.24], [-2.2, 0.44, -1.08]], [colX(0), 0.24, RAIL.topMinus]))
 
   // Étape 3 : alimentation, contraste et rétroéclairage du LCD
   add(2, 'black', under(lcdPin(1), colX(14), RAIL.topMinus))
@@ -506,18 +670,18 @@ function buildWires(lowPower) {
     const p0 = lcdPin(pin)
     const p1 = dPin(d)
     const zBack = -1.42 - i * 0.055
-    add(3, color, route(p0, [[p0[0], 0.3, -0.1], [p0[0], 0.3, -0.82], [p0[0], 0.3, zBack], [(p0[0] + p1[0]) / 2, 0.34 + i * 0.012, zBack - 0.1], [p1[0], 0.3, zBack], overPin(p1)], p1))
+    add(3, color, route(p0, [[p0[0], 0.3, -0.1], [p0[0], 0.3, -0.82], [p0[0], 0.3, zBack], [(p0[0] + p1[0]) / 2, 0.34 + i * 0.012, zBack - 0.1], [p1[0], 0.3, zBack], ...overPin(p1)], p1))
   })
 
   // Étape 5 : DHT11
   add(4, 'red', route([2.3, 0.3, -0.02], [[2.05, 0.34, -0.14], [2.05, 0.4, -0.86]], [colX(18), 0.24, RAIL.topPlus]))
-  add(4, 'yellow', route([2.55, 0.3, -0.02], [[2.05, 0.3, -0.16], [1.9, 0.32, -1.46], [-1.4, 0.38, -1.64], [-4.3, 0.36, -1.5], overPin(dPin(2))], dPin(2)))
+  add(4, 'yellow', route([2.55, 0.3, -0.02], [[2.05, 0.3, -0.16], [1.9, 0.32, -1.46], [-1.4, 0.38, -1.64], [-4.3, 0.36, -1.5], ...overPin(dPin(2))], dPin(2)))
   add(4, 'black', route([2.8, 0.3, -0.02], [[3.08, 0.34, -0.14], [3.08, 0.4, -0.8]], [colX(20), 0.24, RAIL.topMinus]))
 
   // Étape 6 : HC-SR04
   add(5, 'red', route([3.8, 0.3, 0.34], [[3.5, 0.4, 0.28], [3.5, 0.52, -0.6], [3.8, 0.36, -0.98]], [colX(24), 0.24, RAIL.topPlus]))
-  add(5, 'yellow', route([4.05, 0.3, 0.34], [[4.05, 0.32, -0.2], [4.05, 0.34, -1.5], [0, 0.4, -1.72], [-4.1, 0.36, -1.56], overPin(dPin(3))], dPin(3)))
-  add(5, 'blue', route([4.3, 0.3, 0.34], [[4.3, 0.3, -0.25], [4.3, 0.3, -1.58], [0, 0.35, -1.8], [-4.0, 0.32, -1.64], overPin(dPin(4))], dPin(4)))
+  add(5, 'yellow', route([4.05, 0.3, 0.34], [[4.05, 0.32, -0.2], [4.05, 0.34, -1.5], [0, 0.4, -1.72], [-4.1, 0.36, -1.56], ...overPin(dPin(3))], dPin(3)))
+  add(5, 'blue', route([4.3, 0.3, 0.34], [[4.3, 0.3, -0.25], [4.3, 0.3, -1.58], [0, 0.35, -1.8], [-4.0, 0.32, -1.64], ...overPin(dPin(4))], dPin(4)))
   add(5, 'black', arc([4.55, 0.3, 0.34], [colX(27), 0.24, RAIL.botMinus]))
 
   // Étape 7 : LED de diagnostic et résistances
@@ -527,7 +691,7 @@ function buildWires(lowPower) {
     const rRight = [x + 0.29, 0.3, 0.5]
     const anode = [x - 0.0635, 0.3, 0.82]
     const cathode = [x + 0.0635, 0.3, 0.82]
-    add(6, color, route(dPin(d), [overPin(dPin(d)), [rLeft[0], 0.3, -1.5 - i * 0.05], [rLeft[0], 0.3, -0.9], [rLeft[0], 0.3, 0.1]], rLeft))
+    add(6, color, route(dPin(d), [[dPin(d)[0], 0.88, dPin(d)[2]], [dPin(d)[0], 0.96, -1.22], [rLeft[0], 0.34, -1.5 - i * 0.05], [rLeft[0], 0.3, -0.9], [rLeft[0], 0.3, 0.1]], rLeft))
     add(6, color, arc(rRight, anode, 0.26))
     add(6, 'black', arc(cathode, [cathode[0], 0.24, RAIL.botMinus]))
   })
@@ -559,8 +723,8 @@ const STEP_VIEWS = [
 const CALLOUTS = [
   [0, 'Arduino Uno', [-4.55, 0.95, 0.2]],
   [0, 'Breadboard 830', [2.9, 0.55, 1.05]],
-  [1, '5V', [-4.48, 1.0, 1.15]],
-  [1, 'GND', [-4.355, 1.4, 1.15]],
+  [1, '5V', [PWR_X[4], 1.0, 1.405]],
+  [1, 'GND', [PWR_X[5], 1.3, 1.405]],
   [1, 'Rails + / −', [-2.2, 0.55, -1.0]],
   [2, 'LCD 1602', [-0.1, 2.45, -0.5]],
   [2, 'Potentiomètre', [-1.95, 0.95, 0.74]],
@@ -586,17 +750,21 @@ const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) 
 export function createScene({ container, calloutLayer, steps, onFirstFrame, onContextLost }) {
   const gpu = probeGPU()
   if (!gpu.ok) return null
-  const lowPower = gpu.lowPower
+  // Rendu logiciel (SwiftShader, WARP, Basic Render Driver…) : même qualité d'image qu'un GPU,
+  // mais résolution réduite pendant les mouvements puis affinée dès que la caméra se pose.
+  const software = gpu.lowPower
+  const dpr = window.devicePixelRatio || 1
+  // Légère super-résolution pour des bords nets (1,5 à 2×).
+  const fullRatio = Math.min(2, Math.max(1.5, dpr * 1.5))
 
   // Plusieurs tentatives : certains pilotes refusent antialias ou high-performance.
   let renderer = null
-  const attempts = lowPower
-    ? [{ antialias: false, powerPreference: 'default' }]
-    : [
-        { antialias: true, powerPreference: 'high-performance' },
-        { antialias: false, powerPreference: 'default' },
-        { antialias: false, powerPreference: 'low-power' },
-      ]
+  const attempts = [
+    { antialias: true, powerPreference: software ? 'default' : 'high-performance' },
+    { antialias: true, powerPreference: 'default' },
+    { antialias: false, powerPreference: 'default' },
+    { antialias: false, powerPreference: 'low-power' },
+  ]
   for (const opts of attempts) {
     try {
       renderer = new THREE.WebGLRenderer(opts)
@@ -607,9 +775,10 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   }
   if (!renderer) return null
 
-  renderer.setPixelRatio(lowPower ? 1 : Math.min(window.devicePixelRatio || 1, 2))
-  renderer.shadowMap.enabled = !lowPower
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap
+  let ratio = software ? 1 : fullRatio
+  renderer.setPixelRatio(ratio)
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = THREE.PCFShadowMap
   renderer.shadowMap.autoUpdate = false
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.06
@@ -640,22 +809,20 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   controls.zoomSpeed = 0.9
   controls.target.set(...VIEWS.hero.target)
 
-  // Environnement et lumières (le rendu logiciel saute l'environnement, trop coûteux)
-  if (!lowPower) {
-    try {
-      const pmrem = new THREE.PMREMGenerator(renderer)
-      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
-      scene.environmentIntensity = 0.85
-      pmrem.dispose()
-    } catch {
-      /* environnement facultatif */
-    }
+  // Environnement et lumières : identiques sur GPU et en rendu logiciel.
+  try {
+    const pmrem = new THREE.PMREMGenerator(renderer)
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+    scene.environmentIntensity = 0.85
+    pmrem.dispose()
+  } catch {
+    /* environnement facultatif */
   }
-  scene.add(new THREE.HemisphereLight(0xfff6e8, 0x9a8a76, lowPower ? 1.1 : 0.62))
-  const key = new THREE.DirectionalLight(0xfff0dc, lowPower ? 2.3 : 2.5)
+  scene.add(new THREE.HemisphereLight(0xfff6e8, 0x9a8a76, 0.62))
+  const key = new THREE.DirectionalLight(0xfff0dc, 2.5)
   key.position.set(5, 11, 8)
-  key.castShadow = !lowPower
-  key.shadow.mapSize.set(lowPower ? 1024 : 2048, lowPower ? 1024 : 2048)
+  key.castShadow = true
+  key.shadow.mapSize.set(software ? 1024 : 2048, software ? 1024 : 2048)
   key.shadow.camera.left = -9
   key.shadow.camera.right = 9
   key.shadow.camera.top = 9
@@ -665,18 +832,18 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   key.shadow.bias = -0.0004
   key.shadow.normalBias = 0.02
   scene.add(key)
-  const fill = new THREE.DirectionalLight(0xcfe0ff, lowPower ? 0.5 : 0.45)
+  const fill = new THREE.DirectionalLight(0xcfe0ff, 0.45)
   fill.position.set(-8, 6, -7)
   scene.add(fill)
   // Contre-jour : détache les bords des composants du fond clair.
-  const rim = new THREE.DirectionalLight(0xdfe9ff, lowPower ? 0 : 0.55)
+  const rim = new THREE.DirectionalLight(0xdfe9ff, 0.55)
   rim.position.set(-4, 5, -10)
   scene.add(rim)
 
   // Table
   const table = new THREE.Mesh(new THREE.PlaneGeometry(44, 30), MAT.table)
   table.rotation.x = -Math.PI / 2
-  table.receiveShadow = !lowPower
+  table.receiveShadow = true
   table.userData.noWireframe = true
   scene.add(table)
 
@@ -684,7 +851,7 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   const bbTex = breadboardTexture()
   const unoTex = arduinoTexture()
   const lcdTex = lcdTexture()
-  const maxAniso = lowPower ? 1 : Math.min(16, renderer.capabilities.getMaxAnisotropy())
+  const maxAniso = Math.min(software ? 4 : 16, renderer.capabilities.getMaxAnisotropy())
   for (const tex of [bbTex, unoTex, lcdTex]) tex.anisotropy = maxAniso
 
   // LED procédurales : affichage immédiat, remplacées par les LED réelles au chargement.
@@ -732,7 +899,7 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   rLcd.rotation.y = Math.PI / 2
   scene.add(rLcd)
 
-  const wires = buildWires(lowPower)
+  const wires = buildWires(software)
   for (const w of wires) scene.add(w)
 
   // Légendes HTML projetées sur la scène
@@ -790,21 +957,43 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
       })
     }
     dirty = true
-    if (!lowPower) renderer.shadowMap.needsUpdate = true
+    renderer.shadowMap.needsUpdate = true
     schedule()
   }
 
   // Chargement automatique des modèles réels ; en cas d'échec, la pièce procédurale reste affichée.
-  buildRealBreadboard(bbTex, maxAniso, lowPower).then((m) => swapPart('breadboard', m)).catch(() => {})
-  buildRealArduino(maxAniso, lowPower).then((m) => swapPart('arduino', m)).catch(() => {})
-  buildRealLCD(maxAniso, lowPower).then((m) => swapPart('lcd', m)).catch(() => {})
-  buildRealLeds(maxAniso, lowPower).then((m) => swapPart('leds', m)).catch(() => {})
+  buildRealBreadboard(bbTex, maxAniso).then((m) => swapPart('breadboard', m)).catch(() => {})
+  buildRealArduino(maxAniso).then((m) => swapPart('arduino', m)).catch(() => {})
+  buildRealLCD(maxAniso).then((m) => swapPart('lcd', m)).catch(() => {})
+  buildRealLeds(maxAniso).then((m) => swapPart('leds', m)).catch(() => {})
 
   function schedule() {
     if (!raf && !disposed) raf = requestAnimationFrame(loop)
   }
 
+  // En rendu logiciel : résolution 1× pendant un mouvement, pleine résolution une fois la caméra posée.
+  let hiTimer = 0
+  function setRatio(next) {
+    if (next === ratio) return
+    ratio = next
+    renderer.setPixelRatio(ratio)
+    const w = container.clientWidth
+    const h = container.clientHeight
+    if (w && h) renderer.setSize(w, h, false)
+    dirty = true
+    schedule()
+  }
+  function motionStart() {
+    if (!software) return
+    if (hiTimer) {
+      window.clearTimeout(hiTimer)
+      hiTimer = 0
+    }
+    setRatio(1)
+  }
+
   function animateCamera(view, dur = 0.9) {
+    motionStart()
     camAnim = {
       fromPos: camera.position.clone(),
       toPos: new THREE.Vector3(...view.pos),
@@ -817,6 +1006,7 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   }
   controls.addEventListener('start', () => {
     camAnim = null
+    motionStart()
   })
   controls.addEventListener('change', schedule)
 
@@ -871,7 +1061,9 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
       else animating = true
       needsRender = true
     }
-    if (controls.update()) needsRender = true
+    const moved = controls.update()
+    if (moved) needsRender = true
+    if (software && (animating || moved) && ratio !== 1) setRatio(1)
     if (needsRender) {
       renderer.render(scene, camera)
       updateCallouts()
@@ -880,7 +1072,14 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
         if (onFirstFrame) onFirstFrame()
       }
     }
-    if (animating) schedule()
+    if (animating || moved) schedule()
+    else if (software && ratio !== fullRatio && !hiTimer) {
+      // Image fixe : on repasse en pleine résolution dès que la caméra s'est posée.
+      hiTimer = window.setTimeout(() => {
+        hiTimer = 0
+        if (!disposed) setRatio(fullRatio)
+      }, 140)
+    }
   }
 
   function resize() {
@@ -962,6 +1161,7 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   function dispose() {
     disposed = true
     cancelAnimationFrame(raf)
+    if (hiTimer) window.clearTimeout(hiTimer)
     ro.disconnect()
     io.disconnect()
     document.removeEventListener('visibilitychange', onVisibility)
@@ -973,8 +1173,8 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   }
 
   // Les ombres ne sont calculées qu'une fois : la scène et la lumière sont fixes.
-  if (!lowPower) renderer.shadowMap.needsUpdate = true
+  renderer.shadowMap.needsUpdate = true
   schedule()
 
-  return { setStep, setCamera, resetCamera, zoomBy, toggleWireframe, toggleCallouts, resize, dispose, lowPower }
+  return { setStep, setCamera, resetCamera, zoomBy, toggleWireframe, toggleCallouts, resize, dispose, lowPower: software }
 }
