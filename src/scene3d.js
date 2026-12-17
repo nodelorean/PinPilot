@@ -10,6 +10,67 @@ const RAIL = { topPlus: -1.04, topMinus: -0.88, botPlus: 1.28, botMinus: 1.44 }
 const ROWS = [-0.7, -0.54, -0.38, -0.22, -0.06, 0.42, 0.58, 0.74, 0.9, 1.06]
 const WIRE = { red: 0xd94f3d, black: 0x2c2c30, yellow: 0xe8c23a, orange: 0xe58a3a, blue: 0x3f7fd0, green: 0x4f9a5a, white: 0xf2efe8 }
 
+// Matériaux partagés : moins de mémoire et de changements d'état au rendu.
+const MAT = {
+  gold: new THREE.MeshStandardMaterial({ color: 0xd9b36a, metalness: 0.9, roughness: 0.3 }),
+  metal: new THREE.MeshStandardMaterial({ color: 0xb9bcc2, metalness: 0.85, roughness: 0.3 }),
+  silver: new THREE.MeshStandardMaterial({ color: 0xc8ccd2, metalness: 0.78, roughness: 0.3 }),
+  dark: new THREE.MeshStandardMaterial({ color: 0x1d1d20, roughness: 0.55 }),
+  blue: new THREE.MeshStandardMaterial({ color: 0x2f5fa8, roughness: 0.5 }),
+  lcdBlue: new THREE.MeshStandardMaterial({ color: 0x1f5fa8, roughness: 0.5 }),
+  pcbTeal: new THREE.MeshStandardMaterial({ color: 0x1b7889, roughness: 0.55 }),
+  black: new THREE.MeshStandardMaterial({ color: 0x1b1b1e, roughness: 0.5 }),
+  resistorBody: new THREE.MeshStandardMaterial({ color: 0xd9c39a, roughness: 0.6 }),
+  bandRed: new THREE.MeshStandardMaterial({ color: 0xd94f3d, roughness: 0.5 }),
+  bandBrown: new THREE.MeshStandardMaterial({ color: 0x6b3f22, roughness: 0.5 }),
+  bandGold: new THREE.MeshStandardMaterial({ color: 0xc9a25a, roughness: 0.5 }),
+  ledRim: new THREE.MeshStandardMaterial({ color: 0xdfe6ee, roughness: 0.4 }),
+  capDark: new THREE.MeshStandardMaterial({ color: 0x2b2b30, roughness: 0.5 }),
+  reset: new THREE.MeshStandardMaterial({ color: 0xdcd8d0, roughness: 0.5 }),
+  hole: new THREE.MeshStandardMaterial({ color: 0x0f3a66, roughness: 0.6 }),
+  potScrew: new THREE.MeshStandardMaterial({ color: 0xc9a25a, metalness: 0.8, roughness: 0.35 }),
+  potSlot: new THREE.MeshStandardMaterial({ color: 0x3a2c18, roughness: 0.6 }),
+  dhtBody: new THREE.MeshStandardMaterial({ color: 0x5aa7d6, roughness: 0.5 }),
+  hcsrFace: new THREE.MeshStandardMaterial({ color: 0x262b33, roughness: 0.5 }),
+  lcdBezel: new THREE.MeshStandardMaterial({ color: 0x141d28, roughness: 0.42 }),
+  breadboardBase: new THREE.MeshStandardMaterial({ color: 0xefe9dd, roughness: 0.72 }),
+  table: new THREE.MeshStandardMaterial({ color: 0xe8dccb, roughness: 0.95 }),
+  ledOn: new THREE.MeshStandardMaterial({ color: 0xffb347, emissive: 0xff9a1f, emissiveIntensity: 1.2 }),
+  ledL: new THREE.MeshStandardMaterial({ color: 0xffd76a, emissive: 0xffc233, emissiveIntensity: 0.9 }),
+}
+
+// Détecte un WebGL logiciel (SwiftShader, llvmpipe…) pour alléger la scène.
+function probeGPU() {
+  try {
+    const canvas = document.createElement('canvas')
+    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl')
+    if (!gl) return { ok: false, lowPower: true }
+    const ext = gl.getExtension('WEBGL_debug_renderer_info')
+    const name = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : ''
+    const lowPower = /swiftshader|llvmpipe|software|basic render/i.test(name)
+    const lose = gl.getExtension('WEBGL_lose_context')
+    if (lose) lose.loseContext()
+    return { ok: true, lowPower }
+  } catch {
+    return { ok: false, lowPower: true }
+  }
+}
+
+function roundRectPath(ctx, x, y, w, h, r) {
+  if (typeof ctx.roundRect === 'function') {
+    ctx.beginPath()
+    ctx.roundRect(x, y, w, h, r)
+    return
+  }
+  ctx.beginPath()
+  ctx.moveTo(x + r, y)
+  ctx.arcTo(x + w, y, x + w, y + h, r)
+  ctx.arcTo(x + w, y + h, x, y + h, r)
+  ctx.arcTo(x, y + h, x, y, r)
+  ctx.arcTo(x, y, x + w, y, r)
+  ctx.closePath()
+}
+
 const colX = (c) => -2.2 + c * 0.25
 const dPin = (n) => [-5.35 + n * 0.16, 0.26, -0.85]
 const P5V = [-5.11, 0.26, 1.25]
@@ -218,8 +279,7 @@ function dhtTexture() {
     const oy = (H - (rows * ch + (rows - 1) * gap)) / 2
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        ctx.beginPath()
-        ctx.roundRect(ox + c * (cw + gap), oy + r * (ch + gap), cw, ch, 3)
+        roundRectPath(ctx, ox + c * (cw + gap), oy + r * (ch + gap), cw, ch, 3)
         ctx.fill()
       }
     }
@@ -234,7 +294,7 @@ function dhtTexture() {
 function buildBreadboard(tex) {
   const g = new THREE.Group()
   g.position.set(BB.x, 0, BB.z)
-  g.add(mesh(new RoundedBoxGeometry(8.3, 0.22, 2.8, 4, 0.07), new THREE.MeshStandardMaterial({ color: 0xefe9dd, roughness: 0.72 }), 0, 0.11, 0))
+  g.add(mesh(new RoundedBoxGeometry(8.3, 0.22, 2.8, 3, 0.07), MAT.breadboardBase, 0, 0.11, 0))
   const top = new THREE.Mesh(new THREE.PlaneGeometry(8.14, 2.64), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.86 }))
   top.rotation.x = -Math.PI / 2
   top.position.y = 0.222
@@ -247,7 +307,7 @@ function buildBreadboard(tex) {
 function buildArduino(tex) {
   const g = new THREE.Group()
   g.position.set(ARDUINO.x, 0, ARDUINO.z)
-  g.add(mesh(new RoundedBoxGeometry(3.2, 0.12, 2.4, 3, 0.05), new THREE.MeshStandardMaterial({ color: 0x1b7889, roughness: 0.55 }), 0, 0.06, 0))
+  g.add(mesh(new RoundedBoxGeometry(3.2, 0.12, 2.4, 3, 0.05), MAT.pcbTeal, 0, 0.06, 0))
   const top = new THREE.Mesh(new THREE.PlaneGeometry(3.16, 2.36), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 }))
   top.rotation.x = -Math.PI / 2
   top.position.y = 0.122
@@ -255,9 +315,7 @@ function buildArduino(tex) {
   top.userData.noWireframe = true
   g.add(top)
 
-  const metal = new THREE.MeshStandardMaterial({ color: 0xb9bdc3, metalness: 0.85, roughness: 0.3 })
-  const dark = new THREE.MeshStandardMaterial({ color: 0x1d1d20, roughness: 0.55 })
-  const gold = new THREE.MeshStandardMaterial({ color: 0xd9b36a, metalness: 0.9, roughness: 0.3 })
+  const { metal, dark, gold } = MAT
 
   // Connecteur USB-B et jack d'alimentation
   g.add(mesh(new RoundedBoxGeometry(0.62, 0.42, 0.56, 2, 0.04), metal, -1.42, 0.27, -0.55))
@@ -268,9 +326,9 @@ function buildArduino(tex) {
 
   // Microcontrôleur, bouton reset, condensateurs
   g.add(mesh(new RoundedBoxGeometry(1.25, 0.1, 0.36, 2, 0.02), dark, 0.15, 0.17, 0.35))
-  g.add(mesh(new RoundedBoxGeometry(0.22, 0.12, 0.22, 2, 0.03), new THREE.MeshStandardMaterial({ color: 0xdcd8d0, roughness: 0.5 }), -0.95, 0.18, -0.72))
+  g.add(mesh(new RoundedBoxGeometry(0.22, 0.12, 0.22, 2, 0.03), MAT.reset, -0.95, 0.18, -0.72))
   for (const x of [-0.55, -0.28]) {
-    g.add(mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.22, 16), new THREE.MeshStandardMaterial({ color: 0x2b2b30, roughness: 0.5 }), x, 0.23, 0.78))
+    g.add(mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.22, 16), MAT.capDark, x, 0.23, 0.78))
   }
 
   // Barrettes de broches
@@ -285,18 +343,16 @@ function buildArduino(tex) {
   header(0.72, 1.05, 6)
 
   // LED ON et L
-  g.add(mesh(new THREE.BoxGeometry(0.08, 0.04, 0.05), new THREE.MeshStandardMaterial({ color: 0xffb347, emissive: 0xff9a1f, emissiveIntensity: 1.2 }), 0.95, 0.15, 0.62))
-  g.add(mesh(new THREE.BoxGeometry(0.08, 0.04, 0.05), new THREE.MeshStandardMaterial({ color: 0xffd76a, emissive: 0xffc233, emissiveIntensity: 0.9 }), 1.12, 0.15, 0.62))
+  g.add(mesh(new THREE.BoxGeometry(0.08, 0.04, 0.05), MAT.ledOn, 0.95, 0.15, 0.62))
+  g.add(mesh(new THREE.BoxGeometry(0.08, 0.04, 0.05), MAT.ledL, 1.12, 0.15, 0.62))
   return g
 }
 
 function buildLCD(lcdTex) {
   const g = new THREE.Group()
   g.position.set(-0.1, 0, -0.5)
-  const blue = new THREE.MeshStandardMaterial({ color: 0x1f5fa8, roughness: 0.5 })
-  const gold = new THREE.MeshStandardMaterial({ color: 0xd9b36a, metalness: 0.9, roughness: 0.3 })
-  g.add(mesh(new RoundedBoxGeometry(4.0, 1.8, 0.12, 3, 0.04), blue, 0, 1.35, 0))
-  g.add(mesh(new RoundedBoxGeometry(3.5, 1.2, 0.08, 2, 0.03), new THREE.MeshStandardMaterial({ color: 0x141d28, roughness: 0.42 }), 0, 1.4, 0.08))
+  g.add(mesh(new RoundedBoxGeometry(4.0, 1.8, 0.12, 3, 0.04), MAT.lcdBlue, 0, 1.35, 0))
+  g.add(mesh(new RoundedBoxGeometry(3.5, 1.2, 0.08, 2, 0.03), MAT.lcdBezel, 0, 1.4, 0.08))
   const screen = new THREE.Mesh(
     new THREE.PlaneGeometry(3.2, 0.92),
     new THREE.MeshStandardMaterial({ map: lcdTex, emissive: 0xffffff, emissiveMap: lcdTex, emissiveIntensity: 0.38, roughness: 0.35 }),
@@ -307,11 +363,11 @@ function buildLCD(lcdTex) {
 
   // 16 broches alignées sur les colonnes de la breadboard
   for (let c = 1; c <= 16; c++) {
-    g.add(mesh(new THREE.BoxGeometry(0.05, 0.42, 0.05), gold, colX(c) + 0.1, 0.42, 0))
+    g.add(mesh(new THREE.BoxGeometry(0.05, 0.42, 0.05), MAT.gold, colX(c) + 0.1, 0.42, 0))
   }
-  g.add(mesh(new RoundedBoxGeometry(3.86, 0.08, 0.1, 2, 0.02), new THREE.MeshStandardMaterial({ color: 0x1b1b1e, roughness: 0.5 }), 0.025, 0.62, 0))
+  g.add(mesh(new RoundedBoxGeometry(3.86, 0.08, 0.1, 2, 0.02), MAT.black, 0.025, 0.62, 0))
   for (const [x, y] of [[-1.86, 0.56], [1.86, 0.56], [-1.86, 2.14], [1.86, 2.14]]) {
-    const hole = mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.13, 12), new THREE.MeshStandardMaterial({ color: 0x0f3a66, roughness: 0.6 }), x, y, 0)
+    const hole = mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.13, 12), MAT.hole, x, y, 0)
     hole.rotation.x = Math.PI / 2
     g.add(hole)
   }
@@ -321,47 +377,43 @@ function buildLCD(lcdTex) {
 function buildPot() {
   const g = new THREE.Group()
   g.position.set(-1.95, 0, 0.74)
-  const gold = new THREE.MeshStandardMaterial({ color: 0xd9b36a, metalness: 0.9, roughness: 0.3 })
-  g.add(mesh(new RoundedBoxGeometry(0.62, 0.42, 0.5, 2, 0.04), new THREE.MeshStandardMaterial({ color: 0x2f5fa8, roughness: 0.5 }), 0, 0.43, 0))
-  g.add(mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.05, 20), new THREE.MeshStandardMaterial({ color: 0xc9a25a, metalness: 0.8, roughness: 0.35 }), 0, 0.665, 0))
-  g.add(mesh(new THREE.BoxGeometry(0.2, 0.02, 0.035), new THREE.MeshStandardMaterial({ color: 0x3a2c18, roughness: 0.6 }), 0, 0.695, 0))
-  for (const x of [-0.25, 0, 0.25]) g.add(mesh(new THREE.BoxGeometry(0.04, 0.24, 0.04), gold, x, 0.12, 0))
+  g.add(mesh(new RoundedBoxGeometry(0.62, 0.42, 0.5, 2, 0.04), MAT.blue, 0, 0.43, 0))
+  g.add(mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.05, 20), MAT.potScrew, 0, 0.665, 0))
+  g.add(mesh(new THREE.BoxGeometry(0.2, 0.02, 0.035), MAT.potSlot, 0, 0.695, 0))
+  for (const x of [-0.25, 0, 0.25]) g.add(mesh(new THREE.BoxGeometry(0.04, 0.24, 0.04), MAT.gold, x, 0.12, 0))
   return g
 }
 
 function buildDHT(gridTex) {
   const g = new THREE.Group()
   g.position.set(2.55, 0, -0.35)
-  const gold = new THREE.MeshStandardMaterial({ color: 0xd9b36a, metalness: 0.9, roughness: 0.3 })
-  g.add(mesh(new RoundedBoxGeometry(0.95, 0.1, 0.75, 2, 0.03), new THREE.MeshStandardMaterial({ color: 0x2f5fa8, roughness: 0.5 }), 0, 0.27, 0))
-  g.add(mesh(new RoundedBoxGeometry(0.56, 0.78, 0.26, 3, 0.04), new THREE.MeshStandardMaterial({ color: 0x5aa7d6, roughness: 0.5 }), 0, 0.72, 0.02))
+  g.add(mesh(new RoundedBoxGeometry(0.95, 0.1, 0.75, 2, 0.03), MAT.blue, 0, 0.27, 0))
+  g.add(mesh(new RoundedBoxGeometry(0.56, 0.78, 0.26, 3, 0.04), MAT.dhtBody, 0, 0.72, 0.02))
   const grid = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.66), new THREE.MeshStandardMaterial({ map: gridTex, roughness: 0.55 }))
   grid.position.set(0, 0.72, 0.152)
   grid.userData.noWireframe = true
   g.add(grid)
-  for (const x of [-0.25, 0, 0.25]) g.add(mesh(new THREE.BoxGeometry(0.05, 0.2, 0.05), gold, x, 0.31, 0.33))
+  for (const x of [-0.25, 0, 0.25]) g.add(mesh(new THREE.BoxGeometry(0.05, 0.2, 0.05), MAT.gold, x, 0.31, 0.33))
   return g
 }
 
 function buildHCSR() {
   const g = new THREE.Group()
   g.position.set(4.175, 0, 0.34)
-  const silver = new THREE.MeshStandardMaterial({ color: 0xc8ccd2, metalness: 0.78, roughness: 0.3 })
-  const dark = new THREE.MeshStandardMaterial({ color: 0x262b33, roughness: 0.5 })
-  const gold = new THREE.MeshStandardMaterial({ color: 0xd9b36a, metalness: 0.9, roughness: 0.3 })
-  g.add(mesh(new RoundedBoxGeometry(1.55, 0.85, 0.1, 3, 0.03), new THREE.MeshStandardMaterial({ color: 0x2f5fa8, roughness: 0.5 }), 0, 1.1, 0))
+  const { silver } = MAT
+  g.add(mesh(new RoundedBoxGeometry(1.55, 0.85, 0.1, 3, 0.03), MAT.blue, 0, 1.1, 0))
   for (const x of [-0.42, 0.42]) {
     const cyl = mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.26, 24), silver, x, 1.12, 0.18)
     cyl.rotation.x = Math.PI / 2
     g.add(cyl)
-    const face = mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.03, 24), dark, x, 1.12, 0.315)
+    const face = mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.03, 24), MAT.hcsrFace, x, 1.12, 0.315)
     face.rotation.x = Math.PI / 2
     g.add(face)
   }
   const xtal = mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.12, 16), silver, 0, 1.12, 0.11)
   xtal.rotation.x = Math.PI / 2
   g.add(xtal)
-  for (const x of [-0.375, -0.125, 0.125, 0.375]) g.add(mesh(new THREE.BoxGeometry(0.05, 0.5, 0.05), gold, x, 0.45, 0))
+  for (const x of [-0.375, -0.125, 0.125, 0.375]) g.add(mesh(new THREE.BoxGeometry(0.05, 0.5, 0.05), MAT.gold, x, 0.45, 0))
   return g
 }
 
@@ -371,9 +423,8 @@ function buildLED(x, colorHex) {
   const ledMat = new THREE.MeshStandardMaterial({ color: colorHex, emissive: colorHex, emissiveIntensity: 0.55, roughness: 0.25, metalness: 0.05 })
   g.add(mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.16, 20), ledMat, 0, 0.38, 0))
   g.add(mesh(new THREE.SphereGeometry(0.17, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), ledMat, 0, 0.46, 0))
-  g.add(mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.04, 20), new THREE.MeshStandardMaterial({ color: 0xdfe6ee, roughness: 0.4 }), 0, 0.3, 0))
-  const metal = new THREE.MeshStandardMaterial({ color: 0xb9bcc2, metalness: 0.85, roughness: 0.3 })
-  for (const lx of [-0.08, 0.08]) g.add(mesh(new THREE.BoxGeometry(0.035, 0.2, 0.035), metal, lx, 0.21, 0))
+  g.add(mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.04, 20), MAT.ledRim, 0, 0.3, 0))
+  for (const lx of [-0.08, 0.08]) g.add(mesh(new THREE.BoxGeometry(0.035, 0.2, 0.035), MAT.metal, lx, 0.21, 0))
   return g
 }
 
@@ -381,17 +432,16 @@ function buildResistor(x, z, alongZ = false) {
   const g = new THREE.Group()
   g.position.set(x, 0.3, z)
   if (alongZ) g.rotation.y = Math.PI / 2
-  const body = mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.34, 14), new THREE.MeshStandardMaterial({ color: 0xd9c39a, roughness: 0.6 }), 0, 0, 0)
+  const body = mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.34, 12), MAT.resistorBody, 0, 0, 0)
   body.rotation.z = Math.PI / 2
   g.add(body)
-  for (const [bx, color] of [[-0.11, 0xd94f3d], [-0.03, 0xd94f3d], [0.05, 0x6b3f22], [0.12, 0xc9a25a]]) {
-    const band = mesh(new THREE.CylinderGeometry(0.078, 0.078, 0.03, 14), new THREE.MeshStandardMaterial({ color, roughness: 0.5 }), bx, 0, 0)
+  for (const [bx, material] of [[-0.11, MAT.bandRed], [-0.03, MAT.bandRed], [0.05, MAT.bandBrown], [0.12, MAT.bandGold]]) {
+    const band = mesh(new THREE.CylinderGeometry(0.078, 0.078, 0.03, 12), material, bx, 0, 0)
     band.rotation.z = Math.PI / 2
     g.add(band)
   }
-  const metal = new THREE.MeshStandardMaterial({ color: 0xb9bcc2, metalness: 0.85, roughness: 0.3 })
   for (const lx of [-0.23, 0.23]) {
-    const leg = mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.12, 8), metal, lx, 0, 0)
+    const leg = mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.12, 8), MAT.metal, lx, 0, 0)
     leg.rotation.z = Math.PI / 2
     g.add(leg)
   }
@@ -415,28 +465,28 @@ function arc(p0, p1, lift) {
 
 const route = (p0, via, p1) => [p0, ...via, p1]
 
-function buildWire(colorHex, points, stepIndex) {
+function buildWire(colorHex, points, stepIndex, lowPower) {
   const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.5)
-  const geo = new THREE.TubeGeometry(curve, Math.max(24, Math.round(curve.getLength() * 10)), 0.032, 8, false)
+  const segs = Math.max(lowPower ? 10 : 16, Math.round(curve.getLength() * (lowPower ? 4 : 6)))
+  const geo = new THREE.TubeGeometry(curve, segs, 0.032, lowPower ? 5 : 6, false)
   const material = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.42, metalness: 0.05, transparent: true, opacity: 1 })
-  const capMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.42, metalness: 0.05, transparent: true, opacity: 1 })
   const group = new THREE.Group()
   const tube = new THREE.Mesh(geo, material)
-  tube.castShadow = true
+  tube.castShadow = !lowPower
   group.add(tube)
-  const capGeo = new THREE.SphereGeometry(0.045, 10, 8)
+  const capGeo = new THREE.SphereGeometry(0.045, 8, 6)
   for (const p of [points[0], points[points.length - 1]]) {
-    const cap = new THREE.Mesh(capGeo, capMat)
+    const cap = new THREE.Mesh(capGeo, material)
     cap.position.set(...p)
     group.add(cap)
   }
-  group.userData = { step: stepIndex, materials: [material, capMat], baseColor: new THREE.Color(colorHex) }
+  group.userData = { step: stepIndex, materials: [material], baseColor: new THREE.Color(colorHex) }
   return group
 }
 
-function buildWires() {
+function buildWires(lowPower) {
   const wires = []
-  const add = (step, color, pts) => wires.push(buildWire(WIRE[color], pts, step))
+  const add = (step, color, pts) => wires.push(buildWire(WIRE[color], pts, step, lowPower))
 
   // Étape 2 : alimentation de la breadboard
   add(1, 'red', route(P5V, [[-5.11, 0.5, 1.72], [-3.3, 0.62, 1.86], [-3.02, 0.56, 0.3], [-3.02, 0.5, -1.32], [-2.2, 0.36, -1.12]], [colX(0), 0.24, RAIL.topPlus]))
@@ -536,20 +586,43 @@ const CALLOUTS = [
 
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 
-export function createScene({ container, calloutLayer, steps }) {
-  let renderer
-  try {
-    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
-  } catch {
-    return null
+export function createScene({ container, calloutLayer, steps, onFirstFrame, onContextLost }) {
+  const gpu = probeGPU()
+  if (!gpu.ok) return null
+  const lowPower = gpu.lowPower
+
+  // Plusieurs tentatives : certains pilotes refusent antialias ou high-performance.
+  let renderer = null
+  const attempts = lowPower
+    ? [{ antialias: false, powerPreference: 'default' }]
+    : [
+        { antialias: true, powerPreference: 'high-performance' },
+        { antialias: false, powerPreference: 'default' },
+        { antialias: false, powerPreference: 'low-power' },
+      ]
+  for (const opts of attempts) {
+    try {
+      renderer = new THREE.WebGLRenderer(opts)
+      break
+    } catch {
+      /* essai suivant */
+    }
   }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
-  renderer.shadowMap.enabled = true
+  if (!renderer) return null
+
+  renderer.setPixelRatio(lowPower ? 1 : Math.min(window.devicePixelRatio || 1, 1.5))
+  renderer.shadowMap.enabled = !lowPower
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
+  renderer.shadowMap.autoUpdate = false
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.02
   renderer.domElement.setAttribute('aria-hidden', 'true')
   container.appendChild(renderer.domElement)
+
+  renderer.domElement.addEventListener('webglcontextlost', (event) => {
+    event.preventDefault()
+    if (onContextLost) onContextLost()
+  })
 
   const scene = new THREE.Scene()
   scene.background = new THREE.Color(0xece9e2)
@@ -570,20 +643,22 @@ export function createScene({ container, calloutLayer, steps }) {
   controls.zoomSpeed = 0.9
   controls.target.set(...VIEWS.hero.target)
 
-  // Environnement et lumières
-  try {
-    const pmrem = new THREE.PMREMGenerator(renderer)
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
-    scene.environmentIntensity = 0.45
-    pmrem.dispose()
-  } catch {
-    /* environnement facultatif */
+  // Environnement et lumières (le rendu logiciel saute l'environnement, trop coûteux)
+  if (!lowPower) {
+    try {
+      const pmrem = new THREE.PMREMGenerator(renderer)
+      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+      scene.environmentIntensity = 0.45
+      pmrem.dispose()
+    } catch {
+      /* environnement facultatif */
+    }
   }
   scene.add(new THREE.HemisphereLight(0xfff6e8, 0x9a8a76, 1.0))
   const key = new THREE.DirectionalLight(0xfff0dc, 2.3)
   key.position.set(5, 11, 8)
-  key.castShadow = true
-  key.shadow.mapSize.set(2048, 2048)
+  key.castShadow = !lowPower
+  key.shadow.mapSize.set(1024, 1024)
   key.shadow.camera.left = -9
   key.shadow.camera.right = 9
   key.shadow.camera.top = 9
@@ -598,9 +673,9 @@ export function createScene({ container, calloutLayer, steps }) {
   scene.add(fill)
 
   // Table
-  const table = new THREE.Mesh(new THREE.PlaneGeometry(44, 30), new THREE.MeshStandardMaterial({ color: 0xe8dccb, roughness: 0.95 }))
+  const table = new THREE.Mesh(new THREE.PlaneGeometry(44, 30), MAT.table)
   table.rotation.x = -Math.PI / 2
-  table.receiveShadow = true
+  table.receiveShadow = !lowPower
   table.userData.noWireframe = true
   scene.add(table)
 
@@ -609,7 +684,7 @@ export function createScene({ container, calloutLayer, steps }) {
   const unoTex = arduinoTexture()
   const lcdTex = lcdTexture()
   const gridTex = dhtTexture()
-  const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy())
+  const maxAniso = lowPower ? 1 : Math.min(8, renderer.capabilities.getMaxAnisotropy())
   for (const tex of [bbTex, unoTex, lcdTex, gridTex]) tex.anisotropy = maxAniso
 
   scene.add(buildBreadboard(bbTex))
@@ -623,7 +698,7 @@ export function createScene({ container, calloutLayer, steps }) {
   for (const [x] of ledDefs) scene.add(buildResistor(x, 0.5))
   scene.add(buildResistor(1.55, -0.25, true))
 
-  const wires = buildWires()
+  const wires = buildWires(lowPower)
   for (const w of wires) scene.add(w)
 
   // Légendes HTML projetées sur la scène
@@ -635,16 +710,21 @@ export function createScene({ container, calloutLayer, steps }) {
     return { step, pos: new THREE.Vector3(...pos), el }
   })
 
-  // État et animation
+  // État et animation : rendu à la demande, uniquement quand quelque chose change.
   let currentStep = 0
-  let activeWires = []
   let wireframe = false
   let calloutsVisible = true
   let camAnim = null
   let visible = true
   let raf = 0
+  let dirty = true
+  let firstFrame = false
   let lastTime = performance.now()
   let disposed = false
+
+  function schedule() {
+    if (!raf && !disposed) raf = requestAnimationFrame(loop)
+  }
 
   function animateCamera(view, dur = 0.9) {
     camAnim = {
@@ -655,28 +735,30 @@ export function createScene({ container, calloutLayer, steps }) {
       t: 0,
       dur,
     }
+    schedule()
   }
   controls.addEventListener('start', () => {
     camAnim = null
   })
+  controls.addEventListener('change', schedule)
 
   function setStep(index) {
     currentStep = Math.max(0, Math.min(steps.length - 1, index))
-    activeWires = []
     for (const w of wires) {
       const s = w.userData.step
       w.visible = s <= currentStep
       const active = s === currentStep
-      if (active) activeWires.push(w)
       for (const m of w.userData.materials) {
         m.opacity = active ? 1 : 0.2
         m.depthWrite = active
         m.emissive.copy(w.userData.baseColor)
-        m.emissiveIntensity = active ? 0.22 : 0
+        m.emissiveIntensity = active ? 0.24 : 0
       }
     }
     for (const c of callouts) c.el.classList.toggle('is-visible', calloutsVisible && c.step === currentStep)
     animateCamera(STEP_VIEWS[currentStep] || VIEWS.hero)
+    dirty = true
+    schedule()
   }
 
   const proj = new THREE.Vector3()
@@ -695,24 +777,32 @@ export function createScene({ container, calloutLayer, steps }) {
   }
 
   function loop(now) {
-    raf = requestAnimationFrame(loop)
-    if (!visible || document.hidden || disposed) return
+    raf = 0
+    if (disposed || !visible || document.hidden) return
     const dt = Math.min(0.05, (now - lastTime) / 1000)
     lastTime = now
+    let needsRender = dirty
+    dirty = false
+    let animating = false
     if (camAnim) {
       camAnim.t += dt / camAnim.dur
       const k = easeInOut(Math.min(1, camAnim.t))
       camera.position.lerpVectors(camAnim.fromPos, camAnim.toPos, k)
       controls.target.lerpVectors(camAnim.fromTarget, camAnim.toTarget, k)
       if (camAnim.t >= 1) camAnim = null
+      else animating = true
+      needsRender = true
     }
-    controls.update()
-    const glow = 0.2 + 0.12 * Math.sin((now / 1000) * 3.4)
-    for (const w of activeWires) {
-      for (const m of w.userData.materials) m.emissiveIntensity = glow
+    if (controls.update()) needsRender = true
+    if (needsRender) {
+      renderer.render(scene, camera)
+      updateCallouts()
+      if (!firstFrame) {
+        firstFrame = true
+        if (onFirstFrame) onFirstFrame()
+      }
     }
-    renderer.render(scene, camera)
-    updateCallouts()
+    if (animating) schedule()
   }
 
   function resize() {
@@ -726,6 +816,8 @@ export function createScene({ container, calloutLayer, steps }) {
     const baseHalf = Math.tan(THREE.MathUtils.degToRad(19))
     camera.fov = camera.aspect >= baseAspect ? 38 : Math.min(62, THREE.MathUtils.radToDeg(2 * Math.atan((baseHalf * baseAspect) / camera.aspect)))
     camera.updateProjectionMatrix()
+    dirty = true
+    schedule()
   }
   const ro = new ResizeObserver(resize)
   ro.observe(container)
@@ -734,11 +826,24 @@ export function createScene({ container, calloutLayer, steps }) {
   const io = new IntersectionObserver(
     (entries) => {
       visible = entries[0] ? entries[0].isIntersecting : true
-      lastTime = performance.now()
+      if (visible) {
+        lastTime = performance.now()
+        dirty = true
+        schedule()
+      }
     },
     { threshold: 0.02 },
   )
   io.observe(container)
+
+  const onVisibility = () => {
+    if (!document.hidden) {
+      lastTime = performance.now()
+      dirty = true
+      schedule()
+    }
+  }
+  document.addEventListener('visibilitychange', onVisibility)
 
   // API publique
   function setCamera(mode) {
@@ -754,6 +859,8 @@ export function createScene({ container, calloutLayer, steps }) {
     const dist = Math.max(controls.minDistance, Math.min(controls.maxDistance, dir.length() + delta))
     camera.position.copy(controls.target).add(dir.setLength(dist))
     controls.update()
+    dirty = true
+    schedule()
   }
   function toggleWireframe() {
     wireframe = !wireframe
@@ -762,12 +869,16 @@ export function createScene({ container, calloutLayer, steps }) {
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material]
       for (const m of mats) if ('wireframe' in m) m.wireframe = wireframe
     })
+    dirty = true
+    schedule()
     return wireframe
   }
   function toggleCallouts() {
     calloutsVisible = !calloutsVisible
     if (calloutLayer) calloutLayer.style.display = calloutsVisible ? '' : 'none'
     for (const c of callouts) c.el.classList.toggle('is-visible', calloutsVisible && c.step === currentStep)
+    dirty = true
+    schedule()
     return calloutsVisible
   }
   function dispose() {
@@ -775,12 +886,15 @@ export function createScene({ container, calloutLayer, steps }) {
     cancelAnimationFrame(raf)
     ro.disconnect()
     io.disconnect()
+    document.removeEventListener('visibilitychange', onVisibility)
     controls.dispose()
     renderer.dispose()
     renderer.domElement.remove()
   }
 
-  raf = requestAnimationFrame(loop)
+  // Les ombres ne sont calculées qu'une fois : la scène et la lumière sont fixes.
+  if (!lowPower) renderer.shadowMap.needsUpdate = true
+  schedule()
 
-  return { setStep, setCamera, resetCamera, zoomBy, toggleWireframe, toggleCallouts, resize, dispose }
+  return { setStep, setCamera, resetCamera, zoomBy, toggleWireframe, toggleCallouts, resize, dispose, lowPower }
 }

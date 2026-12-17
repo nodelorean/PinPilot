@@ -405,28 +405,55 @@ function updateHud() {
 function initScene() {
   const container = $('#scene-container')
   if (!container) return
-  const showFallback = () => {
+  let fallbackShown = false
+
+  const setFallback = (on) => {
+    fallbackShown = on
     const fallback = $('#viewport-fallback')
-    if (fallback) fallback.hidden = false
+    if (fallback) fallback.hidden = !on
+    const panel = $('.viewport-panel')
+    if (panel) panel.classList.toggle('is-fallback', on)
+    $$('.viewport__controls button, .viewport__reset').forEach((b) => {
+      b.disabled = on
+    })
   }
+
+  // Si la première image n'arrive pas (WebGL bloqué ou trop lent), on montre l'illustration de secours.
+  const watchdog = window.setTimeout(() => setFallback(true), 6000)
+
   import('./scene3d.js')
     .then(({ createScene }) => {
       try {
-        scene = createScene({ container, calloutLayer: $('#callout-layer'), steps: project.steps })
+        scene = createScene({
+          container,
+          calloutLayer: $('#callout-layer'),
+          steps: project.steps,
+          onFirstFrame: () => {
+            window.clearTimeout(watchdog)
+            if (fallbackShown) setFallback(false)
+          },
+          onContextLost: () => {
+            window.clearTimeout(watchdog)
+            setFallback(true)
+          },
+        })
         if (scene) {
           scene.setStep(state.stepIndex)
           scene.resize()
         } else {
-          showFallback()
+          window.clearTimeout(watchdog)
+          setFallback(true)
         }
       } catch (err) {
         console.error(err)
-        showFallback()
+        window.clearTimeout(watchdog)
+        setFallback(true)
       }
     })
     .catch((err) => {
       console.error(err)
-      showFallback()
+      window.clearTimeout(watchdog)
+      setFallback(true)
     })
 }
 
