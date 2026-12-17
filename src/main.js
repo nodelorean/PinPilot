@@ -371,18 +371,6 @@ function inspireMe() {
 
 let stepTimer = 0
 
-const HUD_LEGENDS = [
-  'Préparer le poste',
-  'Alimentation 5 V & GND',
-  'Écran LCD : alimentation & contraste',
-  'Écran LCD : bus de données',
-  'Capteur DHT11',
-  'Capteur HC-SR04',
-  'LED de diagnostic',
-  'Code & téléversement',
-  'Test & réglages',
-]
-
 function ensureGuide() {
   if (guideReady) return
   views.guide.innerHTML = guideShellTemplate()
@@ -435,7 +423,8 @@ function updateHud() {
   const num = $('#hud-step-num')
   if (num) num.textContent = String(state.stepIndex + 1).padStart(2, '0')
   const legend = $('#hud-legend')
-  if (legend) legend.textContent = HUD_LEGENDS[state.stepIndex] || ''
+  const step = project.steps[state.stepIndex]
+  if (legend) legend.textContent = (step && (step.hud || step.title)) || ''
 }
 
 function initScene() {

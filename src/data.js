@@ -412,12 +412,12 @@ export const project = {
   tagline:
     "Un afficheur mural qui s'allume quand quelqu'un approche, avec un code couleur de LED et un diagnostic à l'écran.",
   difficulty: 'Intermédiaire',
-  duration: '≈ 45 min',
+  duration: '≈ 1 h',
   partsSummary: ['Arduino UNO R3', 'LCD 1602', 'DHT11', 'HC-SR04', '3 LED', 'Potentiomètre'],
   parts: [
     { id: 'uno', qty: 1 },
     { id: 'breadboard', qty: 1 },
-    { id: 'wires-mm', qty: 30 },
+    { id: 'wires-mm', qty: 35 },
     { id: 'lcd', qty: 1 },
     { id: 'pot', qty: 1 },
     { id: 'resistor', qty: 4 },
@@ -436,9 +436,10 @@ export const project = {
   steps: [
     {
       id: 'preparer',
+      hud: 'Préparer le poste',
       title: 'Préparer le poste et repérer les broches',
       intro:
-        "Installe l'Arduino à plat, à côté de la breadboard, sans rien brancher. Repère les deux longs rails d'alimentation, en haut et en bas de la breadboard, et la gorge centrale qui sépare les deux moitiés.",
+        "Installe l'Arduino à plat, à côté de la breadboard, sans rien brancher. Repère les deux longs rails d'alimentation, en haut et en bas de la breadboard : une ligne rouge (rail +, le 5 V) et une ligne bleue (rail −, la masse) de chaque côté. Repère aussi la gorge centrale qui sépare les deux moitiés.",
       parts: [
         { id: 'uno', qty: 1 },
         { id: 'breadboard', qty: 1 },
@@ -446,7 +447,7 @@ export const project = {
       wires: [],
       checks: [
         "L'Arduino est posé à plat, à côté de la breadboard.",
-        'Tu repères le rail repéré par la ligne rouge (+) et celui repéré par la ligne bleue (−).',
+        'Tu repères la ligne rouge (rail +, 5 V) et la ligne bleue (rail −, masse) de chaque côté.',
         'La breadboard est orientée avec la gorge centrale horizontale.',
       ],
       tip: "Sur une breadboard 830 points, chaque rangée de 5 trous est reliée. Les colonnes ne sont jamais reliées entre elles.",
@@ -458,101 +459,274 @@ export const project = {
       ],
     },
     {
-      id: 'alimenter',
-      title: 'Alimenter la breadboard en 5 V',
+      id: 'alim-5v',
+      hud: 'Alimentation : fil 5 V',
+      title: "Relier le 5 V de l'Arduino au rail + (fil rouge)",
       intro:
-        "On amène d'abord le 5 V et le GND de l'Arduino sur les rails de la breadboard. Tous les composants viendront s'y brancher ensuite.",
-      parts: [
-        { id: 'uno', qty: 1 },
-        { id: 'breadboard', qty: 1 },
-        { id: 'wires-mm', qty: 2 },
-      ],
-      wires: [
-        { from: 'Arduino 5V', to: 'Rail + (ligne rouge)', color: 'red' },
-        { from: 'Arduino GND', to: 'Rail − (ligne bleue)', color: 'black' },
-      ],
+        "Prends un fil mâle-mâle rouge. Pique une extrémité dans la broche 5V de l'Arduino, dans la barrette POWER (entre 3.3V et GND). Pique l'autre extrémité dans un trou libre du rail + du haut (la ligne rouge), colonne 1.",
+      parts: [{ id: 'wires-mm', qty: 1 }],
+      wires: [{ from: 'Arduino · broche 5V', to: 'Rail + du haut (ligne rouge) · colonne 1', color: 'red' }],
       checks: [
-        'Le fil rouge relie la broche 5V à la ligne rouge.',
-        'Le fil noir relie une broche GND à la ligne bleue.',
-        "Les deux fils sont enfoncés à fond et ne se touchent pas.",
+        "Le fil rouge part de la broche 5V de l'Arduino.",
+        'Il arrive sur la ligne rouge de la breadboard, en colonne 1.',
+        'Le fil est enfoncé à fond dans la breadboard.',
       ],
+      tip: "Sur l'Arduino, la broche 5V se trouve dans la barrette POWER, juste entre 3.3V et GND.",
+      troubles: [
+        {
+          q: 'Je ne trouve pas la broche 5V',
+          a: "Cherche l'étiquette 5V sur la carte, dans la barrette POWER : elle est entre 3.3V et GND. C'est elle qui fournit le 5 V à tout le montage.",
+        },
+      ],
+    },
+    {
+      id: 'alim-gnd',
+      hud: 'Alimentation : fil GND',
+      title: "Relier le GND de l'Arduino au rail − (fil noir)",
+      intro:
+        "Prends un fil mâle-mâle noir. Pique une extrémité dans une broche GND de l'Arduino (barrette POWER, juste à côté du 5V). Pique l'autre extrémité dans un trou libre du rail − du haut (la ligne bleue), colonne 1.",
+      parts: [{ id: 'wires-mm', qty: 1 }],
+      wires: [{ from: 'Arduino · broche GND', to: 'Rail − du haut (ligne bleue) · colonne 1', color: 'black' }],
+      checks: [
+        "Le fil noir part d'une broche GND de l'Arduino (il y en a deux, côte à côte).",
+        'Il arrive sur la ligne bleue de la breadboard, en colonne 1.',
+        'Les fils rouge et noir ne se touchent pas.',
+      ],
+      tip: 'La breadboard est maintenant alimentée : tous les composants viendront prendre leur 5 V sur le rail + et leur masse sur le rail −.',
       troubles: [
         {
           q: "Un composant ne s'allume pas du tout",
-          a: 'Vérifie que le fil rouge est bien sur la broche 5V et le noir sur GND. Change le fil de trou sur le rail si le contact est faible.',
+          a: "Vérifie que le fil rouge est bien sur la broche 5V et le noir sur GND : c'est ce couple de fils qui alimente toute la breadboard.",
+        },
+      ],
+    },
+    {
+      id: 'lcd-poser',
+      hud: 'Écran LCD : poser',
+      title: "Poser l'écran LCD 1602 sur la breadboard",
+      intro:
+        "Pose le module LCD sur la moitié haute de la breadboard, au-dessus de la gorge centrale, l'afficheur tourné vers toi. Sa rangée de 16 broches dorées est alignée vers l'avant, côté Arduino : sur ce module, la broche 1 (VSS) est à droite de la rangée et la broche 16 (K) à gauche.",
+      parts: [{ id: 'lcd', qty: 1 }],
+      wires: [],
+      checks: [
+        "L'écran est posé à plat sur la breadboard, face avant vers toi.",
+        "Les 16 broches sont alignées vers l'avant, côté Arduino.",
+        'Tu repères la broche 1 (VSS), à droite de la rangée, et la broche 16 (K), à gauche.',
+      ],
+      tip: 'Sur un LCD 1602 : 1 = VSS (masse), 2 = VDD (5 V), 3 = V0 (contraste), 4 = RS, 5 = RW, 6 = E, 11 à 14 = D4 à D7, 15 = A (rétroéclairage), 16 = K (masse du rétroéclairage).',
+      troubles: [
+        {
+          q: 'Je ne sais pas dans quel sens poser l’écran',
+          a: "L'afficheur doit être lisible depuis ta place, et les 16 broches alignées vers l'avant de la breadboard. L'écran ne rentre pas dans un autre sens.",
+        },
+      ],
+    },
+    {
+      id: 'lcd-pot',
+      hud: 'Écran : potentiomètre',
+      title: 'Poser le potentiomètre de contraste',
+      intro:
+        'Plante le potentiomètre 10 kΩ (boîtier bleu marqué 103) dans la breadboard, en bas à gauche : ses trois pattes occupent les colonnes 1, 2 et 3, rangée h. La molette reste accessible, vers le haut. La patte du milieu servira au contraste, les deux pattes extérieures iront aux rails.',
+      parts: [{ id: 'pot', qty: 1 }],
+      wires: [],
+      checks: [
+        'Les trois pattes sont dans trois colonnes voisines : 1, 2 et 3.',
+        'La molette est tournée vers le haut et reste accessible.',
+        'La patte du milieu (colonne 2) est celle du contraste.',
+      ],
+      tip: 'La patte du milieu (colonne 2) règle le contraste. Celle de gauche (colonne 1) ira au 5 V, celle de droite (colonne 3) à la masse.',
+      troubles: [
+        {
+          q: 'Le potentiomètre ne tient pas droit',
+          a: 'Enfonce bien les trois pattes dans la breadboard, sur une même rangée (h), colonnes 1, 2 et 3.',
         },
       ],
     },
     {
       id: 'lcd-alim',
-      title: "Câbler l'écran : alimentation, contraste et rétroéclairage",
+      hud: 'Écran : alimentation',
+      title: 'Alimenter l’écran : VSS → rail − et VDD → rail +',
       intro:
-        "L'écran LCD arrive avec 16 broches. On branche d'abord l'alimentation, la masse et le potentiomètre de contraste, puis le rétroéclairage. Le bus de données viendra à l'étape suivante.",
-      parts: [
-        { id: 'lcd', qty: 1 },
-        { id: 'pot', qty: 1 },
-        { id: 'resistor', qty: 1 },
-        { id: 'wires-mm', qty: 8 },
-      ],
+        "Deux fils alimentent l'écran. Fil noir : de la broche 1 (VSS) de l'écran au rail − du haut (ligne bleue), colonne 15. Fil rouge : de la broche 2 (VDD) au rail + du haut (ligne rouge), colonne 14. Les deux fils passent sous l'écran.",
+      parts: [{ id: 'wires-mm', qty: 2 }],
       wires: [
-        { from: 'LCD VSS (1)', to: 'Rail −', color: 'black' },
-        { from: 'LCD VDD (2)', to: 'Rail +', color: 'red' },
-        { from: 'LCD V0 (3)', to: 'Potentiomètre · broche du milieu', color: 'yellow' },
-        { from: 'Potentiomètre · côté gauche', to: 'Rail +', color: 'red' },
-        { from: 'Potentiomètre · côté droit', to: 'Rail −', color: 'black' },
-        { from: 'LCD RW (5)', to: 'Rail −', color: 'black' },
-        { from: 'LCD A (15) · rétroéclairage', to: 'Rail + via résistance 220 Ω', color: 'red' },
-        { from: 'LCD K (16) · rétroéclairage', to: 'Rail −', color: 'black' },
+        { from: 'LCD · broche 1 (VSS)', to: 'Rail − du haut (ligne bleue) · colonne 15', color: 'black' },
+        { from: 'LCD · broche 2 (VDD)', to: 'Rail + du haut (ligne rouge) · colonne 14', color: 'red' },
       ],
       checks: [
-        'Le potentiomètre est enfoncé au milieu de la breadboard, les trois pattes dans trois colonnes différentes.',
-        'VSS, RW et K partent vers la ligne bleue (GND).',
-        'VDD part vers la ligne rouge, et A (15) y arrive par la résistance de 220 Ω.',
-        "Le rétroéclairage s'allume dès que l'Arduino est branché en USB.",
+        'Le fil noir part de la broche 1 (VSS) et arrive sur la ligne bleue.',
+        'Le fil rouge part de la broche 2 (VDD) et arrive sur la ligne rouge.',
+        'Aucun fil ne déborde sur la broche 3 (V0).',
       ],
-      tip: 'La résistance de 220 Ω se pose à cheval sur la gorge centrale de la breadboard, entre le rail + et la broche A (15) de l’écran.',
+      tip: 'VSS (1) et VDD (2) sont les deux premières broches de l’écran : ce sont elles qui alimentent le module.',
+      troubles: [
+        {
+          q: "Rien ne s'allume",
+          a: "Vérifie VSS (broche 1) sur le rail − et VDD (broche 2) sur le rail +. Un fil décalé d'une broche suffit à couper l'alimentation.",
+        },
+      ],
+    },
+    {
+      id: 'lcd-v0',
+      hud: 'Écran : contraste V0',
+      title: 'Relier V0 (broche 3) au potentiomètre (fil jaune)',
+      intro:
+        "Prends un fil jaune. Il relie la broche 3 (V0) de l'écran à la patte du milieu du potentiomètre (colonne 2, rangée h). C'est ce fil qui règle le contraste : sans lui, l'écran s'allume mais reste vide.",
+      parts: [{ id: 'wires-mm', qty: 1 }],
+      wires: [{ from: 'LCD · broche 3 (V0)', to: 'Potentiomètre · patte du milieu (colonne 2)', color: 'yellow' }],
+      checks: [
+        'Le fil jaune part de la broche 3 (V0), juste à côté de VDD (broche 2).',
+        'Il arrive sur la patte du milieu du potentiomètre, pas sur une patte extérieure.',
+      ],
+      tip: 'Le contraste se règle avec la petite vis du potentiomètre. On y reviendra à l’étape de test.',
       troubles: [
         {
           q: "L'écran s'allume mais aucun texte n'apparaît",
           a: "C'est normal : le contraste est mal réglé. Tourne doucement la vis du potentiomètre jusqu'à voir des rectangles sombres sur l'écran.",
         },
+      ],
+    },
+    {
+      id: 'lcd-pot-rails',
+      hud: 'Potentiomètre : rails',
+      title: 'Relier les pattes du potentiomètre au 5 V et à la masse',
+      intro:
+        'Les deux pattes extérieures du potentiomètre vont aux rails. Fil rouge : de la patte gauche (colonne 1, rangée h) au rail + du haut (ligne rouge), colonne 1. Fil noir : de la patte droite (colonne 3, rangée h) au rail − du haut (ligne bleue), colonne 3.',
+      parts: [{ id: 'wires-mm', qty: 2 }],
+      wires: [
+        { from: 'Potentiomètre · patte gauche (colonne 1)', to: 'Rail + du haut (ligne rouge) · colonne 1', color: 'red' },
+        { from: 'Potentiomètre · patte droite (colonne 3)', to: 'Rail − du haut (ligne bleue) · colonne 3', color: 'black' },
+      ],
+      checks: [
+        'La patte gauche part sur la ligne rouge, la patte droite sur la ligne bleue.',
+        'La patte du milieu reste branchée sur le fil jaune de V0.',
+      ],
+      tip: 'Les deux pattes extérieures encadrent la patte du milieu : ne les inverse pas, le contraste ne varierait pas.',
+      troubles: [
         {
-          q: "Rien ne s'allume",
-          a: 'Vérifie VDD (2) sur le rail +, VSS (1) sur le rail −, puis le sens de la résistance et du rétroéclairage A (15) et K (16).',
-        },
-        {
-          q: 'Le rétroéclairage est très faible',
-          a: 'Vérifie que la résistance entre A (15) et le rail + est bien une 220 Ω, et que K (16) arrive sur le rail −.',
+          q: 'Le réglage de contraste ne fait rien',
+          a: 'Vérifie les deux pattes extérieures : gauche sur le rail +, droite sur le rail −. Sans elles, le potentiomètre ne fait pas varier la tension.',
         },
       ],
     },
     {
-      id: 'lcd-donnees',
-      title: "Relier le bus de données de l'écran (mode 4 bits)",
+      id: 'lcd-rw',
+      hud: 'Écran : broche RW',
+      title: 'Relier RW (broche 5) au rail − (fil noir)',
       intro:
-        "Six fils relient maintenant l'écran aux broches 7 à 12 de l'Arduino. En mode 4 bits, l'écran n'utilise que D4 à D7 : cela libère des broches pour les capteurs.",
-      parts: [
-        { id: 'lcd', qty: 1 },
-        { id: 'wires-mm', qty: 6 },
+        "La broche 5 (RW) de l'écran doit être à la masse pour que l'écran reste en mode écriture. Relie-la au rail − du haut (ligne bleue) avec un fil noir, colonne 13 : le fil passe sous l'écran. La broche 4 (RS) reste libre pour l'instant.",
+      parts: [{ id: 'wires-mm', qty: 1 }],
+      wires: [{ from: 'LCD · broche 5 (RW)', to: 'Rail − du haut (ligne bleue) · colonne 13', color: 'black' }],
+      checks: [
+        'Le fil part de la broche 5 (RW), juste après RS (broche 4).',
+        'Il arrive sur la ligne bleue, colonne 13.',
       ],
+      tip: "En reliant RW à la masse, l'écran reste en écriture : il ne faut jamais l'envoyer sur le 5 V.",
+      troubles: [
+        {
+          q: "Rien ne s'affiche malgré le contraste réglé",
+          a: "Vérifie que la broche 5 (RW) est bien reliée au rail − : si elle reste en l'air, l'écran n'affiche rien.",
+        },
+      ],
+    },
+    {
+      id: 'lcd-res',
+      hud: 'Écran : résistance 220 Ω',
+      title: 'Poser la résistance 220 Ω du rétroéclairage',
+      intro:
+        "Prends une résistance de 220 Ω (anneaux rouge, rouge, marron). Plante-la sur la breadboard en colonne 16, juste à droite de la broche 1 (VSS) de l'écran, dans le sens de la profondeur. Elle protège le rétroéclairage de l'écran.",
+      parts: [{ id: 'resistor', qty: 1 }],
+      wires: [],
+      checks: [
+        "La résistance est plantée en colonne 16, juste à droite de la broche 1 de l'écran.",
+        'Ses anneaux sont rouge, rouge, marron : c’est bien une 220 Ω.',
+      ],
+      tip: "Le sens de la résistance n'a pas d'importance : elle ne se polarise pas. Seule sa valeur compte.",
+      troubles: [
+        {
+          q: 'Le rétroéclairage est très faible ou reste éteint',
+          a: "Vérifie que c'est bien une 220 Ω (rouge, rouge, marron) et pas une 10 kΩ.",
+        },
+      ],
+    },
+    {
+      id: 'lcd-a',
+      hud: 'Écran : rétroéclairage A',
+      title: 'Relier A (broche 15) au rail + par la résistance',
+      intro:
+        "Le rétroéclairage reçoit son 5 V par la résistance. Fil rouge : de la broche 15 (A) de l'écran à la patte de la résistance côté écran. Puis un second fil rouge : de l'autre patte de la résistance au rail + du bas (ligne rouge), colonne 16.",
+      parts: [{ id: 'wires-mm', qty: 2 }],
       wires: [
-        { from: 'LCD RS (4)', to: 'Arduino D7', color: 'yellow' },
-        { from: 'LCD E (6)', to: 'Arduino D8', color: 'orange' },
-        { from: 'LCD D4 (11)', to: 'Arduino D9', color: 'blue' },
-        { from: 'LCD D5 (12)', to: 'Arduino D10', color: 'green' },
-        { from: 'LCD D6 (13)', to: 'Arduino D11', color: 'white' },
-        { from: 'LCD D7 (14)', to: 'Arduino D12', color: 'yellow' },
+        { from: 'LCD · broche 15 (A) · rétroéclairage', to: 'Résistance 220 Ω · patte côté écran', color: 'red' },
+        { from: 'Résistance 220 Ω · autre patte', to: 'Rail + du bas (ligne rouge) · colonne 16', color: 'red' },
       ],
       checks: [
-        'RS part sur D7 et E sur D8.',
-        "D4, D5, D6 et D7 arrivent dans l'ordre sur D9, D10, D11 et D12.",
-        'Aucun fil ne touche une broche voisine.',
+        'La broche 15 (A) arrive sur une patte de la résistance.',
+        "L'autre patte de la résistance arrive sur la ligne rouge du bas, colonne 16.",
+        'Aucun fil ne contourne la résistance.',
       ],
+      tip: "Le courant du rétroéclairage passe obligatoirement par la résistance : c'est elle qui limite le courant.",
+      troubles: [
+        {
+          q: 'Le rétroéclairage est très faible',
+          a: 'Vérifie que les deux fils rouges passent bien par la résistance, et que le second arrive sur le rail + du bas (ligne rouge).',
+        },
+      ],
+    },
+    {
+      id: 'lcd-k',
+      hud: 'Écran : broche K',
+      title: 'Relier K (broche 16) au rail − (fil noir)',
+      intro:
+        "La broche 16 (K) ferme le circuit du rétroéclairage. Relie-la au rail − du haut (ligne bleue) avec un fil noir, colonne 8 : le fil passe sous l'écran. L'alimentation et le rétroéclairage de l'écran sont maintenant complets.",
+      parts: [{ id: 'wires-mm', qty: 1 }],
+      wires: [{ from: 'LCD · broche 16 (K) · rétroéclairage', to: 'Rail − du haut (ligne bleue) · colonne 8', color: 'black' }],
+      checks: [
+        'Le fil part de la broche 16 (K), à l’extrémité gauche de la rangée.',
+        'Il arrive sur la ligne bleue, colonne 8.',
+      ],
+      tip: "Une fois l'Arduino branché en USB, le rétroéclairage doit s'allumer : c'est le premier signe que l'écran est bien alimenté.",
+      troubles: [
+        {
+          q: "L'écran s'allume mais sans rétroéclairage",
+          a: 'Vérifie A (broche 15) vers la résistance puis le rail +, et K (broche 16) vers le rail −.',
+        },
+      ],
+    },
+    {
+      id: 'lcd-rs',
+      hud: 'Bus écran : RS → D7',
+      title: 'Relier RS (broche 4) de l’écran à D7 (fil jaune)',
+      intro:
+        "On passe au bus de données : six fils relient l'écran aux broches D7 à D12 de l'Arduino. Pour commencer, prends un fil jaune : de la broche 4 (RS) de l'écran à la broche D7 de l'Arduino (barrette DIGITAL, côté haut de la carte).",
+      parts: [{ id: 'wires-mm', qty: 1 }],
+      wires: [{ from: 'LCD · broche 4 (RS)', to: 'Arduino · D7', color: 'yellow' }],
+      checks: [
+        'Le fil jaune part de la broche 4 (RS), juste avant RW (broche 5).',
+        'Il arrive sur D7, dans la barrette DIGITAL de l’Arduino.',
+      ],
+      tip: 'RS choisit s’il faut envoyer une commande ou un caractère à l’écran.',
       troubles: [
         {
           q: "L'écran affiche des caractères étranges ou des blocs",
-          a: "Vérifie l'ordre D4 → D9, D5 → D10, D6 → D11 et D7 → D12. Un fil décalé d'un cran suffit à tout brouiller.",
+          a: "Un fil du bus est décalé. Vérifie l'ordre : RS → D7, E → D8, D4 → D9, D5 → D10, D6 → D11, D7 → D12.",
         },
+      ],
+    },
+    {
+      id: 'lcd-en',
+      hud: 'Bus écran : E → D8',
+      title: 'Relier E (broche 6) de l’écran à D8 (fil orange)',
+      intro:
+        "Prends un fil orange : de la broche 6 (E) de l'écran à la broche D8 de l'Arduino (barrette DIGITAL). La broche E valide chaque caractère envoyé à l'écran.",
+      parts: [{ id: 'wires-mm', qty: 1 }],
+      wires: [{ from: 'LCD · broche 6 (E)', to: 'Arduino · D8', color: 'orange' }],
+      checks: [
+        'Le fil orange part de la broche 6 (E), juste après RW (broche 5).',
+        'Il arrive sur D8, juste après D7.',
+      ],
+      tip: 'E est l’horloge de l’écran : elle dit au module quand lire les données.',
+      troubles: [
         {
           q: "L'écran reste vide après le réglage du contraste",
           a: "Vérifie RS sur D7 et E sur D8, puis appuie sur le bouton reset de l'Arduino.",
@@ -560,24 +734,141 @@ export const project = {
       ],
     },
     {
-      id: 'dht11',
-      title: 'Brancher le capteur DHT11',
+      id: 'lcd-d4',
+      hud: 'Bus écran : D4 → D9',
+      title: 'Relier D4 (broche 11) de l’écran à D9 (fil bleu)',
       intro:
-        "Le DHT11 mesure la température et l'humidité. Son module est déjà équipé : trois fils suffisent pour le relier à l'Arduino.",
-      parts: [
-        { id: 'dht', qty: 1 },
-        { id: 'wires-mm', qty: 3 },
+        "On commence les quatre fils de données. Prends un fil bleu : de la broche 11 (D4) de l'écran à la broche D9 de l'Arduino (barrette DIGITAL). Les broches 7 à 10 de l'écran (D0 à D3) ne servent pas en mode 4 bits.",
+      parts: [{ id: 'wires-mm', qty: 1 }],
+      wires: [{ from: 'LCD · broche 11 (D4)', to: 'Arduino · D9', color: 'blue' }],
+      checks: [
+        'Le fil bleu part de la broche 11 (D4).',
+        'Il arrive sur D9, dans la barrette DIGITAL de l’Arduino.',
       ],
+      tip: 'En mode 4 bits, les broches 7 à 10 de l’écran (D0 à D3) ne sont pas branchées : c’est normal, on gagne quatre broches sur l’Arduino.',
+      troubles: [
+        {
+          q: "L'écran affiche des blocs au lieu du texte",
+          a: "Vérifie D4 → D9, puis D5 → D10, D6 → D11 et D7 → D12 : un fil décalé d'un cran suffit à tout brouiller.",
+        },
+      ],
+    },
+    {
+      id: 'lcd-d5',
+      hud: 'Bus écran : D5 → D10',
+      title: 'Relier D5 (broche 12) de l’écran à D10 (fil vert)',
+      intro:
+        "Prends un fil vert : de la broche 12 (D5) de l'écran à la broche D10 de l'Arduino (barrette DIGITAL).",
+      parts: [{ id: 'wires-mm', qty: 1 }],
+      wires: [{ from: 'LCD · broche 12 (D5)', to: 'Arduino · D10', color: 'green' }],
+      checks: [
+        'Le fil vert part de la broche 12 (D5), juste après D4 (broche 11).',
+        'Il arrive sur D10.',
+      ],
+      troubles: [
+        {
+          q: 'Le texte affiché est illisible',
+          a: 'Vérifie que D5 (broche 12) arrive bien sur D10, et non sur D9 ou D11.',
+        },
+      ],
+    },
+    {
+      id: 'lcd-d6',
+      hud: 'Bus écran : D6 → D11',
+      title: 'Relier D6 (broche 13) de l’écran à D11 (fil blanc)',
+      intro:
+        "Prends un fil blanc : de la broche 13 (D6) de l'écran à la broche D11 de l'Arduino (barrette DIGITAL).",
+      parts: [{ id: 'wires-mm', qty: 1 }],
+      wires: [{ from: 'LCD · broche 13 (D6)', to: 'Arduino · D11', color: 'white' }],
+      checks: [
+        'Le fil blanc part de la broche 13 (D6).',
+        'Il arrive sur D11.',
+      ],
+      troubles: [
+        {
+          q: 'L’écran affiche des caractères étranges',
+          a: 'Vérifie que D6 (broche 13) arrive bien sur D11, et non sur D10 ou D12.',
+        },
+      ],
+    },
+    {
+      id: 'lcd-d7',
+      hud: 'Bus écran : D7 → D12',
+      title: 'Relier D7 (broche 14) de l’écran à D12 (fil jaune)',
+      intro:
+        "Dernier fil du bus de données. Prends un fil jaune : de la broche 14 (D7) de l'écran à la broche D12 de l'Arduino (barrette DIGITAL). Le bus de l'écran est complet.",
+      parts: [{ id: 'wires-mm', qty: 1 }],
+      wires: [{ from: 'LCD · broche 14 (D7)', to: 'Arduino · D12', color: 'yellow' }],
+      checks: [
+        'Le fil jaune part de la broche 14 (D7), dernier fil de la rangée avant A (15).',
+        'Il arrive sur D12.',
+        'Tout le bus est dans l’ordre : RS → D7, E → D8, D4 → D9, D5 → D10, D6 → D11, D7 → D12.',
+      ],
+      tip: 'Prends une seconde pour relire les six fils du bus : c’est la partie la plus fragile du montage.',
+      troubles: [
+        {
+          q: 'Rien ne s’affiche ou l’écran clignote',
+          a: 'Vérifie que D7 (broche 14) arrive sur D12, puis appuie sur le bouton reset de l’Arduino.',
+        },
+      ],
+    },
+    {
+      id: 'dht-poser',
+      hud: 'Capteur DHT11 : poser',
+      title: 'Poser le capteur DHT11',
+      intro:
+        "Pose le module DHT11 sur la breadboard, en haut à droite (colonnes 19 à 21). Ses trois pattes — VCC (+), DATA (S) et GND (−) — sont alignées vers l'avant, de gauche à droite. Le boîtier bleu ajouré reste debout, face à toi, pour bien mesurer l'air.",
+      parts: [{ id: 'dht', qty: 1 }],
+      wires: [],
+      checks: [
+        'Le capteur est planté sur les colonnes 19, 20 et 21.',
+        'Les trois pattes sont alignées vers l’avant, dans l’ordre VCC, DATA, GND.',
+        'Le boîtier bleu ajouré est debout et dégagé.',
+      ],
+      tip: "Sur ce module, l'ordre des pattes est VCC (+), DATA (S), GND (−). Ne les inverse pas.",
+      troubles: [
+        {
+          q: 'Le capteur chauffe ou donne des valeurs fausses',
+          a: "Garde le DHT11 à l'écart du câble USB et des autres composants chauds.",
+        },
+      ],
+    },
+    {
+      id: 'dht-alim',
+      hud: 'DHT11 : alimentation',
+      title: 'Alimenter le DHT11 : VCC → rail + et GND → rail −',
+      intro:
+        "Deux fils alimentent le capteur. Fil rouge : de la patte VCC (+) du DHT11 (colonne 19) au rail + du haut (ligne rouge), colonne 19. Fil noir : de la patte GND (−) (colonne 21) au rail − du haut (ligne bleue), colonne 21. La patte du milieu, DATA, reste libre pour l'instant.",
+      parts: [{ id: 'wires-mm', qty: 2 }],
       wires: [
-        { from: 'DHT11 VCC (+)', to: 'Rail +', color: 'red' },
-        { from: 'DHT11 DATA (S)', to: 'Arduino D2', color: 'yellow' },
-        { from: 'DHT11 GND (−)', to: 'Rail −', color: 'black' },
+        { from: 'DHT11 · VCC (+) · colonne 19', to: 'Rail + du haut (ligne rouge) · colonne 19', color: 'red' },
+        { from: 'DHT11 · GND (−) · colonne 21', to: 'Rail − du haut (ligne bleue) · colonne 21', color: 'black' },
       ],
       checks: [
-        'Le capteur est planté dans la breadboard, la grille bleue tournée vers le haut.',
-        'DATA arrive sur D2.',
-        "VCC et GND ne sont pas inversés.",
+        'VCC (+) est sur le rail + et GND (−) sur le rail −.',
+        "La patte du milieu (DATA) n'est pas branchée.",
       ],
+      tip: 'Le DHT11 se contente du 5 V du rail + : aucun autre composant autour de lui n’est nécessaire.',
+      troubles: [
+        {
+          q: 'Le capteur reste muet',
+          a: "VCC et GND sont peut-être inversés : le capteur chauffe et ne répond plus. Vérifie rouge sur VCC (+), noir sur GND (−).",
+        },
+      ],
+    },
+    {
+      id: 'dht-data',
+      hud: 'DHT11 : DATA → D2',
+      title: 'Relier DATA (S) du DHT11 à D2 (fil jaune)',
+      intro:
+        "Le capteur envoie sa température et son humidité sur une seule broche. Avec un fil jaune, relie la patte du milieu DATA (S) du DHT11 (colonne 20) à la broche D2 de l'Arduino (barrette DIGITAL).",
+      parts: [{ id: 'wires-mm', qty: 1 }],
+      wires: [{ from: 'DHT11 · DATA (S) · colonne 20', to: 'Arduino · D2', color: 'yellow' }],
+      checks: [
+        'Le fil part bien de la patte du milieu du capteur : DATA (S).',
+        'Il arrive sur D2, dans la barrette DIGITAL de l’Arduino.',
+      ],
+      tip: "Dans le code, D2 est déclarée comme DHT_PIN : c'est cette broche qui lit la température et l'humidité.",
       troubles: [
         {
           q: 'NaN s’affiche à la place de la température',
@@ -590,30 +881,60 @@ export const project = {
       ],
     },
     {
-      id: 'hcsr04',
-      title: 'Brancher le capteur de présence HC-SR04',
+      id: 'hcsr-poser',
+      hud: 'HC-SR04 : poser',
+      title: 'Poser le capteur à ultrasons HC-SR04',
       intro:
-        "Le HC-SR04 envoie un ultrason et mesure le temps que l'écho met à revenir. On le branche sur D3 (TRIG) et D4 (ECHO).",
-      parts: [
-        { id: 'hcsr', qty: 1 },
-        { id: 'wires-mm', qty: 4 },
+        "Pose le module HC-SR04 sur la breadboard, à droite du DHT11 (colonnes 25 à 28). Ses quatre pattes entrent dans l'ordre VCC, TRIG, ECHO puis GND, de gauche à droite. Les deux cylindres argentés regardent vers l'avant, dans le vide.",
+      parts: [{ id: 'hcsr', qty: 1 }],
+      wires: [],
+      checks: [
+        'Les deux cylindres sont tournés vers l’avant, libres de tout obstacle.',
+        'Les quatre pattes occupent les colonnes 25, 26, 27 et 28.',
+        "L'ordre des pattes est VCC, TRIG, ECHO, GND.",
       ],
+      tip: "Le HC-SR04 envoie un ultrason puis mesure le temps que l'écho met à revenir. Il lui faut une surface plane en face pour détecter une présence.",
+      troubles: [
+        {
+          q: 'Le capteur est planté de travers',
+          a: 'Redresse-le : les quatre pattes doivent entrer dans quatre colonnes voisines (25 à 28).',
+        },
+      ],
+    },
+    {
+      id: 'hcsr-alim',
+      hud: 'HC-SR04 : alimentation',
+      title: 'Alimenter le HC-SR04 : VCC → rail + et GND → rail −',
+      intro:
+        "Deux fils alimentent le capteur à ultrasons. Fil rouge : de la patte VCC (colonne 25) au rail + du haut (ligne rouge), colonne 25. Fil noir : de la patte GND (colonne 28) au rail − du bas (ligne bleue), colonne 28. TRIG et ECHO restent libres pour l'instant.",
+      parts: [{ id: 'wires-mm', qty: 2 }],
       wires: [
-        { from: 'HC-SR04 VCC', to: 'Rail +', color: 'red' },
-        { from: 'HC-SR04 TRIG', to: 'Arduino D3', color: 'yellow' },
-        { from: 'HC-SR04 ECHO', to: 'Arduino D4', color: 'blue' },
-        { from: 'HC-SR04 GND', to: 'Rail −', color: 'black' },
+        { from: 'HC-SR04 · VCC · colonne 25', to: 'Rail + du haut (ligne rouge) · colonne 25', color: 'red' },
+        { from: 'HC-SR04 · GND · colonne 28', to: 'Rail − du bas (ligne bleue) · colonne 28', color: 'black' },
       ],
       checks: [
-        'Les deux cylindres du capteur regardent vers l’avant, dans le vide.',
-        'TRIG est sur D3 et ECHO sur D4.',
-        'Le capteur est alimenté par le rail 5 V.',
+        'VCC part sur la ligne rouge, GND sur la ligne bleue du bas.',
+        'TRIG et ECHO ne sont pas encore branchés.',
       ],
+      tip: 'Le HC-SR04 a besoin du 5 V : le rail + est parfait, pas le 3,3 V.',
       troubles: [
         {
           q: 'La distance reste à 0 ou ne change jamais',
-          a: 'Vérifie TRIG sur D3 et ECHO sur D4. Approche un objet plat à 30 cm, bien en face des deux cylindres.',
+          a: 'Vérifie VCC et GND du capteur, puis TRIG (D3) et ECHO (D4).',
         },
+      ],
+    },
+    {
+      id: 'hcsr-trig',
+      hud: 'HC-SR04 : TRIG → D3',
+      title: 'Relier TRIG du HC-SR04 à D3 (fil jaune)',
+      intro:
+        "TRIG est la patte qui déclenche l'ultrason. Avec un fil jaune, relie la patte TRIG du HC-SR04 (colonne 26) à la broche D3 de l'Arduino (barrette DIGITAL).",
+      parts: [{ id: 'wires-mm', qty: 1 }],
+      wires: [{ from: 'HC-SR04 · TRIG · colonne 26', to: 'Arduino · D3', color: 'yellow' }],
+      checks: ['Le fil jaune part de la patte TRIG (colonne 26).', 'Il arrive sur D3.'],
+      tip: 'Dans le code, TRIG_PIN = 3 : la broche D3 déclenche chaque mesure.',
+      troubles: [
         {
           q: 'La mesure saute sans raison',
           a: 'Alimente le HC-SR04 avec le rail 5 V et non avec la broche 3,3 V, puis éloigne-le du bord de la table.',
@@ -621,44 +942,172 @@ export const project = {
       ],
     },
     {
-      id: 'leds',
-      title: 'Installer les LED de diagnostic',
+      id: 'hcsr-echo',
+      hud: 'HC-SR04 : ECHO → D4',
+      title: 'Relier ECHO du HC-SR04 à D4 (fil bleu)',
       intro:
-        "Trois LED donnent l'état de la station en un coup d'œil : verte quand tout va bien, jaune quand la température sort de la plage de confort, rouge quand un capteur est en erreur. Chaque LED passe par une résistance de 220 Ω.",
-      parts: [
-        { id: 'led-green', qty: 1 },
-        { id: 'led-yellow', qty: 1 },
-        { id: 'led-red', qty: 1 },
-        { id: 'resistor', qty: 3 },
-        { id: 'wires-mm', qty: 6 },
-      ],
-      wires: [
-        { from: 'Arduino D5', to: 'Résistance 220 Ω → anode LED verte', color: 'green' },
-        { from: 'LED verte · cathode', to: 'Rail −', color: 'black' },
-        { from: 'Arduino D6', to: 'Résistance 220 Ω → anode LED jaune', color: 'yellow' },
-        { from: 'LED jaune · cathode', to: 'Rail −', color: 'black' },
-        { from: 'Arduino D13', to: 'Résistance 220 Ω → anode LED rouge', color: 'red' },
-        { from: 'LED rouge · cathode', to: 'Rail −', color: 'black' },
-      ],
-      checks: [
-        'La patte longue (anode) de chaque LED est du côté de sa résistance.',
-        'Les pattes courtes (cathodes) vont toutes au rail −.',
-        'Les trois résistances sont des 220 Ω : rouge, rouge, marron.',
-      ],
-      tip: 'Une LED ne s’allume que dans un sens. Si elle reste éteinte, retourne-la : patte longue vers la résistance, patte courte vers le rail −.',
+        "ECHO renvoie une impulsion quand l'écho de l'ultrason revient. Avec un fil bleu, relie la patte ECHO du HC-SR04 (colonne 27) à la broche D4 de l'Arduino (barrette DIGITAL).",
+      parts: [{ id: 'wires-mm', qty: 1 }],
+      wires: [{ from: 'HC-SR04 · ECHO · colonne 27', to: 'Arduino · D4', color: 'blue' }],
+      checks: ['TRIG est sur D3 et ECHO sur D4.', 'Le capteur est alimenté par le rail 5 V.'],
+      tip: 'Dans le code, ECHO_PIN = 4 : la broche D4 mesure la durée de l’écho.',
       troubles: [
         {
-          q: "Une LED ne s'allume jamais",
-          a: 'Vérifie son sens et le contact de la résistance sur la breadboard. Pour tester une LED, branche-la seule sur D13 avec une résistance de 220 Ω.',
+          q: 'La distance reste à 0 ou ne change jamais',
+          a: 'Vérifie TRIG sur D3 et ECHO sur D4. Approche un objet plat à 30 cm, bien en face des deux cylindres.',
         },
+      ],
+    },
+    {
+      id: 'led-verte',
+      hud: 'LED verte : poser',
+      title: 'Poser la LED verte et sa résistance 220 Ω',
+      intro:
+        "La LED verte s'allume quand la température est dans la plage de confort. Plante-la sur la breadboard dans la moitié basse, au niveau de la colonne 11, avec sa résistance 220 Ω juste au-dessus d'elle (côté gorge centrale). La patte longue (anode) de la LED est à gauche, du côté de la résistance ; la patte courte (cathode) est à droite.",
+      parts: [
+        { id: 'led-green', qty: 1 },
+        { id: 'resistor', qty: 1 },
+      ],
+      wires: [],
+      checks: [
+        'La LED verte est en colonne 11 ; sa résistance est juste au-dessus.',
+        'La patte longue (anode) est du côté de la résistance.',
+        'La résistance est une 220 Ω (rouge, rouge, marron).',
+      ],
+      tip: "Une LED ne s'allume que dans un sens : patte longue (anode) vers la résistance, patte courte (cathode) vers le rail −.",
+      troubles: [
         {
-          q: 'Toutes les LED restent éteintes',
-          a: 'Vérifie que les cathodes arrivent bien sur le rail − et que le code a été téléversé.',
+          q: "La LED verte ne s'allume jamais",
+          a: "Vérifie son sens et le contact de la résistance. Pour la tester, branche-la seule sur D13 avec une résistance de 220 Ω.",
+        },
+      ],
+    },
+    {
+      id: 'led-verte-fils',
+      hud: 'LED verte : câblage',
+      title: 'Câbler la LED verte : D5 → résistance → anode, cathode → rail −',
+      intro:
+        "Trois fils pour la LED verte. Fil vert : de la broche D5 de l'Arduino à la patte gauche de la résistance 220 Ω de la LED verte. Un fil vert court relie la patte droite de la résistance à la patte longue (anode) de la LED. Enfin, un fil noir relie la patte courte (cathode) de la LED au rail − du bas (ligne bleue).",
+      parts: [{ id: 'wires-mm', qty: 3 }],
+      wires: [
+        { from: 'Arduino · D5', to: 'Résistance 220 Ω (LED verte) · patte gauche', color: 'green' },
+        { from: 'Résistance 220 Ω (LED verte) · patte droite', to: 'LED verte · anode (patte longue)', color: 'green' },
+        { from: 'LED verte · cathode (patte courte)', to: 'Rail − du bas (ligne bleue)', color: 'black' },
+      ],
+      checks: [
+        'D5 arrive sur la résistance, puis la résistance sur l’anode (patte longue).',
+        'La cathode (patte courte) arrive sur la ligne bleue du bas.',
+        'Le fil vert et le fil noir ne se touchent pas.',
+      ],
+      tip: "L'ordre est toujours le même : broche Arduino → résistance → anode (patte longue) → LED → cathode (patte courte) → rail −.",
+      troubles: [
+        {
+          q: 'La LED verte reste éteinte',
+          a: 'Vérifie son sens : patte longue vers la résistance, patte courte vers le rail −, et le fil D5 bien enfoncé.',
+        },
+      ],
+    },
+    {
+      id: 'led-jaune',
+      hud: 'LED jaune : poser',
+      title: 'Poser la LED jaune et sa résistance 220 Ω',
+      intro:
+        "La LED jaune s'allume quand la température sort de la plage de confort. Plante-la sur la breadboard à droite de la LED verte, colonne 14, avec sa résistance 220 Ω juste au-dessus d'elle (côté gorge centrale). Patte longue (anode) à gauche, côté résistance ; patte courte (cathode) à droite.",
+      parts: [
+        { id: 'led-yellow', qty: 1 },
+        { id: 'resistor', qty: 1 },
+      ],
+      wires: [],
+      checks: [
+        'La LED jaune est en colonne 14 ; sa résistance est juste au-dessus.',
+        'La patte longue (anode) est du côté de la résistance.',
+        'La résistance est une 220 Ω (rouge, rouge, marron).',
+      ],
+      tip: "Une LED ne s'allume que dans un sens : patte longue (anode) vers la résistance, patte courte (cathode) vers le rail −.",
+      troubles: [
+        {
+          q: "La LED jaune ne s'allume jamais",
+          a: "Vérifie son sens et le contact de la résistance. Pour la tester, branche-la seule sur D13 avec une résistance de 220 Ω.",
+        },
+      ],
+    },
+    {
+      id: 'led-jaune-fils',
+      hud: 'LED jaune : câblage',
+      title: 'Câbler la LED jaune : D6 → résistance → anode, cathode → rail −',
+      intro:
+        "Trois fils pour la LED jaune. Fil jaune : de la broche D6 de l'Arduino à la patte gauche de la résistance 220 Ω de la LED jaune. Un fil jaune court relie la patte droite de la résistance à la patte longue (anode) de la LED. Enfin, un fil noir relie la patte courte (cathode) au rail − du bas (ligne bleue).",
+      parts: [{ id: 'wires-mm', qty: 3 }],
+      wires: [
+        { from: 'Arduino · D6', to: 'Résistance 220 Ω (LED jaune) · patte gauche', color: 'yellow' },
+        { from: 'Résistance 220 Ω (LED jaune) · patte droite', to: 'LED jaune · anode (patte longue)', color: 'yellow' },
+        { from: 'LED jaune · cathode (patte courte)', to: 'Rail − du bas (ligne bleue)', color: 'black' },
+      ],
+      checks: [
+        'D6 arrive sur la résistance, puis la résistance sur l’anode (patte longue).',
+        'La cathode (patte courte) arrive sur la ligne bleue du bas.',
+        'Le fil jaune et le fil noir ne se touchent pas.',
+      ],
+      tip: "L'ordre est toujours le même : broche Arduino → résistance → anode (patte longue) → LED → cathode (patte courte) → rail −.",
+      troubles: [
+        {
+          q: 'La LED jaune reste éteinte',
+          a: 'Vérifie son sens : patte longue vers la résistance, patte courte vers le rail −, et le fil D6 bien enfoncé.',
+        },
+      ],
+    },
+    {
+      id: 'led-rouge',
+      hud: 'LED rouge : poser',
+      title: 'Poser la LED rouge et sa résistance 220 Ω',
+      intro:
+        "La LED rouge signale une erreur du capteur DHT11. Plante-la sur la breadboard à droite de la LED jaune, colonne 18, avec sa résistance 220 Ω juste au-dessus d'elle (côté gorge centrale). Patte longue (anode) à gauche, côté résistance ; patte courte (cathode) à droite.",
+      parts: [
+        { id: 'led-red', qty: 1 },
+        { id: 'resistor', qty: 1 },
+      ],
+      wires: [],
+      checks: [
+        'La LED rouge est en colonne 18 ; sa résistance est juste au-dessus.',
+        'La patte longue (anode) est du côté de la résistance.',
+        'La résistance est une 220 Ω (rouge, rouge, marron).',
+      ],
+      tip: "Une LED ne s'allume que dans un sens : patte longue (anode) vers la résistance, patte courte (cathode) vers le rail −.",
+      troubles: [
+        {
+          q: "La LED rouge ne s'allume jamais",
+          a: "Vérifie son sens et le contact de la résistance. C'est la LED branchée sur D13 : elle sert aussi de témoin de diagnostic.",
+        },
+      ],
+    },
+    {
+      id: 'led-rouge-fils',
+      hud: 'LED rouge : câblage',
+      title: 'Câbler la LED rouge : D13 → résistance → anode, cathode → rail −',
+      intro:
+        "Trois fils pour la LED rouge. Fil rouge : de la broche D13 de l'Arduino à la patte gauche de la résistance 220 Ω de la LED rouge. Un fil rouge court relie la patte droite de la résistance à la patte longue (anode) de la LED. Enfin, un fil noir relie la patte courte (cathode) au rail − du bas (ligne bleue). Le montage est terminé.",
+      parts: [{ id: 'wires-mm', qty: 3 }],
+      wires: [
+        { from: 'Arduino · D13', to: 'Résistance 220 Ω (LED rouge) · patte gauche', color: 'red' },
+        { from: 'Résistance 220 Ω (LED rouge) · patte droite', to: 'LED rouge · anode (patte longue)', color: 'red' },
+        { from: 'LED rouge · cathode (patte courte)', to: 'Rail − du bas (ligne bleue)', color: 'black' },
+      ],
+      checks: [
+        'D13 arrive sur la résistance, puis la résistance sur l’anode (patte longue).',
+        'La cathode (patte courte) arrive sur la ligne bleue du bas.',
+        'Les trois cathodes des LED arrivent sur le rail − du bas.',
+      ],
+      tip: 'Tu peux tout vérifier d’un coup d’œil : chaque LED part d’une broche (D5, D6, D13), passe par sa résistance, puis revient au rail −.',
+      troubles: [
+        {
+          q: 'La LED rouge reste éteinte',
+          a: 'Vérifie son sens : patte longue vers la résistance, patte courte vers le rail −. Elle s’allume normalement quand le DHT11 ne répond pas.',
         },
       ],
     },
     {
       id: 'code',
+      hud: 'Code & téléversement',
       title: 'Installer les bibliothèques et téléverser le code',
       intro:
         "Le code utilise deux bibliothèques : LiquidCrystal, déjà incluse dans l'IDE Arduino, et la bibliothèque DHT d'Adafruit pour le capteur. Installe-les, branche l'Arduino en USB avec le câble fourni, puis téléverse le programme.",
@@ -683,6 +1132,7 @@ export const project = {
     },
     {
       id: 'test',
+      hud: 'Test & réglages',
       title: 'Tester et régler la station',
       intro:
         "Débranche puis rebranche l'USB pour redémarrer la station. Éloigne-toi : l'écran affiche « Station meteo » puis « En veille ». Passe ta main devant le HC-SR04 : les mesures apparaissent et une LED s'allume.",
@@ -767,7 +1217,7 @@ export const projects = [
     id: 'station-meteo',
     title: 'Station météo murale à présence',
     difficulty: 'Intermédiaire',
-    time: '≈ 45 min',
+    time: '≈ 1 h',
     desc: "Affiche température et humidité sur l'écran LCD uniquement quand quelqu'un s'approche, avec un code couleur par LED et un diagnostic à l'écran.",
     required: ['uno', 'breadboard', 'wires-mm', 'lcd', 'pot', 'dht', 'hcsr', 'led-green', 'led-yellow', 'led-red', 'resistor'],
     guide: true,
