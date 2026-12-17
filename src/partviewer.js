@@ -195,22 +195,20 @@ export async function buildDisplayPart(part, maxAniso = 8) {
   return group
 }
 
-function setupScene(renderer, lowPower) {
+function setupScene(renderer) {
   const scene = new THREE.Scene()
-  if (!lowPower) {
-    try {
-      const pmrem = new THREE.PMREMGenerator(renderer)
-      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
-      scene.environmentIntensity = 0.8
-      pmrem.dispose()
-    } catch {
-      /* environnement facultatif */
-    }
+  try {
+    const pmrem = new THREE.PMREMGenerator(renderer)
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+    scene.environmentIntensity = 0.8
+    pmrem.dispose()
+  } catch {
+    /* environnement facultatif */
   }
-  scene.add(new THREE.HemisphereLight(0xfff6e8, 0x8a7a66, lowPower ? 1.45 : 1.0))
-  const key = new THREE.DirectionalLight(0xfff1dd, lowPower ? 2.2 : 2.5)
+  scene.add(new THREE.HemisphereLight(0xfff6e8, 0x8a7a66, 1.0))
+  const key = new THREE.DirectionalLight(0xfff1dd, 2.5)
   key.position.set(3.4, 5.6, 4.4)
-  key.castShadow = !lowPower
+  key.castShadow = true
   key.shadow.mapSize.set(1024, 1024)
   key.shadow.camera.left = -2.4
   key.shadow.camera.right = 2.4
@@ -253,27 +251,31 @@ function normalizePart(group, scene) {
 export async function createPartViewer() {
   const gpu = probeGPU()
   if (!gpu.ok) return null
-  const lowPower = gpu.lowPower
+  // Rendu logiciel : même qualité qu'un GPU, résolution 1× pendant le glisser puis affinée au repos.
+  const software = gpu.lowPower
+  const dpr = window.devicePixelRatio || 1
+  const fullRatio = Math.min(2, Math.max(1.5, dpr * 1.5))
   let renderer = null
   try {
-    renderer = new THREE.WebGLRenderer({ antialias: !lowPower, alpha: true, powerPreference: lowPower ? 'default' : 'high-performance' })
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: software ? 'default' : 'high-performance' })
   } catch {
     try {
-      renderer = new THREE.WebGLRenderer({ alpha: true })
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
     } catch {
       return null
     }
   }
-  renderer.setPixelRatio(lowPower ? 1 : Math.min(window.devicePixelRatio || 1, 2))
-  renderer.shadowMap.enabled = !lowPower
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap
+  let ratio = software ? 1 : fullRatio
+  renderer.setPixelRatio(ratio)
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = THREE.PCFShadowMap
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.05
   const canvas = renderer.domElement
   canvas.className = 'part-viewer__canvas'
   canvas.setAttribute('aria-hidden', 'true')
-  const maxAniso = lowPower ? 1 : Math.min(8, renderer.capabilities.getMaxAnisotropy())
-  const scene = setupScene(renderer, lowPower)
+  const maxAniso = Math.min(software ? 4 : 8, renderer.capabilities.getMaxAnisotropy())
+  const scene = setupScene(renderer)
   const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 40)
   camera.position.copy(CAM_DIR).multiplyScalar(CAM_DIST)
   camera.lookAt(0, 0, 0)
@@ -285,7 +287,7 @@ export async function createPartViewer() {
   controls.rotateSpeed = 0.9
   controls.minPolarAngle = 0.3
   controls.maxPolarAngle = Math.PI / 2 + 0.1
-  controls.autoRotate = !lowPower && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  controls.autoRotate = !software && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
   controls.autoRotateSpeed = 1.5
 
   let current = null
@@ -301,6 +303,13 @@ export async function createPartViewer() {
   function schedule() {
     if (!raf && !disposed) raf = requestAnimationFrame(loop)
   }
+  let hiTimer = 0
+  function setRatio(next) {
+    if (next === ratio) return
+    ratio = next
+    renderer.setPixelRatio(ratio)
+    resize()
+  }
   function loop() {
     raf = 0
     if (disposed || !visible || document.hidden) return
@@ -309,8 +318,23 @@ export async function createPartViewer() {
       renderer.render(scene, camera)
       needsRender = false
     }
+    if (software && moved && ratio !== 1) setRatio(1)
     if (controls.autoRotate || moved) schedule()
+    else if (software && ratio !== fullRatio && !hiTimer) {
+      hiTimer = window.setTimeout(() => {
+        hiTimer = 0
+        if (!disposed) setRatio(fullRatio)
+      }, 140)
+    }
   }
+  controls.addEventListener('start', () => {
+    if (!software) return
+    if (hiTimer) {
+      window.clearTimeout(hiTimer)
+      hiTimer = 0
+    }
+    setRatio(1)
+  })
   controls.addEventListener('change', () => {
     needsRender = true
     schedule()
@@ -371,6 +395,7 @@ export async function createPartViewer() {
   function dispose() {
     disposed = true
     cancelAnimationFrame(raf)
+    if (hiTimer) window.clearTimeout(hiTimer)
     if (ro) ro.disconnect()
     io.disconnect()
     document.removeEventListener('visibilitychange', onVisibility)
@@ -394,10 +419,10 @@ async function getThumbStudio(size) {
   renderer.setPixelRatio(1)
   renderer.setSize(size, size, false)
   renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap
+  renderer.shadowMap.type = THREE.PCFShadowMap
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.05
-  const scene = setupScene(renderer, false)
+  const scene = setupScene(renderer)
   const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 40)
   camera.position.copy(CAM_DIR).multiplyScalar(CAM_DIST)
   camera.lookAt(0, 0, 0)
