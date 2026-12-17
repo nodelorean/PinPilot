@@ -54,11 +54,19 @@ export function highlightCode(code) {
 
 /* ---------- Inventaire ---------- */
 
+// Vignettes 3D pré-rendues (public/thumbs) : l'illustration SVG reste le repli si l'image manque.
+const THUMB_BASE = `${import.meta.env.BASE_URL}thumbs/`
+const hasThumb = (p) => p.art !== 'custom'
+const thumbImg = (p, cls, lazy = true) =>
+  hasThumb(p)
+    ? `<img class="${cls}" src="${THUMB_BASE}${p.id}.webp" alt="" ${lazy ? 'loading="lazy" ' : ''}decoding="async" onerror="this.parentElement.classList.remove('has-thumb');this.remove()" />`
+    : ''
+
 function partCardTemplate(p, { owned, selected, index }) {
   return `
     <div class="part-card${owned ? ' is-owned' : ''}${selected ? ' is-selected' : ''}" data-part="${p.id}" style="--i:${Math.min(index, 14)}">
       <button class="part-card__main" type="button" data-action="select" data-id="${p.id}" aria-label="Voir la pièce : ${p.name}">
-        <span class="part-card__art">${partArt(p)}</span>
+        <span class="part-card__art${hasThumb(p) ? ' has-thumb' : ''}">${partArt(p)}${thumbImg(p, 'part-card__thumb')}</span>
         <span class="part-card__name">${p.name}</span>
         <span class="part-card__qty">× ${p.qty}</span>
       </button>
@@ -73,7 +81,10 @@ export function partViewerTemplate(p, { owned, used }) {
   return `
     <div class="part-viewer">
       <p class="part-viewer__label">Pièce sélectionnée</p>
-      <div class="part-viewer__stage">${partArt(p)}</div>
+      <div class="part-viewer__stage">
+        <div class="part-viewer__art${hasThumb(p) ? ' has-thumb' : ''}">${partArt(p)}${thumbImg(p, 'part-viewer__thumb')}</div>
+        <span class="part-viewer__hint">Glisser pour faire tourner</span>
+      </div>
       <div class="part-viewer__body">
         <div class="part-viewer__title">
           <h3>${p.name}</h3>
