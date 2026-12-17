@@ -578,12 +578,14 @@ async function buildRealLeds(maxAniso) {
       mat.color.setHex(tweak.color)
       mat.emissive.setHex(tweak.emissive)
     }
-    const led = mesh(geo, mat, x, 0.34, 0.82)
-    g.add(led)
+    // Un groupe par LED, posé à la même origine que la LED procédurale (x, 0, 0.82).
+    const led = new THREE.Group()
+    led.position.set(x, 0, 0.82)
+    led.add(mesh(geo, mat, 0, 0.34, 0))
     for (const s of [-1, 1]) {
-      const leg = mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.26, 10), MAT.metal, x + s * 0.0635, 0.22, 0.82)
-      g.add(leg)
+      led.add(mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.26, 10), MAT.metal, s * 0.0635, 0.22, 0))
     }
+    g.add(led)
   }
   prepareModel(g, maxAniso)
   return g
@@ -641,59 +643,61 @@ function buildWire(colorHex, points, stepIndex, software) {
   return group
 }
 
-function buildWires(software) {
+// Chaque fil est rattaché à une étape par son identifiant (data.js) : si les étapes changent, les fils suivent.
+function buildWires(software, si) {
   const wires = []
-  const add = (step, color, pts) => wires.push(buildWire(WIRE[color], pts, step, software))
+  const add = (stepId, color, pts) => wires.push(buildWire(WIRE[color], pts, si(stepId), software))
   // Arrivée sur une broche Arduino : le fil passe au-dessus de la barrette puis entre à la verticale dans la prise.
   const overPin = (p) => [[p[0], 0.86, p[2] - 0.17], [p[0], 0.9, p[2]]]
   // Départ d'une broche du LCD : on descend devant l'écran puis on passe sous la carte (y < 0,45).
   const under = (p, xRail, zRail) => route(p, [[p[0], 0.3, -0.1], [xRail, 0.26, -0.62]], [xRail, 0.24, zRail])
 
-  // Étape 2 : alimentation de la breadboard
-  add(1, 'red', route(P5V, [[P5V[0], 0.86, P5V[2]], [P5V[0] + 0.12, 0.98, 1.6], [-3.9, 0.82, 1.88], [-3.3, 0.62, 1.86], [-3.02, 0.56, 0.3], [-3.02, 0.5, -1.32], [-2.2, 0.5, -1.2]], [colX(0), 0.24, RAIL.topPlus]))
-  add(1, 'black', route(PGND, [[PGND[0], 0.84, PGND[2]], [PGND[0] + 0.1, 0.95, 1.6], [-3.95, 0.78, 1.8], [-3.46, 0.52, 1.74], [-3.2, 0.46, 0.3], [-3.2, 0.42, -1.24], [-2.2, 0.44, -1.08]], [colX(0), 0.24, RAIL.topMinus]))
+  // Alimentation de la breadboard : 5 V puis GND
+  add('alim-5v', 'red', route(P5V, [[P5V[0], 0.86, P5V[2]], [P5V[0] + 0.12, 0.98, 1.6], [-3.9, 0.82, 1.88], [-3.3, 0.62, 1.86], [-3.02, 0.56, 0.3], [-3.02, 0.5, -1.32], [-2.2, 0.5, -1.2]], [colX(0), 0.24, RAIL.topPlus]))
+  add('alim-gnd', 'black', route(PGND, [[PGND[0], 0.84, PGND[2]], [PGND[0] + 0.1, 0.95, 1.6], [-3.95, 0.78, 1.8], [-3.46, 0.52, 1.74], [-3.2, 0.46, 0.3], [-3.2, 0.42, -1.24], [-2.2, 0.44, -1.08]], [colX(0), 0.24, RAIL.topMinus]))
 
-  // Étape 3 : alimentation, contraste et rétroéclairage du LCD
-  add(2, 'black', under(lcdPin(1), colX(14), RAIL.topMinus))
-  add(2, 'red', under(lcdPin(2), colX(13), RAIL.topPlus))
-  add(2, 'yellow', route(lcdPin(3), [[lcdPin(3)[0], 0.3, -0.1], [0.3, 0.3, 0.25], [-1.5, 0.45, 0.62]], [-1.95, 0.68, 0.74]))
-  add(2, 'red', arc([-2.2, 0.5, 0.74], [colX(0), 0.24, RAIL.topPlus]))
-  add(2, 'black', arc([-1.7, 0.5, 0.74], [colX(2), 0.24, RAIL.topMinus]))
-  add(2, 'black', under(lcdPin(5), colX(12), RAIL.topMinus))
-  add(2, 'red', route(lcdPin(15), [[lcdPin(15)[0], 0.3, -0.1], [0.5, 0.3, -0.2], [1.35, 0.3, -0.42]], [1.55, 0.3, -0.48]))
-  add(2, 'red', arc([1.55, 0.3, 0.04], [1.55, 0.24, RAIL.botPlus]))
-  add(2, 'black', under(lcdPin(16), colX(7), RAIL.topMinus))
+  // Écran LCD : alimentation, contraste et rétroéclairage
+  add('lcd-alim', 'black', under(lcdPin(1), colX(14), RAIL.topMinus))
+  add('lcd-alim', 'red', under(lcdPin(2), colX(13), RAIL.topPlus))
+  add('lcd-v0', 'yellow', route(lcdPin(3), [[lcdPin(3)[0], 0.3, -0.1], [0.3, 0.3, 0.25], [-1.5, 0.45, 0.62]], [-1.95, 0.68, 0.74]))
+  add('lcd-pot-rails', 'red', arc([-2.2, 0.5, 0.74], [colX(0), 0.24, RAIL.topPlus]))
+  add('lcd-pot-rails', 'black', arc([-1.7, 0.5, 0.74], [colX(2), 0.24, RAIL.topMinus]))
+  add('lcd-rw', 'black', under(lcdPin(5), colX(12), RAIL.topMinus))
+  add('lcd-a', 'red', route(lcdPin(15), [[lcdPin(15)[0], 0.3, -0.1], [0.5, 0.3, -0.2], [1.35, 0.3, -0.42]], [1.55, 0.3, -0.48]))
+  add('lcd-a', 'red', arc([1.55, 0.3, 0.04], [1.55, 0.24, RAIL.botPlus]))
+  add('lcd-k', 'black', under(lcdPin(16), colX(7), RAIL.topMinus))
 
-  // Étape 4 : bus de données 4 bits
-  const lcdData = [[4, 7, 'yellow'], [6, 8, 'orange'], [11, 9, 'blue'], [12, 10, 'green'], [13, 11, 'white'], [14, 12, 'yellow']]
-  lcdData.forEach(([pin, d, color], i) => {
+  // Écran LCD : bus de données 4 bits
+  const lcdData = [['lcd-rs', 4, 7, 'yellow'], ['lcd-en', 6, 8, 'orange'], ['lcd-d4', 11, 9, 'blue'], ['lcd-d5', 12, 10, 'green'], ['lcd-d6', 13, 11, 'white'], ['lcd-d7', 14, 12, 'yellow']]
+  lcdData.forEach(([stepId, pin, d, color], i) => {
     const p0 = lcdPin(pin)
     const p1 = dPin(d)
     const zBack = -1.42 - i * 0.055
-    add(3, color, route(p0, [[p0[0], 0.3, -0.1], [p0[0], 0.3, -0.82], [p0[0], 0.3, zBack], [(p0[0] + p1[0]) / 2, 0.34 + i * 0.012, zBack - 0.1], [p1[0], 0.3, zBack], ...overPin(p1)], p1))
+    add(stepId, color, route(p0, [[p0[0], 0.3, -0.1], [p0[0], 0.3, -0.82], [p0[0], 0.3, zBack], [(p0[0] + p1[0]) / 2, 0.34 + i * 0.012, zBack - 0.1], [p1[0], 0.3, zBack], ...overPin(p1)], p1))
   })
 
-  // Étape 5 : DHT11
-  add(4, 'red', route([2.3, 0.3, -0.02], [[2.05, 0.34, -0.14], [2.05, 0.4, -0.86]], [colX(18), 0.24, RAIL.topPlus]))
-  add(4, 'yellow', route([2.55, 0.3, -0.02], [[2.05, 0.3, -0.16], [1.9, 0.32, -1.46], [-1.4, 0.38, -1.64], [-4.3, 0.36, -1.5], ...overPin(dPin(2))], dPin(2)))
-  add(4, 'black', route([2.8, 0.3, -0.02], [[3.08, 0.34, -0.14], [3.08, 0.4, -0.8]], [colX(20), 0.24, RAIL.topMinus]))
+  // DHT11
+  add('dht-alim', 'red', route([2.3, 0.3, -0.02], [[2.05, 0.34, -0.14], [2.05, 0.4, -0.86]], [colX(18), 0.24, RAIL.topPlus]))
+  add('dht-data', 'yellow', route([2.55, 0.3, -0.02], [[2.05, 0.3, -0.16], [1.9, 0.32, -1.46], [-1.4, 0.38, -1.64], [-4.3, 0.36, -1.5], ...overPin(dPin(2))], dPin(2)))
+  add('dht-alim', 'black', route([2.8, 0.3, -0.02], [[3.08, 0.34, -0.14], [3.08, 0.4, -0.8]], [colX(20), 0.24, RAIL.topMinus]))
 
-  // Étape 6 : HC-SR04
-  add(5, 'red', route([3.8, 0.3, 0.34], [[3.5, 0.4, 0.28], [3.5, 0.52, -0.6], [3.8, 0.36, -0.98]], [colX(24), 0.24, RAIL.topPlus]))
-  add(5, 'yellow', route([4.05, 0.3, 0.34], [[4.05, 0.32, -0.2], [4.05, 0.34, -1.5], [0, 0.4, -1.72], [-4.1, 0.36, -1.56], ...overPin(dPin(3))], dPin(3)))
-  add(5, 'blue', route([4.3, 0.3, 0.34], [[4.3, 0.3, -0.25], [4.3, 0.3, -1.58], [0, 0.35, -1.8], [-4.0, 0.32, -1.64], ...overPin(dPin(4))], dPin(4)))
-  add(5, 'black', arc([4.55, 0.3, 0.34], [colX(27), 0.24, RAIL.botMinus]))
+  // HC-SR04
+  add('hcsr-alim', 'red', route([3.8, 0.3, 0.34], [[3.5, 0.4, 0.28], [3.5, 0.52, -0.6], [3.8, 0.36, -0.98]], [colX(24), 0.24, RAIL.topPlus]))
+  add('hcsr-trig', 'yellow', route([4.05, 0.3, 0.34], [[4.05, 0.32, -0.2], [4.05, 0.34, -1.5], [0, 0.4, -1.72], [-4.1, 0.36, -1.56], ...overPin(dPin(3))], dPin(3)))
+  add('hcsr-echo', 'blue', route([4.3, 0.3, 0.34], [[4.3, 0.3, -0.25], [4.3, 0.3, -1.58], [0, 0.35, -1.8], [-4.0, 0.32, -1.64], ...overPin(dPin(4))], dPin(4)))
+  add('hcsr-alim', 'black', arc([4.55, 0.3, 0.34], [colX(27), 0.24, RAIL.botMinus]))
 
-  // Étape 7 : LED de diagnostic et résistances
-  const leds = [[0.3, 5, 'green'], [1.05, 6, 'yellow'], [2.05, 13, 'red']]
-  leds.forEach(([x, d, color], i) => {
+  // LED de diagnostic et résistances
+  const leds = [[0.3, 5, 'green', 'verte'], [1.05, 6, 'yellow', 'jaune'], [2.05, 13, 'red', 'rouge']]
+  leds.forEach(([x, d, color, name], i) => {
+    const stepId = `led-${name}-fils`
     const rLeft = [x - 0.29, 0.3, 0.5]
     const rRight = [x + 0.29, 0.3, 0.5]
     const anode = [x - 0.0635, 0.3, 0.82]
     const cathode = [x + 0.0635, 0.3, 0.82]
-    add(6, color, route(dPin(d), [[dPin(d)[0], 0.88, dPin(d)[2]], [dPin(d)[0], 0.96, -1.22], [rLeft[0], 0.34, -1.5 - i * 0.05], [rLeft[0], 0.3, -0.9], [rLeft[0], 0.3, 0.1]], rLeft))
-    add(6, color, arc(rRight, anode, 0.26))
-    add(6, 'black', arc(cathode, [cathode[0], 0.24, RAIL.botMinus]))
+    add(stepId, color, route(dPin(d), [[dPin(d)[0], 0.88, dPin(d)[2]], [dPin(d)[0], 0.96, -1.22], [rLeft[0], 0.34, -1.5 - i * 0.05], [rLeft[0], 0.3, -0.9], [rLeft[0], 0.3, 0.1]], rLeft))
+    add(stepId, color, arc(rRight, anode, 0.26))
+    add(stepId, 'black', arc(cathode, [cathode[0], 0.24, RAIL.botMinus]))
   })
 
   return wires
@@ -708,41 +712,79 @@ const VIEWS = {
   iso: { pos: [10.5, 9.2, 10.5], target: [0, 0.6, 0.1] },
 }
 
-const STEP_VIEWS = [
-  VIEWS.hero,
-  { pos: [-2.2, 5.0, 10.6], target: [-2.6, 0.5, 0.2] },
-  { pos: [0.2, 4.0, 8.6], target: [-0.5, 1.0, -0.2] },
-  { pos: [-1.4, 4.2, 9.0], target: [-1.8, 0.8, -0.4] },
-  { pos: [4.6, 3.8, 8.2], target: [2.0, 0.6, -0.1] },
-  { pos: [7.2, 4.2, 8.6], target: [3.2, 0.8, 0.1] },
-  { pos: [1.8, 4.8, 9.8], target: [1.2, 0.4, 0.6] },
-  { pos: [-4.2, 4.4, 10.4], target: [-2.8, 0.5, 0.2] },
-  VIEWS.hero,
-]
+const V_ALIM = { pos: [-2.2, 5.0, 10.6], target: [-2.6, 0.5, 0.2] }
+const V_LCD = { pos: [0.2, 4.0, 8.6], target: [-0.5, 1.0, -0.2] }
+const V_BUS = { pos: [-1.4, 4.2, 9.0], target: [-1.8, 0.8, -0.4] }
+const V_DHT = { pos: [4.6, 3.8, 8.2], target: [2.0, 0.6, -0.1] }
+const V_HCSR = { pos: [7.2, 4.2, 8.6], target: [3.2, 0.8, 0.1] }
+const V_LEDS = { pos: [1.8, 4.8, 9.8], target: [1.2, 0.4, 0.6] }
+const V_CODE = { pos: [-4.2, 4.4, 10.4], target: [-2.8, 0.5, 0.2] }
+
+// Vue de caméra et légendes par identifiant d'étape (data.js).
+const STEP_VIEWS = {
+  preparer: VIEWS.hero,
+  'alim-5v': V_ALIM,
+  'alim-gnd': V_ALIM,
+  'lcd-poser': V_LCD,
+  'lcd-pot': V_LCD,
+  'lcd-alim': V_LCD,
+  'lcd-v0': V_LCD,
+  'lcd-pot-rails': V_LCD,
+  'lcd-rw': V_LCD,
+  'lcd-res': V_LCD,
+  'lcd-a': V_LCD,
+  'lcd-k': V_LCD,
+  'lcd-rs': V_BUS,
+  'lcd-en': V_BUS,
+  'lcd-d4': V_BUS,
+  'lcd-d5': V_BUS,
+  'lcd-d6': V_BUS,
+  'lcd-d7': V_BUS,
+  'dht-poser': V_DHT,
+  'dht-alim': V_DHT,
+  'dht-data': V_DHT,
+  'hcsr-poser': V_HCSR,
+  'hcsr-alim': V_HCSR,
+  'hcsr-trig': V_HCSR,
+  'hcsr-echo': V_HCSR,
+  'led-verte': V_LEDS,
+  'led-verte-fils': V_LEDS,
+  'led-jaune': V_LEDS,
+  'led-jaune-fils': V_LEDS,
+  'led-rouge': V_LEDS,
+  'led-rouge-fils': V_LEDS,
+  code: V_CODE,
+  test: VIEWS.hero,
+}
 
 const CALLOUTS = [
-  [0, 'Arduino Uno', [-4.55, 0.95, 0.2]],
-  [0, 'Breadboard 830', [2.9, 0.55, 1.05]],
-  [1, '5V', [PWR_X[4], 1.0, 1.405]],
-  [1, 'GND', [PWR_X[5], 1.3, 1.405]],
-  [1, 'Rails + / −', [-2.2, 0.55, -1.0]],
-  [2, 'LCD 1602', [-0.1, 2.45, -0.5]],
-  [2, 'Potentiomètre', [-1.95, 0.95, 0.74]],
-  [2, 'Résistance 220 Ω', [1.55, 0.62, -0.25]],
-  [3, 'Bus 4 bits → D7–D12', [-0.1, 2.45, -0.5]],
-  [3, 'Arduino D7 → D12', [-3.6, 1.0, -1.0]],
-  [4, 'DHT11', [2.55, 1.3, -0.35]],
-  [4, 'DATA → D2', [2.55, 0.6, -0.02]],
-  [5, 'HC-SR04', [4.175, 1.9, 0.34]],
-  [5, 'TRIG → D3 · ECHO → D4', [4.175, 0.42, 0.85]],
-  [6, 'LED verte · D5', [0.3, 0.8, 0.82]],
-  [6, 'LED jaune · D6', [1.05, 1.45, 0.82]],
-  [6, 'LED rouge · D13', [2.05, 0.8, 0.82]],
-  [7, 'USB → PC', [-5.75, 1.0, -0.5]],
-  [7, 'Code téléversé', [-4.55, 0.95, 0.2]],
-  [8, 'Écran LCD', [-0.1, 2.45, -0.5]],
-  [8, 'HC-SR04', [4.175, 1.9, 0.34]],
-  [8, 'LEDs', [1.05, 0.9, 0.82]],
+  ['preparer', 'Arduino Uno', [-4.55, 0.95, 0.2]],
+  ['preparer', 'Breadboard 830', [2.9, 0.55, 1.05]],
+  ['alim-5v', '5V', [PWR_X[4], 1.0, 1.405]],
+  ['alim-5v', 'Rail + · colonne 1', [-2.2, 0.55, -1.04]],
+  ['alim-gnd', 'GND', [PWR_X[5], 1.3, 1.405]],
+  ['alim-gnd', 'Rail − · colonne 1', [-2.2, 0.4, -0.88]],
+  ['lcd-poser', 'LCD 1602', [-0.1, 2.45, -0.5]],
+  ['lcd-poser', 'Broche 1 · VSS', [1.4375, 0.8, -0.17]],
+  ['lcd-poser', 'Broche 16 · K', [-0.475, 0.8, -0.17]],
+  ['lcd-pot', 'Potentiomètre', [-1.95, 0.95, 0.74]],
+  ['lcd-v0', 'Patte du milieu · V0', [-1.95, 1.05, 0.74]],
+  ['lcd-res', 'Résistance 220 Ω', [1.55, 0.62, -0.25]],
+  ['lcd-rs', 'Bus 4 bits → D7–D12', [-0.1, 2.45, -0.5]],
+  ['lcd-rs', 'Arduino D7 → D12', [-3.6, 1.0, -1.0]],
+  ['dht-poser', 'DHT11', [2.55, 1.3, -0.35]],
+  ['dht-data', 'DATA → D2', [2.55, 0.6, -0.02]],
+  ['hcsr-poser', 'HC-SR04', [4.175, 1.9, 0.34]],
+  ['hcsr-trig', 'TRIG → D3', [4.05, 0.7, 0.5]],
+  ['hcsr-echo', 'ECHO → D4', [4.3, 0.7, 0.5]],
+  ['led-verte', 'LED verte · D5', [0.3, 0.9, 0.82]],
+  ['led-jaune', 'LED jaune · D6', [1.05, 0.9, 0.82]],
+  ['led-rouge', 'LED rouge · D13', [2.05, 0.9, 0.82]],
+  ['code', 'USB → PC', [-5.75, 1.0, -0.5]],
+  ['code', 'Code téléversé', [-4.55, 0.95, 0.2]],
+  ['test', 'Écran LCD', [-0.1, 2.45, -0.5]],
+  ['test', 'HC-SR04', [4.175, 1.9, 0.34]],
+  ['test', 'LEDs', [1.05, 0.9, 0.82]],
 ]
 
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
@@ -907,7 +949,15 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   rLcd.rotation.y = Math.PI / 2
   scene.add(rLcd)
 
-  const wires = buildWires(software)
+  // Chaque fil, pièce et légende est rattaché à une étape par son identifiant (data.js).
+  const stepIndexById = Object.fromEntries(steps.map((s, i) => [s.id, i]))
+  const si = (id) => {
+    const i = stepIndexById[id]
+    if (i === undefined) console.warn(`Étape inconnue pour le fil : ${id}`)
+    return i ?? 0
+  }
+
+  const wires = buildWires(software, si)
   for (const w of wires) scene.add(w)
 
   // Légendes HTML projetées sur la scène
@@ -942,7 +992,8 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   const resStep = stepOf('resistor')
   const dhtStep = stepOf('dht')
   const hcsrStep = stepOf('hcsr')
-  const ledStep = stepOf('led-green', 'led-yellow', 'led-red')
+  // Une LED = un groupe dans parts.leds (verte, jaune, rouge) : chacune a sa propre étape.
+  const ledSteps = [stepOf('led-green'), stepOf('led-yellow'), stepOf('led-red')]
   // [id, objet, étape, pivot (centre autour duquel la pièce se pose), levée à l'apparition]
   const install = [
     ['arduino', parts.arduino, stepOf('uno'), [ARDUINO.x, 0, ARDUINO.z], 0],
@@ -953,8 +1004,8 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
     ['rLcd', rLcd, resStep, [1.55, 0.3, -0.25], 0.5],
     ['dht', dht, dhtStep, [2.55, 0.18, -0.35], 0.8],
     ['hcsr', hcsr, hcsrStep, [4.175, 0.22, 0.34], 0.8],
-    ['leds', parts.leds, ledStep, [1.05, 0.42, 0.82], 0.45],
-    ...ledResistors.map((r, i) => [`r${i}`, r, ledStep, [r.position.x, 0.3, 0.5], 0.4]),
+    ...leds.children.map((led, i) => [`led${i}`, led, ledSteps[i], [led.position.x, 0.42, 0.82], 0.45]),
+    ...ledResistors.map((r, i) => [`r${i}`, r, ledSteps[i], [r.position.x, 0.3, 0.5], 0.4]),
   ].map(([id, obj, step, pivot, lift]) => ({
     id,
     obj,
@@ -1064,16 +1115,24 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
       })
     }
     // La pièce réelle prend le relais dans le montage progressif (même étape, même pivot).
-    const inst = install.find((it) => it.id === key)
-    if (inst) {
-      inst.obj = real
-      inst.base.copy(real.position)
+    const bind = (inst, obj) => {
+      inst.obj = obj
+      inst.base.copy(obj.position)
       if (inst.active) {
         inst.active = false
-        real.scale.setScalar(1)
-        real.position.copy(inst.base)
+        obj.scale.setScalar(1)
+        obj.position.copy(inst.base)
       } else if (!inst.shown) {
-        real.visible = false
+        obj.visible = false
+      }
+    }
+    const inst = install.find((it) => it.id === key)
+    if (inst) bind(inst, real)
+    else if (key === 'leds' && real.children.length === 3) {
+      // Le groupe réel contient trois LED (verte, jaune, rouge), comme le groupe procédural.
+      for (let i = 0; i < 3; i++) {
+        const ledInst = install.find((it) => it.id === `led${i}`)
+        if (ledInst) bind(ledInst, real.children[i])
       }
     }
     dirty = true
@@ -1148,9 +1207,10 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
         m.emissiveIntensity = active ? 0.24 : 0
       }
     }
-    for (const c of callouts) c.el.classList.toggle('is-visible', calloutsVisible && c.step === currentStep)
+    const stepId = steps[currentStep] ? steps[currentStep].id : ''
+    for (const c of callouts) c.el.classList.toggle('is-visible', calloutsVisible && c.step === stepId)
     setInstalled(currentStep, forward ? prev : -1)
-    animateCamera(STEP_VIEWS[currentStep] || VIEWS.hero)
+    animateCamera(STEP_VIEWS[stepId] || VIEWS.hero)
     dirty = true
     schedule()
   }
@@ -1160,8 +1220,9 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
     if (!calloutsVisible) return
     const w = container.clientWidth
     const h = container.clientHeight
+    const stepId = steps[currentStep] ? steps[currentStep].id : ''
     for (const c of callouts) {
-      if (c.step !== currentStep) continue
+      if (c.step !== stepId) continue
       proj.copy(c.pos).project(camera)
       const onScreen = proj.z < 1 && proj.x > -1.05 && proj.x < 1.05 && proj.y > -1.05 && proj.y < 1.05
       c.el.style.left = `${(proj.x * 0.5 + 0.5) * w}px`
@@ -1260,7 +1321,8 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
     if (v) animateCamera(v)
   }
   function resetCamera() {
-    animateCamera(STEP_VIEWS[currentStep] || VIEWS.hero)
+    const stepId = steps[currentStep] ? steps[currentStep].id : ''
+    animateCamera(STEP_VIEWS[stepId] || VIEWS.hero)
   }
   function zoomBy(delta) {
     camAnim = null
@@ -1285,7 +1347,8 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   function toggleCallouts() {
     calloutsVisible = !calloutsVisible
     if (calloutLayer) calloutLayer.style.display = calloutsVisible ? '' : 'none'
-    for (const c of callouts) c.el.classList.toggle('is-visible', calloutsVisible && c.step === currentStep)
+    const stepId = steps[currentStep] ? steps[currentStep].id : ''
+    for (const c of callouts) c.el.classList.toggle('is-visible', calloutsVisible && c.step === stepId)
     dirty = true
     schedule()
     return calloutsVisible
