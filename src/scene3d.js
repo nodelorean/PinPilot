@@ -746,6 +746,12 @@ const CALLOUTS = [
 ]
 
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
+const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3)
+const easeOutBack = (t) => {
+  const c = 1.5
+  const u = t - 1
+  return 1 + (c + 1) * u * u * u + c * u * u
+}
 
 export function createScene({ container, calloutLayer, steps, onFirstFrame, onContextLost }) {
   const gpu = probeGPU()
@@ -889,10 +895,12 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   const hcsr = buildHcsr()
   hcsr.position.set(4.175, 0, 0.34)
   scene.add(hcsr)
+  const ledResistors = []
   for (const x of [0.3, 1.05, 2.05]) {
     const r = buildResistor()
     r.position.set(x, 0.3, 0.5)
     scene.add(r)
+    ledResistors.push(r)
   }
   const rLcd = buildResistor()
   rLcd.position.set(1.55, 0.3, -0.25)
@@ -922,6 +930,105 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   let firstFrame = false
   let lastTime = performance.now()
   let disposed = false
+
+  // Montage progressif : chaque pièce n'apparaît qu'à partir de l'étape où elle est nécessaire.
+  // Les étapes viennent de data.js (step.parts) : si l'ordre change, l'apparition suit.
+  const stepOf = (...ids) => {
+    for (let i = 0; i < steps.length; i++) if (steps[i].parts && steps[i].parts.some((p) => ids.includes(p.id))) return i
+    return 0
+  }
+  const lcdStep = stepOf('lcd')
+  const potStep = stepOf('pot')
+  const resStep = stepOf('resistor')
+  const dhtStep = stepOf('dht')
+  const hcsrStep = stepOf('hcsr')
+  const ledStep = stepOf('led-green', 'led-yellow', 'led-red')
+  // [id, objet, étape, pivot (centre autour duquel la pièce se pose), levée à l'apparition]
+  const install = [
+    ['arduino', parts.arduino, stepOf('uno'), [ARDUINO.x, 0, ARDUINO.z], 0],
+    ['breadboard', parts.breadboard, stepOf('breadboard'), [BB.x, 0, BB.z], 0],
+    ['lcd', parts.lcd, lcdStep, [LCD_CENTER.x, LCD_CENTER.y, LCD_CENTER.z], 0.9],
+    ['lcdScreen', lcdScreen, lcdStep, [LCD_CENTER.x, LCD_CENTER.y, LCD_SCREEN_Z], 0.9],
+    ['pot', pot, potStep, [-1.95, 0.12, 0.74], 0.7],
+    ['rLcd', rLcd, resStep, [1.55, 0.3, -0.25], 0.5],
+    ['dht', dht, dhtStep, [2.55, 0.18, -0.35], 0.8],
+    ['hcsr', hcsr, hcsrStep, [4.175, 0.22, 0.34], 0.8],
+    ['leds', parts.leds, ledStep, [1.05, 0.42, 0.82], 0.45],
+    ...ledResistors.map((r, i) => [`r${i}`, r, ledStep, [r.position.x, 0.3, 0.5], 0.4]),
+  ].map(([id, obj, step, pivot, lift]) => ({
+    id,
+    obj,
+    step,
+    pivot: new THREE.Vector3(...pivot),
+    lift,
+    base: obj.position.clone(),
+    shown: true,
+    active: false,
+    t: 0,
+    dur: 0.5,
+  }))
+
+  // Pose une pièce en cours d'apparition : elle descend du dessus et grossit jusqu'à sa place (k = 0 → 1).
+  function applyPop(it, k) {
+    const s = 0.001 + 0.999 * easeOutBack(k)
+    const lift = it.lift * (1 - easeOutCubic(k))
+    const { base, pivot, obj } = it
+    obj.scale.setScalar(s)
+    obj.position.set(pivot.x + (base.x - pivot.x) * s, pivot.y + (base.y - pivot.y) * s + lift, pivot.z + (base.z - pivot.z) * s)
+  }
+
+  function setInstalled(step, animateFrom = -1) {
+    let order = 0
+    for (const it of install) {
+      const show = it.step <= step
+      const animatable = it.lift > 0
+      if (!show) {
+        if (it.shown && animatable) {
+          it.obj.scale.setScalar(1)
+          it.obj.position.copy(it.base)
+        }
+        it.obj.visible = false
+        it.active = false
+        it.shown = false
+        continue
+      }
+      if (!it.shown) {
+        it.obj.visible = true
+        if (animateFrom >= 0 && it.step > animateFrom && animatable) {
+          it.active = true
+          // Léger décalage entre les pièces d'une même étape (0,3 s maximum pour finir avant la caméra).
+          it.t = -Math.min(0.3, order * 0.06)
+          order++
+          applyPop(it, 0)
+        }
+      }
+      it.shown = true
+    }
+    dirty = true
+    renderer.shadowMap.needsUpdate = true
+  }
+
+  function updatePops(dt) {
+    let active = false
+    let changed = false
+    for (const it of install) {
+      if (!it.active) continue
+      it.t += dt
+      if (it.t <= 0) {
+        active = true
+        continue
+      }
+      const k = Math.min(1, it.t / it.dur)
+      applyPop(it, k)
+      changed = true
+      if (k >= 1) {
+        it.active = false
+        it.obj.scale.setScalar(1)
+        it.obj.position.copy(it.base)
+      } else active = true
+    }
+    return { active, changed }
+  }
 
   // Matériaux partagés à ne jamais libérer lors du remplacement d'une pièce.
   const sharedMats = new Set(Object.values(MAT))
@@ -955,6 +1062,19 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
         const mats = Array.isArray(o.material) ? o.material : [o.material]
         for (const m of mats) if (m && 'wireframe' in m) m.wireframe = true
       })
+    }
+    // La pièce réelle prend le relais dans le montage progressif (même étape, même pivot).
+    const inst = install.find((it) => it.id === key)
+    if (inst) {
+      inst.obj = real
+      inst.base.copy(real.position)
+      if (inst.active) {
+        inst.active = false
+        real.scale.setScalar(1)
+        real.position.copy(inst.base)
+      } else if (!inst.shown) {
+        real.visible = false
+      }
     }
     dirty = true
     renderer.shadowMap.needsUpdate = true
@@ -1010,8 +1130,13 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   })
   controls.addEventListener('change', schedule)
 
+  let stepInit = false
   function setStep(index) {
-    currentStep = Math.max(0, Math.min(steps.length - 1, index))
+    const next = Math.max(0, Math.min(steps.length - 1, index))
+    const prev = currentStep
+    const forward = stepInit && next > prev
+    currentStep = next
+    stepInit = true
     for (const w of wires) {
       const s = w.userData.step
       w.visible = s <= currentStep
@@ -1024,6 +1149,7 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
       }
     }
     for (const c of callouts) c.el.classList.toggle('is-visible', calloutsVisible && c.step === currentStep)
+    setInstalled(currentStep, forward ? prev : -1)
     animateCamera(STEP_VIEWS[currentStep] || VIEWS.hero)
     dirty = true
     schedule()
@@ -1063,7 +1189,13 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
     }
     const moved = controls.update()
     if (moved) needsRender = true
-    if (software && (animating || moved) && ratio !== 1) setRatio(1)
+    const pop = updatePops(dt)
+    if (pop.changed) {
+      needsRender = true
+      renderer.shadowMap.needsUpdate = true
+    }
+    const busy = animating || moved || pop.active
+    if (software && busy && ratio !== 1) setRatio(1)
     if (needsRender) {
       renderer.render(scene, camera)
       updateCallouts()
@@ -1072,7 +1204,7 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
         if (onFirstFrame) onFirstFrame()
       }
     }
-    if (animating || moved) schedule()
+    if (busy) schedule()
     else if (software && ratio !== fullRatio && !hiTimer) {
       // Image fixe : on repasse en pleine résolution dès que la caméra s'est posée.
       hiTimer = window.setTimeout(() => {
