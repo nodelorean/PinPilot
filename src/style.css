@@ -901,10 +901,11 @@ svg {
 }
 
 .part-card__art {
+  position: relative;
   display: grid;
   place-items: center;
   width: 100%;
-  height: 72px;
+  height: 82px;
   margin-bottom: 5px;
   transition: transform 0.3s var(--ease);
 }
@@ -913,7 +914,21 @@ svg {
   width: auto;
   max-width: 100%;
   height: 100%;
-  max-height: 72px;
+  max-height: 82px;
+}
+
+.part-card__art.has-thumb svg {
+  display: none;
+}
+
+.part-card__thumb {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 5px rgba(46, 36, 28, 0.12));
 }
 
 .part-card:hover .part-card__art {
@@ -1051,9 +1066,10 @@ svg {
 }
 
 .part-viewer__stage {
+  position: relative;
   display: grid;
   place-items: center;
-  height: 168px;
+  height: 184px;
   padding: 12px;
   border: 1px solid var(--sand-soft);
   border-radius: 14px;
@@ -1065,12 +1081,76 @@ svg {
   overflow: hidden;
 }
 
+.part-viewer__art {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  transition: opacity 0.25s ease;
+}
+
+.part-viewer__art.has-thumb svg {
+  display: none;
+}
+
+.part-viewer__thumb {
+  width: 100%;
+  height: 100%;
+  max-height: 160px;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 12px 10px rgba(46, 36, 28, 0.14));
+}
+
 .part-viewer__stage svg {
   width: auto;
   max-width: 92%;
   height: auto;
-  max-height: 144px;
+  max-height: 150px;
   filter: drop-shadow(0 12px 10px rgba(46, 36, 28, 0.14));
+}
+
+.part-viewer__stage.has-3d .part-viewer__art {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.part-viewer__canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+
+.part-viewer__canvas:active {
+  cursor: grabbing;
+}
+
+.part-viewer__hint {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  z-index: 2;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: rgba(255, 253, 248, 0.86);
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  pointer-events: none;
+}
+
+.part-viewer__stage.has-3d .part-viewer__hint {
+  opacity: 1;
 }
 
 .part-viewer__title {
@@ -2803,11 +2883,11 @@ svg {
   }
 
   .part-card__art {
-    height: 64px;
+    height: 68px;
   }
 
   .part-card__art svg {
-    max-height: 64px;
+    max-height: 68px;
   }
 
   .section {

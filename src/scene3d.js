@@ -1,10 +1,12 @@
 // Scène 3D du guide : Arduino Uno, breadboard 830, LCD 1602, DHT11, HC-SR04, LED et fils.
-// Modèles réels (CC BY 4.0, vinish.dev) pour l'Arduino, la breadboard et le LCD ; le reste est procédural.
+// Modèles réels vinish.dev (voir public/models/CREDITS.md) : Arduino, breadboard, LCD et LED.
+// Capteurs et potentiomètre : pièces détaillées de parts3d.js. Repli procédural si un GLB ne charge pas.
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { loadModel } from './modelcache.js'
+import { buildDht, buildHcsr, buildLed, buildPot, buildResistor } from './parts3d.js'
 
 const BB = { x: 1.4, z: 0.2 }
 const ARDUINO = { x: -4.55, z: 0.2 }
@@ -14,38 +16,16 @@ const RAIL = { topPlus: -1.04, topMinus: -0.88, botPlus: 1.28, botMinus: 1.44 }
 const ROWS = [-0.7, -0.54, -0.38, -0.22, -0.06, 0.42, 0.58, 0.74, 0.9, 1.06]
 const WIRE = { red: 0xd94f3d, black: 0x2c2c30, yellow: 0xe8c23a, orange: 0xe58a3a, blue: 0x3f7fd0, green: 0x4f9a5a, white: 0xf2efe8 }
 
-// Modèles 3D réels : fichiers GLB servis avec le site, chargés à l'ouverture du guide et mis en cache.
-const MODEL_BASE = `${import.meta.env.BASE_URL}models/`
-const MODELS = {
-  arduino: 'microcontroller-dev-board.glb',
-  lcd: 'lcd-display-module.glb',
-  breadboard: 'breadboard-with-jumper-wires.glb',
-}
-const MODEL_CACHE = 'pinpilot-models-v1'
-const modelBuffers = new Map()
-
 // Matériaux partagés : moins de mémoire et de changements d'état au rendu.
 const MAT = {
   gold: new THREE.MeshStandardMaterial({ color: 0xd9b36a, metalness: 0.9, roughness: 0.3 }),
   metal: new THREE.MeshStandardMaterial({ color: 0xb9bcc2, metalness: 0.85, roughness: 0.3 }),
-  silver: new THREE.MeshStandardMaterial({ color: 0xc8ccd2, metalness: 0.78, roughness: 0.3 }),
   dark: new THREE.MeshStandardMaterial({ color: 0x1d1d20, roughness: 0.55 }),
-  blue: new THREE.MeshStandardMaterial({ color: 0x2f5fa8, roughness: 0.5 }),
   lcdBlue: new THREE.MeshStandardMaterial({ color: 0x1f5fa8, roughness: 0.5 }),
   pcbTeal: new THREE.MeshStandardMaterial({ color: 0x1b7889, roughness: 0.55 }),
-  black: new THREE.MeshStandardMaterial({ color: 0x1b1b1e, roughness: 0.5 }),
-  resistorBody: new THREE.MeshStandardMaterial({ color: 0xd9c39a, roughness: 0.6 }),
-  bandRed: new THREE.MeshStandardMaterial({ color: 0xd94f3d, roughness: 0.5 }),
-  bandBrown: new THREE.MeshStandardMaterial({ color: 0x6b3f22, roughness: 0.5 }),
-  bandGold: new THREE.MeshStandardMaterial({ color: 0xc9a25a, roughness: 0.5 }),
-  ledRim: new THREE.MeshStandardMaterial({ color: 0xdfe6ee, roughness: 0.4 }),
   capDark: new THREE.MeshStandardMaterial({ color: 0x2b2b30, roughness: 0.5 }),
   reset: new THREE.MeshStandardMaterial({ color: 0xdcd8d0, roughness: 0.5 }),
   hole: new THREE.MeshStandardMaterial({ color: 0x0f3a66, roughness: 0.6 }),
-  potScrew: new THREE.MeshStandardMaterial({ color: 0xc9a25a, metalness: 0.8, roughness: 0.35 }),
-  potSlot: new THREE.MeshStandardMaterial({ color: 0x3a2c18, roughness: 0.6 }),
-  dhtBody: new THREE.MeshStandardMaterial({ color: 0x5aa7d6, roughness: 0.5 }),
-  hcsrFace: new THREE.MeshStandardMaterial({ color: 0x262b33, roughness: 0.5 }),
   lcdBezel: new THREE.MeshStandardMaterial({ color: 0x141d28, roughness: 0.42 }),
   breadboardBase: new THREE.MeshStandardMaterial({ color: 0xefe9dd, roughness: 0.72 }),
   table: new THREE.MeshStandardMaterial({ color: 0xe8dccb, roughness: 0.95 }),
@@ -68,21 +48,6 @@ function probeGPU() {
   } catch {
     return { ok: false, lowPower: true }
   }
-}
-
-function roundRectPath(ctx, x, y, w, h, r) {
-  if (typeof ctx.roundRect === 'function') {
-    ctx.beginPath()
-    ctx.roundRect(x, y, w, h, r)
-    return
-  }
-  ctx.beginPath()
-  ctx.moveTo(x + r, y)
-  ctx.arcTo(x + w, y, x + w, y + h, r)
-  ctx.arcTo(x + w, y + h, x, y + h, r)
-  ctx.arcTo(x, y + h, x, y, r)
-  ctx.arcTo(x, y, x + w, y, r)
-  ctx.closePath()
 }
 
 const colX = (c) => -2.2 + c * 0.25
@@ -113,7 +78,8 @@ function canvasTexture(width, height, draw) {
 /* ---------- Textures dessinées ---------- */
 
 function breadboardTexture() {
-  return canvasTexture(1024, 332, (ctx, W, H) => {
+  const K = 2 // 2048 × 664 : trous et repères nets même de près
+  return canvasTexture(1024 * K, 332 * K, (ctx, W, H) => {
     const X = (wx) => ((wx - 1.4 + 4.07) / 8.14) * W
     const Y = (wz) => ((wz + 1.12) / 2.64) * H
     ctx.fillStyle = '#f7f3eb'
@@ -125,7 +91,7 @@ function breadboardTexture() {
     ctx.fillStyle = '#e7e1d4'
     ctx.fillRect(0, gy0, W, gy1 - gy0)
     ctx.strokeStyle = '#cbc3b2'
-    ctx.lineWidth = 2
+    ctx.lineWidth = 2 * K
     ctx.beginPath()
     ctx.moveTo(0, gy0)
     ctx.lineTo(W, gy0)
@@ -133,7 +99,7 @@ function breadboardTexture() {
     ctx.lineTo(W, gy1)
     ctx.stroke()
     ctx.strokeStyle = '#d8d1c2'
-    ctx.lineWidth = 1
+    ctx.lineWidth = K
     ctx.beginPath()
     ctx.moveTo(0, (gy0 + gy1) / 2)
     ctx.lineTo(W, (gy0 + gy1) / 2)
@@ -152,26 +118,26 @@ function breadboardTexture() {
       const y = Y(z)
       ctx.strokeStyle = color
       ctx.globalAlpha = 0.8
-      ctx.lineWidth = 3.5
+      ctx.lineWidth = 3.5 * K
       ctx.beginPath()
       ctx.moveTo(X(-2.42), y)
       ctx.lineTo(X(5.28), y)
       ctx.stroke()
       ctx.globalAlpha = 1
       ctx.fillStyle = color
-      ctx.font = 'bold 14px monospace'
-      ctx.fillText(sign, 18, y + 0.5)
+      ctx.font = `bold ${14 * K}px monospace`
+      ctx.fillText(sign, 18 * K, y + 0.5 * K)
     }
 
     // Trous
     const hole = (x, y, r) => {
       ctx.fillStyle = '#b9b09d'
       ctx.beginPath()
-      ctx.arc(x, y, r, 0, Math.PI * 2)
+      ctx.arc(x, y, r * K, 0, Math.PI * 2)
       ctx.fill()
       ctx.fillStyle = '#8b8271'
       ctx.beginPath()
-      ctx.arc(x, y, r * 0.52, 0, Math.PI * 2)
+      ctx.arc(x, y, r * K * 0.52, 0, Math.PI * 2)
       ctx.fill()
     }
     for (let c = 0; c < 30; c++) {
@@ -182,15 +148,15 @@ function breadboardTexture() {
 
     // Repères
     ctx.fillStyle = '#9a8f7c'
-    ctx.font = 'bold 9px monospace'
+    ctx.font = `bold ${9 * K}px monospace`
     for (const c of [0, 4, 9, 14, 19, 24, 29]) {
       ctx.fillText(String(c + 1), X(colX(c)), Y(-0.82))
       ctx.fillText(String(c + 1), X(colX(c)), Y(1.2))
     }
     const letters = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j']
     ROWS.forEach((z, i) => {
-      ctx.fillText(letters[i], 38, Y(z) + 0.5)
-      ctx.fillText(letters[i], W - 38, Y(z) + 0.5)
+      ctx.fillText(letters[i], 38 * K, Y(z) + 0.5 * K)
+      ctx.fillText(letters[i], W - 38 * K, Y(z) + 0.5 * K)
     })
   })
 }
@@ -262,45 +228,21 @@ function arduinoTexture() {
 }
 
 function lcdTexture() {
-  return canvasTexture(640, 180, (ctx, W, H) => {
+  return canvasTexture(1024, 288, (ctx, W, H) => {
     const g = ctx.createLinearGradient(0, 0, 0, H)
     g.addColorStop(0, '#2f6cb0')
     g.addColorStop(1, '#2a62a3')
     ctx.fillStyle = g
     ctx.fillRect(0, 0, W, H)
     ctx.fillStyle = 'rgba(255,255,255,0.05)'
-    for (let y = 0; y < H; y += 5) ctx.fillRect(0, y, W, 1)
+    for (let y = 0; y < H; y += 6) ctx.fillRect(0, y, W, 1.3)
     ctx.fillStyle = '#f4faff'
-    ctx.shadowColor = 'rgba(190,225,255,0.6)'
-    ctx.shadowBlur = 5
-    ctx.font = 'bold 40px monospace'
+    ctx.shadowColor = 'rgba(190,225,255,0.65)'
+    ctx.shadowBlur = 8
+    ctx.font = 'bold 66px monospace'
     ctx.textBaseline = 'middle'
-    ctx.fillText('T:22.5C H:48%', 26, 56)
-    ctx.fillText('Presence detectee', 26, 124)
-  })
-}
-
-function dhtTexture() {
-  return canvasTexture(128, 192, (ctx, W, H) => {
-    ctx.fillStyle = '#7cc0e8'
-    ctx.fillRect(0, 0, W, H)
-    ctx.fillStyle = '#1d3f5e'
-    const cols = 6
-    const rows = 8
-    const cw = 13
-    const ch = 15
-    const gap = 6
-    const ox = (W - (cols * cw + (cols - 1) * gap)) / 2
-    const oy = (H - (rows * ch + (rows - 1) * gap)) / 2
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        roundRectPath(ctx, ox + c * (cw + gap), oy + r * (ch + gap), cw, ch, 3)
-        ctx.fill()
-      }
-    }
-    ctx.strokeStyle = 'rgba(255,255,255,0.35)'
-    ctx.lineWidth = 3
-    ctx.strokeRect(2, 2, W - 4, H - 4)
+    ctx.fillText('T:22.5C H:48%', 42, 92)
+    ctx.fillText('Presence detectee', 42, 198)
   })
 }
 
@@ -384,118 +326,7 @@ function buildLCD() {
   return g
 }
 
-function buildPot() {
-  const g = new THREE.Group()
-  g.position.set(-1.95, 0, 0.74)
-  g.add(mesh(new RoundedBoxGeometry(0.62, 0.42, 0.5, 2, 0.04), MAT.blue, 0, 0.43, 0))
-  g.add(mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.05, 20), MAT.potScrew, 0, 0.665, 0))
-  g.add(mesh(new THREE.BoxGeometry(0.2, 0.02, 0.035), MAT.potSlot, 0, 0.695, 0))
-  for (const x of [-0.25, 0, 0.25]) g.add(mesh(new THREE.BoxGeometry(0.04, 0.24, 0.04), MAT.gold, x, 0.12, 0))
-  return g
-}
-
-function buildDHT(gridTex) {
-  const g = new THREE.Group()
-  g.position.set(2.55, 0, -0.35)
-  g.add(mesh(new RoundedBoxGeometry(0.95, 0.1, 0.75, 2, 0.03), MAT.blue, 0, 0.27, 0))
-  g.add(mesh(new RoundedBoxGeometry(0.56, 0.78, 0.26, 3, 0.04), MAT.dhtBody, 0, 0.72, 0.02))
-  const grid = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.66), new THREE.MeshStandardMaterial({ map: gridTex, roughness: 0.55 }))
-  grid.position.set(0, 0.72, 0.152)
-  grid.userData.noWireframe = true
-  g.add(grid)
-  for (const x of [-0.25, 0, 0.25]) g.add(mesh(new THREE.BoxGeometry(0.05, 0.2, 0.05), MAT.gold, x, 0.31, 0.33))
-  return g
-}
-
-function buildHCSR() {
-  const g = new THREE.Group()
-  g.position.set(4.175, 0, 0.34)
-  const { silver } = MAT
-  g.add(mesh(new RoundedBoxGeometry(1.55, 0.85, 0.1, 3, 0.03), MAT.blue, 0, 1.1, 0))
-  for (const x of [-0.42, 0.42]) {
-    const cyl = mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.26, 24), silver, x, 1.12, 0.18)
-    cyl.rotation.x = Math.PI / 2
-    g.add(cyl)
-    const face = mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.03, 24), MAT.hcsrFace, x, 1.12, 0.315)
-    face.rotation.x = Math.PI / 2
-    g.add(face)
-  }
-  const xtal = mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.12, 16), silver, 0, 1.12, 0.11)
-  xtal.rotation.x = Math.PI / 2
-  g.add(xtal)
-  for (const x of [-0.375, -0.125, 0.125, 0.375]) g.add(mesh(new THREE.BoxGeometry(0.05, 0.5, 0.05), MAT.gold, x, 0.45, 0))
-  return g
-}
-
-function buildLED(x, colorHex) {
-  const g = new THREE.Group()
-  g.position.set(x, 0, 0.82)
-  const ledMat = new THREE.MeshStandardMaterial({ color: colorHex, emissive: colorHex, emissiveIntensity: 0.55, roughness: 0.25, metalness: 0.05 })
-  g.add(mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.16, 20), ledMat, 0, 0.38, 0))
-  g.add(mesh(new THREE.SphereGeometry(0.17, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), ledMat, 0, 0.46, 0))
-  g.add(mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.04, 20), MAT.ledRim, 0, 0.3, 0))
-  for (const lx of [-0.08, 0.08]) g.add(mesh(new THREE.BoxGeometry(0.035, 0.2, 0.035), MAT.metal, lx, 0.21, 0))
-  return g
-}
-
-function buildResistor(x, z, alongZ = false) {
-  const g = new THREE.Group()
-  g.position.set(x, 0.3, z)
-  if (alongZ) g.rotation.y = Math.PI / 2
-  const body = mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.34, 12), MAT.resistorBody, 0, 0, 0)
-  body.rotation.z = Math.PI / 2
-  g.add(body)
-  for (const [bx, material] of [[-0.11, MAT.bandRed], [-0.03, MAT.bandRed], [0.05, MAT.bandBrown], [0.12, MAT.bandGold]]) {
-    const band = mesh(new THREE.CylinderGeometry(0.078, 0.078, 0.03, 12), material, bx, 0, 0)
-    band.rotation.z = Math.PI / 2
-    g.add(band)
-  }
-  for (const lx of [-0.23, 0.23]) {
-    const leg = mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.12, 8), MAT.metal, lx, 0, 0)
-    leg.rotation.z = Math.PI / 2
-    g.add(leg)
-  }
-  return g
-}
-
 /* ---------- Modèles 3D réels (GLB) ---------- */
-
-async function fetchModelBuffer(file) {
-  const url = MODEL_BASE + file
-  if (modelBuffers.has(url)) return modelBuffers.get(url)
-  const promise = (async () => {
-    const key = new URL(url, window.location.href).href
-    let buf = null
-    try {
-      if (typeof caches !== 'undefined') {
-        const cache = await caches.open(MODEL_CACHE)
-        let res = await cache.match(key)
-        if (!res) {
-          res = await fetch(url)
-          if (res.ok) await cache.put(key, res.clone())
-        }
-        if (res && res.ok) buf = await res.arrayBuffer()
-      }
-    } catch {
-      /* Cache API indisponible : on passe par le réseau */
-    }
-    if (!buf) {
-      const res = await fetch(url)
-      if (!res.ok) throw new Error(`Modèle introuvable : ${url}`)
-      buf = await res.arrayBuffer()
-    }
-    return buf
-  })()
-  modelBuffers.set(url, promise)
-  promise.catch(() => modelBuffers.delete(url))
-  return promise
-}
-
-async function loadModel(file) {
-  const buf = await fetchModelBuffer(file)
-  const gltf = await new GLTFLoader().parseAsync(buf, MODEL_BASE)
-  return gltf.scene
-}
 
 function prepareModel(group, maxAniso, lowPower) {
   group.traverse((o) => {
@@ -514,7 +345,7 @@ function prepareModel(group, maxAniso, lowPower) {
 }
 
 async function buildRealArduino(maxAniso, lowPower) {
-  const model = await loadModel(MODELS.arduino)
+  const model = await loadModel('arduino')
   model.scale.setScalar(50) // modèle en mètres : 1 unité = 2 cm
   model.position.set(ARDUINO.x, 0, ARDUINO.z)
   const g = new THREE.Group()
@@ -524,7 +355,7 @@ async function buildRealArduino(maxAniso, lowPower) {
 }
 
 async function buildRealLCD(maxAniso, lowPower) {
-  const model = await loadModel(MODELS.lcd)
+  const model = await loadModel('lcd')
   const inner = new THREE.Group()
   inner.add(model)
   inner.rotation.x = Math.PI / 2
@@ -545,7 +376,7 @@ async function buildRealLCD(maxAniso, lowPower) {
 }
 
 async function buildRealBreadboard(bbTex, maxAniso, lowPower) {
-  const model = await loadModel(MODELS.breadboard)
+  const model = await loadModel('breadboard')
   // On ne garde que la plaque nue : puce, fils, LED, bouton et résistance du fichier sont retirés.
   const meshes = []
   model.traverse((o) => {
@@ -569,6 +400,47 @@ async function buildRealBreadboard(bbTex, maxAniso, lowPower) {
   return g
 }
 
+// LED réelles (through-hole-leds.glb) : la lentille de chaque couleur est recentrée, puis posée sur deux pattes en étain.
+const LED_SCENE = [
+  [0.3, 'LED_Green', null],
+  [1.05, 'LED_Off_Yellow', { color: 0xffd23a, emissive: 0xe0a008, emissiveIntensity: 0.85 }],
+  [2.05, 'LED_Red', null],
+]
+async function buildRealLeds(maxAniso, lowPower) {
+  const model = await loadModel('leds')
+  const lens = {}
+  model.traverse((o) => {
+    if (o.isMesh && o.material && /^LED_/.test(o.material.name) && !lens[o.material.name]) lens[o.material.name] = o
+  })
+  const g = new THREE.Group()
+  for (const [x, matName, tweak] of LED_SCENE) {
+    const src = lens[matName]
+    if (!src) throw new Error(`LED introuvable : ${matName}`)
+    const geo = src.geometry.clone()
+    geo.computeBoundingBox()
+    const bb = geo.boundingBox
+    geo.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2)
+    geo.scale(50, 50, 50) // 1 unité = 2 cm
+    const mat = src.material.clone()
+    mat.roughness = 0.22
+    mat.emissiveIntensity = tweak ? tweak.emissiveIntensity : 0.62
+    if (tweak) {
+      mat.color.setHex(tweak.color)
+      mat.emissive.setHex(tweak.emissive)
+    }
+    const led = mesh(geo, mat, x, 0.34, 0.82)
+    led.castShadow = !lowPower
+    g.add(led)
+    for (const s of [-1, 1]) {
+      const leg = mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.26, 10), MAT.metal, x + s * 0.0635, 0.22, 0.82)
+      leg.castShadow = !lowPower
+      g.add(leg)
+    }
+  }
+  prepareModel(g, maxAniso, lowPower)
+  return g
+}
+
 /* ---------- Fils ---------- */
 
 function arc(p0, p1, lift) {
@@ -588,14 +460,14 @@ const route = (p0, via, p1) => [p0, ...via, p1]
 
 function buildWire(colorHex, points, stepIndex, lowPower) {
   const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.5)
-  const segs = Math.max(lowPower ? 10 : 16, Math.round(curve.getLength() * (lowPower ? 4 : 6)))
-  const geo = new THREE.TubeGeometry(curve, segs, 0.032, lowPower ? 5 : 6, false)
-  const material = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.42, metalness: 0.05, transparent: true, opacity: 1 })
+  const segs = Math.max(lowPower ? 14 : 24, Math.round(curve.getLength() * (lowPower ? 5 : 8)))
+  const geo = new THREE.TubeGeometry(curve, segs, 0.031, lowPower ? 6 : 10, false)
+  const material = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.38, metalness: 0.05, transparent: true, opacity: 1 })
   const group = new THREE.Group()
   const tube = new THREE.Mesh(geo, material)
   tube.castShadow = !lowPower
   group.add(tube)
-  const capGeo = new THREE.SphereGeometry(0.045, 8, 6)
+  const capGeo = new THREE.SphereGeometry(0.044, lowPower ? 8 : 14, lowPower ? 6 : 10)
   for (const p of [points[0], points[points.length - 1]]) {
     const cap = new THREE.Mesh(capGeo, material)
     cap.position.set(...p)
@@ -653,8 +525,8 @@ function buildWires(lowPower) {
   leds.forEach(([x, d, color], i) => {
     const rLeft = [x - 0.29, 0.3, 0.5]
     const rRight = [x + 0.29, 0.3, 0.5]
-    const anode = [x - 0.08, 0.3, 0.82]
-    const cathode = [x + 0.08, 0.3, 0.82]
+    const anode = [x - 0.0635, 0.3, 0.82]
+    const cathode = [x + 0.0635, 0.3, 0.82]
     add(6, color, route(dPin(d), [overPin(dPin(d)), [rLeft[0], 0.3, -1.5 - i * 0.05], [rLeft[0], 0.3, -0.9], [rLeft[0], 0.3, 0.1]], rLeft))
     add(6, color, arc(rRight, anode, 0.26))
     add(6, 'black', arc(cathode, [cathode[0], 0.24, RAIL.botMinus]))
@@ -735,12 +607,12 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   }
   if (!renderer) return null
 
-  renderer.setPixelRatio(lowPower ? 1 : Math.min(window.devicePixelRatio || 1, 1.5))
+  renderer.setPixelRatio(lowPower ? 1 : Math.min(window.devicePixelRatio || 1, 2))
   renderer.shadowMap.enabled = !lowPower
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
   renderer.shadowMap.autoUpdate = false
   renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.02
+  renderer.toneMappingExposure = 1.06
   renderer.domElement.setAttribute('aria-hidden', 'true')
   container.appendChild(renderer.domElement)
 
@@ -773,17 +645,17 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
     try {
       const pmrem = new THREE.PMREMGenerator(renderer)
       scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
-      scene.environmentIntensity = 0.45
+      scene.environmentIntensity = 0.85
       pmrem.dispose()
     } catch {
       /* environnement facultatif */
     }
   }
-  scene.add(new THREE.HemisphereLight(0xfff6e8, 0x9a8a76, 1.0))
-  const key = new THREE.DirectionalLight(0xfff0dc, 2.3)
+  scene.add(new THREE.HemisphereLight(0xfff6e8, 0x9a8a76, lowPower ? 1.1 : 0.62))
+  const key = new THREE.DirectionalLight(0xfff0dc, lowPower ? 2.3 : 2.5)
   key.position.set(5, 11, 8)
   key.castShadow = !lowPower
-  key.shadow.mapSize.set(1024, 1024)
+  key.shadow.mapSize.set(lowPower ? 1024 : 2048, lowPower ? 1024 : 2048)
   key.shadow.camera.left = -9
   key.shadow.camera.right = 9
   key.shadow.camera.top = 9
@@ -793,9 +665,13 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   key.shadow.bias = -0.0004
   key.shadow.normalBias = 0.02
   scene.add(key)
-  const fill = new THREE.DirectionalLight(0xcfe0ff, 0.5)
+  const fill = new THREE.DirectionalLight(0xcfe0ff, lowPower ? 0.5 : 0.45)
   fill.position.set(-8, 6, -7)
   scene.add(fill)
+  // Contre-jour : détache les bords des composants du fond clair.
+  const rim = new THREE.DirectionalLight(0xdfe9ff, lowPower ? 0 : 0.55)
+  rim.position.set(-4, 5, -10)
+  scene.add(rim)
 
   // Table
   const table = new THREE.Mesh(new THREE.PlaneGeometry(44, 30), MAT.table)
@@ -808,15 +684,23 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   const bbTex = breadboardTexture()
   const unoTex = arduinoTexture()
   const lcdTex = lcdTexture()
-  const gridTex = dhtTexture()
-  const maxAniso = lowPower ? 1 : Math.min(8, renderer.capabilities.getMaxAnisotropy())
-  for (const tex of [bbTex, unoTex, lcdTex, gridTex]) tex.anisotropy = maxAniso
+  const maxAniso = lowPower ? 1 : Math.min(16, renderer.capabilities.getMaxAnisotropy())
+  for (const tex of [bbTex, unoTex, lcdTex]) tex.anisotropy = maxAniso
+
+  // LED procédurales : affichage immédiat, remplacées par les LED réelles au chargement.
+  const leds = new THREE.Group()
+  for (const [x, color] of [[0.3, 0x3fbf6a], [1.05, 0xf2c230], [2.05, 0xe2483d]]) {
+    const led = buildLed(color)
+    led.position.set(x, 0, 0.82)
+    leds.add(led)
+  }
 
   // Pièces procédurales : affichage immédiat, puis remplacées par les modèles réels dès qu'ils sont prêts.
   const parts = {
     breadboard: buildBreadboard(bbTex),
     arduino: buildArduino(unoTex),
     lcd: buildLCD(),
+    leds,
   }
   for (const p of Object.values(parts)) scene.add(p)
 
@@ -829,13 +713,24 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   lcdScreen.userData.noWireframe = true
   scene.add(lcdScreen)
 
-  scene.add(buildPot())
-  scene.add(buildDHT(gridTex))
-  scene.add(buildHCSR())
-  const ledDefs = [[0.3, 0x3fbf6a], [1.05, 0xf2c230], [2.05, 0xe2483d]]
-  for (const [x, color] of ledDefs) scene.add(buildLED(x, color))
-  for (const [x] of ledDefs) scene.add(buildResistor(x, 0.5))
-  scene.add(buildResistor(1.55, -0.25, true))
+  const pot = buildPot()
+  pot.position.set(-1.95, 0, 0.74)
+  scene.add(pot)
+  const dht = buildDht()
+  dht.position.set(2.55, 0, -0.35)
+  scene.add(dht)
+  const hcsr = buildHcsr()
+  hcsr.position.set(4.175, 0, 0.34)
+  scene.add(hcsr)
+  for (const x of [0.3, 1.05, 2.05]) {
+    const r = buildResistor()
+    r.position.set(x, 0.3, 0.5)
+    scene.add(r)
+  }
+  const rLcd = buildResistor()
+  rLcd.position.set(1.55, 0.3, -0.25)
+  rLcd.rotation.y = Math.PI / 2
+  scene.add(rLcd)
 
   const wires = buildWires(lowPower)
   for (const w of wires) scene.add(w)
@@ -903,6 +798,7 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   buildRealBreadboard(bbTex, maxAniso, lowPower).then((m) => swapPart('breadboard', m)).catch(() => {})
   buildRealArduino(maxAniso, lowPower).then((m) => swapPart('arduino', m)).catch(() => {})
   buildRealLCD(maxAniso, lowPower).then((m) => swapPart('lcd', m)).catch(() => {})
+  buildRealLeds(maxAniso, lowPower).then((m) => swapPart('leds', m)).catch(() => {})
 
   function schedule() {
     if (!raf && !disposed) raf = requestAnimationFrame(loop)

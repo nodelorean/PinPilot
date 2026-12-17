@@ -13,8 +13,8 @@ Le projet de démonstration est prévu pour le kit **ELEGOO UNO R3 Super Starter
 ### Onglet 1 — Mon inventaire & idées
 
 - **Kit de démarrage** : quatre kits pré-remplis (ELEGOO Super Starter, Découverte Minimal, Station Météo & Capteurs, Personnalisé) qui cochent automatiquement les pièces correspondantes.
-- **Inventaire sur le bureau** : les 27 pièces du kit sont présentées en cartes illustrées (SVG), rangées par famille, avec leur quantité. Tu coches ou décoches chaque pièce, et tu peux ajouter un composant libre.
-- **Fiche pièce** : un clic sur une carte affiche l'illustration en grand, la description, la quantité dans le kit et la présence dans ton inventaire.
+- **Inventaire sur le bureau** : les 27 pièces du kit sont présentées en cartes illustrées par une vignette 3D pré-rendue (WebP léger, repli SVG automatique), rangées par famille, avec leur quantité. Tu coches ou décoches chaque pièce, et tu peux ajouter un composant libre.
+- **Fiche pièce** : un clic sur une carte affiche la pièce en grand dans une visionneuse 3D interactive (on la fait tourner en la faisant glisser), la description, la quantité dans le kit et la présence dans ton inventaire. La visionneuse n'est chargée qu'au premier clic pour ne pas ralentir l'inventaire.
 - **Vérifier une idée** : tu décris ton projet en une phrase. PinPilot cherche le projet le plus proche dans son catalogue local et indique les pièces nécessaires, celles que tu as et celles qui manquent.
 - **Inspire-moi** : un clic propose les projets réalisables uniquement avec les pièces cochées.
 - **Montages compatibles** : la carte du projet vedette (avec aperçu de l'écran LCD et code couleur des LED) et deux projets secondaires, avec un badge « Compatible » ou « Manque N pièce(s) » calculé en direct.
@@ -22,7 +22,7 @@ Le projet de démonstration est prévu pour le kit **ELEGOO UNO R3 Super Starter
 ### Onglet 2 — Guide de montage 3D
 
 - **Progression** : barre de progression, pourcentage, stepper cliquable et badge dans l'onglet. Les boutons Précédent / Suivant et « Valider l'étape » enregistrent ton avancement.
-- **Vue 3D interactive** : l'Arduino Uno, la breadboard 830 points et l'écran LCD 1602 sont de vrais modèles 3D (GLB) intégrés au site et chargés automatiquement à l'ouverture du guide. Le potentiomètre, le DHT11, le HC-SR04, les LED, les résistances et les fils colorés de chaque étape sont modélisés par le code. Si un modèle ne charge pas, une version simplifiée prend le relais.
+- **Vue 3D interactive** : l'Arduino Uno, la breadboard 830 points, l'écran LCD 1602 et les LED sont de vrais modèles 3D (GLB) intégrés au site et chargés automatiquement à l'ouverture du guide. Le potentiomètre, le DHT11, le HC-SR04, les résistances et les fils colorés de chaque étape sont modélisés par le code (les mêmes pièces servent aux vignettes de l'inventaire). Éclairage avec reflets d'environnement, ombres 2048 px, textures haute résolution et fils plus ronds. Si un modèle ne charge pas, une version simplifiée prend le relais.
   - Orbite au glisser, zoom à la molette ou avec les boutons + / −.
   - Caméras **HERO**, **TOP**, **SIDE**, **ISO**, vue conseillée à chaque étape et bouton **Reset vue**.
   - Mode **Filaire** (style CAO) et **Légendes** projetées sur les composants.
@@ -50,7 +50,8 @@ Le guide couvre le câblage complet (LCD en mode 4 bits avec potentiomètre de c
 - L'inventaire, les pièces ajoutées, la pièce sélectionnée, l'étape en cours et les étapes validées sont enregistrés dans le `localStorage` (clé `pinpilot_v1`).
 - L'interface est entièrement en français et s'adapte au PC, à la tablette et au mobile.
 - La vue 3D ne se redessine que lorsqu'elle change (orbite, zoom, étape) et passe automatiquement en mode allégé si le navigateur utilise un rendu logiciel (WebGL lent).
-- Les modèles 3D réels sont servis avec le site (dossier `public/models/`) : rien à télécharger. Ils sont chargés à l'ouverture du guide, gardés dans le cache du navigateur (Cache Storage `pinpilot-models-v1` et cache HTTP), puis réutilisés hors ligne.
+- Les modèles 3D réels sont servis avec le site (dossier `public/models/`, 792 Ko au total) : rien à télécharger. Ils sont chargés à l'ouverture du guide ou au premier clic dans l'inventaire, gardés dans le cache du navigateur (Cache Storage `pinpilot-models-v1` et cache HTTP), puis réutilisés hors ligne.
+- Les vignettes 3D de l'inventaire sont des images WebP pré-rendues (`public/thumbs/`, 244 Ko pour les 27 pièces) : l'inventaire reste immédiat à afficher, même sans WebGL.
 - Si WebGL est bloqué ou si la première image n'arrive pas, la vue 3D bascule sur une illustration de secours et le tableau de câblage reste complet.
 
 ## Lancer le site
@@ -81,10 +82,14 @@ bun run preview
   - `src/main.js` — état, sauvegarde locale, onglets, inventaire, analyseur d'idées, guide et branchement de la scène 3D.
   - `src/templates.js` — gabarits HTML des deux onglets et coloration du code Arduino.
   - `src/data.js` — pièces du kit, kits, catalogue de projets, analyse de texte et projet de démonstration.
-  - `src/art.js` — illustrations SVG des pièces.
+  - `src/art.js` — illustrations SVG des pièces (repli des vignettes 3D).
   - `src/ui-art.js` — logo, icônes et illustration de secours de la vue 3D.
-  - `src/scene3d.js` — scène Three.js : chargement des modèles GLB réels (Arduino, breadboard, LCD) avec repli procédural, pièces procédurales (capteurs, LED, résistances, fils), textures dessinées, caméras, filaire, légendes, rendu à la demande et mode allégé.
-  - `public/models/` — modèles 3D réels au format GLB (185 à 305 Ko chacun) et leurs crédits.
+  - `src/scene3d.js` — scène Three.js du guide : pièces réelles (Arduino, breadboard, LCD, LED) et pièces de `parts3d.js`, fils par étape, textures dessinées, éclairage et ombres, caméras, filaire, légendes, rendu à la demande et mode allégé.
+  - `src/parts3d.js` — pièces 3D détaillées générées par le code (DHT11, HC-SR04, potentiomètre, résistances, bouton, buzzer, servomoteur, relais, moteur, LED, etc.) et replis procéduraux des cartes.
+  - `src/modelcache.js` — chargement et cache partagé des modèles GLB (Cache Storage `pinpilot-models-v1`).
+  - `src/partviewer.js` — studio de rendu des vignettes et visionneuse 3D interactive de la fiche pièce, chargés à la demande.
+  - `public/models/` — modèles 3D réels au format GLB (113 à 305 Ko chacun) et leurs crédits.
+  - `public/thumbs/` — vignettes WebP 320 px des 27 pièces de l'inventaire.
 
 ## Modèles 3D et crédits
 
@@ -93,8 +98,9 @@ Les modèles suivants sont l'œuvre de **vinish.dev** (https://vinish.dev/free-3
 - **Microcontroller Dev Board** — Arduino Uno (mise à l'échelle et positionnement).
 - **LCD Display Module** — écran LCD 1602 (rotation, mise à l'échelle, écran dynamique ajouté par-dessus la vitre).
 - **Breadboard With Jumper Wires** — breadboard 830 points (seule la plaque nue est gardée, texture remplacée pour aligner les trous sur le câblage, mise à l'échelle).
+- **Through Hole LEDs** — LED 5 mm du guide (lentille de chaque couleur recentrée, pattes en étain ajoutées, mise à l'échelle).
 
-Les LED, résistances, fils, potentiomètre, DHT11 et HC-SR04 sont modélisés par le code de PinPilot. Les crédits complets sont aussi dans [`public/models/CREDITS.md`](public/models/CREDITS.md).
+Les résistances, fils, potentiomètre, DHT11, HC-SR04 et les autres pièces de l'inventaire sont modélisés par le code de PinPilot (`src/parts3d.js`). Les crédits complets sont aussi dans [`public/models/CREDITS.md`](public/models/CREDITS.md).
 
 ## Avancement
 
@@ -105,6 +111,7 @@ Les LED, résistances, fils, potentiomètre, DHT11 et HC-SR04 sont modélisés p
 - [x] Guide : progression sauvegardée, contenu complet, code Arduino et copie.
 - [x] Vue 3D : scène Three.js, pièces, fils par étape, caméras, filaire, légendes.
 - [x] Modèles 3D réels : Arduino, breadboard et LCD (CC BY 4.0), chargés automatiquement et mis en cache.
+- [x] Inventaire 3D : vignettes WebP des 27 pièces, visionneuse interactive, LED et capteurs détaillés dans le guide, éclairage, ombres et textures améliorés.
 - [ ] Finitions : guides des projets secondaires (radar, feu tricolore), contrôle tablette, textes.
 
 ## Captures d'écran

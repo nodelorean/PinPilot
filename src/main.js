@@ -45,6 +45,9 @@ const views = {
 
 let scene = null
 let guideReady = false
+let partViewer = null
+let viewerLoading = false
+let viewerRequested = false
 
 /* ---------- Sauvegarde locale ---------- */
 
@@ -208,6 +211,7 @@ function refreshViewer() {
       fresh.classList.add('is-entering')
       window.setTimeout(() => fresh.classList.remove('is-entering'), 460)
     }
+    mountPartViewer(p)
   }
 
   clearTimeout(viewerTimer)
@@ -220,10 +224,37 @@ function refreshViewer() {
   viewerTimer = window.setTimeout(update, 140)
 }
 
+// Visionneuse 3D interactive de la fiche pièce : chargée à la demande, au premier clic sur une carte.
+function mountPartViewer(p) {
+  if (!viewerRequested || !p || p.art === 'custom') return
+  const attach = (viewer) => {
+    if (!viewer || state.selectedPartId !== p.id) return
+    const stage = $('.part-viewer__stage')
+    if (stage) viewer.mount(stage, p)
+  }
+  if (partViewer) {
+    attach(partViewer)
+    return
+  }
+  if (viewerLoading) return
+  viewerLoading = true
+  import('./partviewer.js')
+    .then((mod) => mod.createPartViewer())
+    .then((viewer) => {
+      viewerLoading = false
+      partViewer = viewer
+      if (viewer) attach(viewer)
+    })
+    .catch(() => {
+      viewerLoading = false
+    })
+}
+
 function selectPart(id) {
   const view = getView()
   if (!view.partsMap[id] || state.selectedPartId === id) return
   state.selectedPartId = id
+  viewerRequested = true
   saveState()
   $$('.part-card').forEach((card) => card.classList.toggle('is-selected', card.dataset.part === id))
   refreshViewer()
@@ -302,6 +333,11 @@ function addCustomPart(rawName) {
 
 function renderInventory() {
   views.inventaire.innerHTML = inventoryTemplate(getView())
+  if (partViewer) {
+    const p = getView().partsMap[state.selectedPartId]
+    const stage = $('.part-viewer__stage')
+    if (p && stage && p.art !== 'custom') partViewer.mount(stage, p)
+  }
 }
 
 /* ---------- Idées ---------- */
