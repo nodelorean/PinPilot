@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="PinPilot : l'atelier de montage électronique sans soudure. Ton inventaire, des idées de projets et un guide de câblage étape par étape."
+    />
+    <meta name="theme-color" content="#f5efe3" />
+    <title>PinPilot — Atelier de montage électronique</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Crect x='1' y='1' width='42' height='42' rx='13' fill='%232b2620'/%3E%3Cpath d='M12 30c0-7 5-7 10-7s10 0 10-8' fill='none' stroke='%23f6efe0' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='12' cy='31' r='4' fill='%23d3743f'/%3E%3Ccircle cx='32' cy='13' r='3.6' fill='%23f6efe0'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="site-header__inner">
+        <a class="brand" href="#inventaire" aria-label="PinPilot, accueil">
+          <span class="brand__mark" id="brand-mark" aria-hidden="true"></span>
+          <span class="brand__text">
+            <span class="brand__name">PinPilot</span>
+            <span class="brand__tag">Atelier de montage sans soudure</span>
+          </span>
+        </a>
+
+        <div class="tabs" role="tablist" aria-label="Navigation principale">
+          <button
+            class="tab is-active"
+            id="tab-inventaire"
+            type="button"
+            role="tab"
+            aria-selected="true"
+            aria-controls="view-inventaire"
+            data-tab="inventaire"
+          >
+            <span class="tab__icon" data-icon="grid" aria-hidden="true"></span>
+            <span>Mon inventaire</span>
+          </button>
+          <button
+            class="tab"
+            id="tab-guide"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="view-guide"
+            data-tab="guide"
+            tabindex="-1"
+          >
+            <span class="tab__icon" data-icon="steps" aria-hidden="true"></span>
+            <span>Guide de montage</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="main" class="site-main">
+      <section
+        class="view"
+        id="view-inventaire"
+        role="tabpanel"
+        aria-labelledby="tab-inventaire"
+      ></section>
+      <section
+        class="view"
+        id="view-guide"
+        role="tabpanel"
+        aria-labelledby="tab-guide"
+        hidden
+      ></section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="site-footer__inner">
+        <p class="site-footer__brand">PinPilot</p>
+        <p class="site-footer__note">
+          Ton inventaire et ta progression restent dans ton navigateur. Aucun compte, aucune donnée envoyée.
+        </p>
+      </div>
+    </footer>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
