@@ -49,7 +49,8 @@ Le guide couvre le câblage complet (LCD en mode 4 bits avec potentiomètre de c
 - Tout se passe dans le navigateur : aucun compte, aucun serveur, aucune clé.
 - L'inventaire, les pièces ajoutées, la pièce sélectionnée, l'étape en cours et les étapes validées sont enregistrés dans le `localStorage` (clé `pinpilot_v1`).
 - L'interface est entièrement en français et s'adapte au PC, à la tablette et au mobile.
-- Si WebGL n'est pas disponible, la vue 3D bascule sur une illustration de secours et le tableau de câblage reste complet.
+- La vue 3D ne se redessine que lorsqu'elle change (orbite, zoom, étape) et passe automatiquement en mode allégé si le navigateur utilise un rendu logiciel (WebGL lent).
+- Si WebGL est bloqué ou si la première image n'arrive pas, la vue 3D bascule sur une illustration de secours et le tableau de câblage reste complet.
 
 ## Lancer le site
 
@@ -81,7 +82,7 @@ bun run preview
   - `src/data.js` — pièces du kit, kits, catalogue de projets, analyse de texte et projet de démonstration.
   - `src/art.js` — illustrations SVG des pièces.
   - `src/ui-art.js` — logo, icônes et illustration de secours de la vue 3D.
-  - `src/scene3d.js` — scène Three.js : modèles procéduraux, textures dessinées, fils par étape, caméras, filaire, légendes.
+  - `src/scene3d.js` — scène Three.js : modèles procéduraux, textures dessinées, fils par étape, caméras, filaire, légendes, rendu à la demande et mode allégé.
 
 ## Avancement
 
