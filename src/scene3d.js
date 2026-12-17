@@ -1,14 +1,28 @@
 // Scène 3D du guide : Arduino Uno, breadboard 830, LCD 1602, DHT11, HC-SR04, LED et fils.
+// Modèles réels (CC BY 4.0, vinish.dev) pour l'Arduino, la breadboard et le LCD ; le reste est procédural.
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
 const BB = { x: 1.4, z: 0.2 }
 const ARDUINO = { x: -4.55, z: 0.2 }
+const LCD_CENTER = { x: -0.1, y: 1.35, z: -0.5 }
+const LCD_SCREEN_Z = -0.15
 const RAIL = { topPlus: -1.04, topMinus: -0.88, botPlus: 1.28, botMinus: 1.44 }
 const ROWS = [-0.7, -0.54, -0.38, -0.22, -0.06, 0.42, 0.58, 0.74, 0.9, 1.06]
 const WIRE = { red: 0xd94f3d, black: 0x2c2c30, yellow: 0xe8c23a, orange: 0xe58a3a, blue: 0x3f7fd0, green: 0x4f9a5a, white: 0xf2efe8 }
+
+// Modèles 3D réels : fichiers GLB servis avec le site, chargés à l'ouverture du guide et mis en cache.
+const MODEL_BASE = `${import.meta.env.BASE_URL}models/`
+const MODELS = {
+  arduino: 'microcontroller-dev-board.glb',
+  lcd: 'lcd-display-module.glb',
+  breadboard: 'breadboard-with-jumper-wires.glb',
+}
+const MODEL_CACHE = 'pinpilot-models-v1'
+const modelBuffers = new Map()
 
 // Matériaux partagés : moins de mémoire et de changements d'état au rendu.
 const MAT = {
@@ -72,10 +86,11 @@ function roundRectPath(ctx, x, y, w, h, r) {
 }
 
 const colX = (c) => -2.2 + c * 0.25
-const dPin = (n) => [-5.35 + n * 0.16, 0.26, -0.85]
-const P5V = [-5.11, 0.26, 1.25]
-const PGND = [-4.95, 0.26, 1.25]
-const lcdPin = (n) => [colX(n), 0.55, -0.5]
+// Broches alignées sur les modèles réels (1 unité = 2 cm).
+const dPin = (n) => [-4.78 + n * 0.125, 0.68, -1.0]
+const P5V = [-4.48, 0.73, 1.15]
+const PGND = [-4.355, 0.73, 1.15]
+const lcdPin = (n) => [1.4375 - (n - 1) * 0.1275, 0.575, -0.17]
 
 function mesh(geo, material, x = 0, y = 0, z = 0) {
   const m = new THREE.Mesh(geo, material)
@@ -247,21 +262,21 @@ function arduinoTexture() {
 }
 
 function lcdTexture() {
-  return canvasTexture(512, 148, (ctx, W, H) => {
+  return canvasTexture(640, 180, (ctx, W, H) => {
     const g = ctx.createLinearGradient(0, 0, 0, H)
     g.addColorStop(0, '#2f6cb0')
     g.addColorStop(1, '#2a62a3')
     ctx.fillStyle = g
     ctx.fillRect(0, 0, W, H)
     ctx.fillStyle = 'rgba(255,255,255,0.05)'
-    for (let y = 0; y < H; y += 4) ctx.fillRect(0, y, W, 1)
+    for (let y = 0; y < H; y += 5) ctx.fillRect(0, y, W, 1)
     ctx.fillStyle = '#f4faff'
     ctx.shadowColor = 'rgba(190,225,255,0.6)'
-    ctx.shadowBlur = 4
-    ctx.font = 'bold 34px monospace'
+    ctx.shadowBlur = 5
+    ctx.font = 'bold 40px monospace'
     ctx.textBaseline = 'middle'
-    ctx.fillText('T:22.5C H:48%', 22, 46)
-    ctx.fillText('Presence detectee', 22, 102)
+    ctx.fillText('T:22.5C H:48%', 26, 56)
+    ctx.fillText('Presence detectee', 26, 124)
   })
 }
 
@@ -331,16 +346,18 @@ function buildArduino(tex) {
     g.add(mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.22, 16), MAT.capDark, x, 0.23, 0.78))
   }
 
-  // Barrettes de broches
-  const header = (x, z, count) => {
-    g.add(mesh(new RoundedBoxGeometry(count * 0.16 + 0.1, 0.1, 0.16, 2, 0.02), dark, x, 0.17, z))
+  // Barrettes de broches, aux mêmes emplacements et hauteurs que le modèle réel
+  const header = (x0, z, count, top) => {
+    const w = count * 0.125 + 0.1
+    const cx = x0 + ((count - 1) * 0.125) / 2
+    const h = top - 0.12
+    g.add(mesh(new RoundedBoxGeometry(w, h, 0.16, 2, 0.02), dark, cx, 0.12 + h / 2, z))
     for (let i = 0; i < count; i++) {
-      g.add(mesh(new THREE.BoxGeometry(0.05, 0.14, 0.05), gold, x - ((count - 1) * 0.16) / 2 + i * 0.16, 0.24, z))
+      g.add(mesh(new THREE.BoxGeometry(0.05, 0.06, 0.05), gold, x0 + i * 0.125, top + 0.01, z))
     }
   }
-  header(0.24, -1.05, 14)
-  header(-0.64, 1.05, 8)
-  header(0.72, 1.05, 6)
+  header(-0.23, -1.2, 14, 0.68)
+  header(-0.43, 0.95, 16, 0.73)
 
   // LED ON et L
   g.add(mesh(new THREE.BoxGeometry(0.08, 0.04, 0.05), MAT.ledOn, 0.95, 0.15, 0.62))
@@ -348,26 +365,19 @@ function buildArduino(tex) {
   return g
 }
 
-function buildLCD(lcdTex) {
+// Écran de repli : mêmes proportions que le module réel (le modèle GLB le remplace au chargement).
+function buildLCD() {
   const g = new THREE.Group()
-  g.position.set(-0.1, 0, -0.5)
-  g.add(mesh(new RoundedBoxGeometry(4.0, 1.8, 0.12, 3, 0.04), MAT.lcdBlue, 0, 1.35, 0))
-  g.add(mesh(new RoundedBoxGeometry(3.5, 1.2, 0.08, 2, 0.03), MAT.lcdBezel, 0, 1.4, 0.08))
-  const screen = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.2, 0.92),
-    new THREE.MeshStandardMaterial({ map: lcdTex, emissive: 0xffffff, emissiveMap: lcdTex, emissiveIntensity: 0.38, roughness: 0.35 }),
-  )
-  screen.position.set(0, 1.4, 0.125)
-  screen.userData.noWireframe = true
-  g.add(screen)
-
-  // 16 broches alignées sur les colonnes de la breadboard
-  for (let c = 1; c <= 16; c++) {
-    g.add(mesh(new THREE.BoxGeometry(0.05, 0.42, 0.05), MAT.gold, colX(c) + 0.1, 0.42, 0))
+  g.position.set(LCD_CENTER.x, 0, LCD_CENTER.z)
+  g.add(mesh(new RoundedBoxGeometry(4.0, 1.8, 0.6, 3, 0.04), MAT.lcdBlue, 0, LCD_CENTER.y, 0))
+  g.add(mesh(new RoundedBoxGeometry(3.5, 1.2, 0.05, 2, 0.02), MAT.lcdBezel, 0, LCD_CENTER.y, 0.32))
+  // 16 broches en bas à droite, comme le module réel
+  for (let n = 1; n <= 16; n++) {
+    const p = lcdPin(n)
+    g.add(mesh(new THREE.BoxGeometry(0.05, 0.42, 0.05), MAT.gold, p[0] - LCD_CENTER.x, 0.42, p[2] - LCD_CENTER.z))
   }
-  g.add(mesh(new RoundedBoxGeometry(3.86, 0.08, 0.1, 2, 0.02), MAT.black, 0.025, 0.62, 0))
   for (const [x, y] of [[-1.86, 0.56], [1.86, 0.56], [-1.86, 2.14], [1.86, 2.14]]) {
-    const hole = mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.13, 12), MAT.hole, x, y, 0)
+    const hole = mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.13, 12), MAT.hole, x, y, 0.3)
     hole.rotation.x = Math.PI / 2
     g.add(hole)
   }
@@ -448,6 +458,117 @@ function buildResistor(x, z, alongZ = false) {
   return g
 }
 
+/* ---------- Modèles 3D réels (GLB) ---------- */
+
+async function fetchModelBuffer(file) {
+  const url = MODEL_BASE + file
+  if (modelBuffers.has(url)) return modelBuffers.get(url)
+  const promise = (async () => {
+    const key = new URL(url, window.location.href).href
+    let buf = null
+    try {
+      if (typeof caches !== 'undefined') {
+        const cache = await caches.open(MODEL_CACHE)
+        let res = await cache.match(key)
+        if (!res) {
+          res = await fetch(url)
+          if (res.ok) await cache.put(key, res.clone())
+        }
+        if (res && res.ok) buf = await res.arrayBuffer()
+      }
+    } catch {
+      /* Cache API indisponible : on passe par le réseau */
+    }
+    if (!buf) {
+      const res = await fetch(url)
+      if (!res.ok) throw new Error(`Modèle introuvable : ${url}`)
+      buf = await res.arrayBuffer()
+    }
+    return buf
+  })()
+  modelBuffers.set(url, promise)
+  promise.catch(() => modelBuffers.delete(url))
+  return promise
+}
+
+async function loadModel(file) {
+  const buf = await fetchModelBuffer(file)
+  const gltf = await new GLTFLoader().parseAsync(buf, MODEL_BASE)
+  return gltf.scene
+}
+
+function prepareModel(group, maxAniso, lowPower) {
+  group.traverse((o) => {
+    if (!o.isMesh) return
+    o.castShadow = !lowPower
+    o.receiveShadow = true
+    const mats = Array.isArray(o.material) ? o.material : [o.material]
+    for (const m of mats) {
+      if (!m) continue
+      for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
+        const t = m[k]
+        if (t && 'anisotropy' in t) t.anisotropy = maxAniso
+      }
+    }
+  })
+}
+
+async function buildRealArduino(maxAniso, lowPower) {
+  const model = await loadModel(MODELS.arduino)
+  model.scale.setScalar(50) // modèle en mètres : 1 unité = 2 cm
+  model.position.set(ARDUINO.x, 0, ARDUINO.z)
+  const g = new THREE.Group()
+  g.add(model)
+  prepareModel(g, maxAniso, lowPower)
+  return g
+}
+
+async function buildRealLCD(maxAniso, lowPower) {
+  const model = await loadModel(MODELS.lcd)
+  const inner = new THREE.Group()
+  inner.add(model)
+  inner.rotation.x = Math.PI / 2
+  const pivot = new THREE.Group()
+  pivot.add(inner)
+  pivot.rotation.z = Math.PI
+  // Rotation combinée : (x, y, z) → (−x, z, y). L'écran regarde vers +Z, les broches sont en bas.
+  const box = new THREE.Box3().setFromObject(pivot)
+  const size = box.getSize(new THREE.Vector3())
+  pivot.scale.setScalar(4.0 / size.x)
+  const fitted = new THREE.Box3().setFromObject(pivot)
+  const center = fitted.getCenter(new THREE.Vector3())
+  pivot.position.set(LCD_CENTER.x - center.x, LCD_CENTER.y - center.y, LCD_CENTER.z - center.z)
+  const g = new THREE.Group()
+  g.add(pivot)
+  prepareModel(g, maxAniso, lowPower)
+  return g
+}
+
+async function buildRealBreadboard(bbTex, maxAniso, lowPower) {
+  const model = await loadModel(MODELS.breadboard)
+  // On ne garde que la plaque nue : puce, fils, LED, bouton et résistance du fichier sont retirés.
+  const meshes = []
+  model.traverse((o) => {
+    if (o.isMesh && o.material && o.material.name === 'Breadboard') meshes.push(o)
+  })
+  if (!meshes.length) throw new Error('Plaque introuvable dans le modèle')
+  const g = new THREE.Group()
+  for (const m of meshes) {
+    const mat = m.material
+    mat.map = bbTex // texture dessinée pour la grille de câblage du guide
+    mat.color.set(0xffffff)
+    mat.roughness = 0.86
+    mat.metalness = 0
+    mat.needsUpdate = true
+    g.add(m)
+  }
+  // Même emprise que la plaque procédurale ; épaisseur ramenée à 0,22 pour garder les fils alignés.
+  g.scale.set(50, 0.22 / 0.009, 50)
+  g.position.set(BB.x, 0, BB.z)
+  prepareModel(g, maxAniso, lowPower)
+  return g
+}
+
 /* ---------- Fils ---------- */
 
 function arc(p0, p1, lift) {
@@ -487,21 +608,25 @@ function buildWire(colorHex, points, stepIndex, lowPower) {
 function buildWires(lowPower) {
   const wires = []
   const add = (step, color, pts) => wires.push(buildWire(WIRE[color], pts, step, lowPower))
+  // Arrivée sur une broche Arduino : on passe au-dessus de la barrette, par l'arrière.
+  const overPin = (p) => [p[0], 0.76, -1.2]
+  // Départ d'une broche du LCD : on descend devant l'écran puis on passe sous la carte (y < 0,45).
+  const under = (p, xRail, zRail) => route(p, [[p[0], 0.3, -0.1], [xRail, 0.26, -0.62]], [xRail, 0.24, zRail])
 
   // Étape 2 : alimentation de la breadboard
-  add(1, 'red', route(P5V, [[-5.11, 0.5, 1.72], [-3.3, 0.62, 1.86], [-3.02, 0.56, 0.3], [-3.02, 0.5, -1.32], [-2.2, 0.36, -1.12]], [colX(0), 0.24, RAIL.topPlus]))
-  add(1, 'black', route(PGND, [[-4.95, 0.44, 1.62], [-3.46, 0.52, 1.74], [-3.2, 0.46, 0.3], [-3.2, 0.42, -1.24], [-2.2, 0.32, -0.96]], [colX(0), 0.24, RAIL.topMinus]))
+  add(1, 'red', route(P5V, [[-4.48, 0.92, 1.45], [-3.3, 0.62, 1.86], [-3.02, 0.56, 0.3], [-3.02, 0.5, -1.32], [-2.2, 0.36, -1.12]], [colX(0), 0.24, RAIL.topPlus]))
+  add(1, 'black', route(PGND, [[-4.355, 0.92, 1.4], [-3.46, 0.52, 1.74], [-3.2, 0.46, 0.3], [-3.2, 0.42, -1.24], [-2.2, 0.32, -0.96]], [colX(0), 0.24, RAIL.topMinus]))
 
   // Étape 3 : alimentation, contraste et rétroéclairage du LCD
-  add(2, 'black', arc(lcdPin(1), [colX(1), 0.24, RAIL.topMinus]))
-  add(2, 'red', arc(lcdPin(2), [colX(2), 0.24, RAIL.topPlus]))
-  add(2, 'yellow', arc(lcdPin(3), [-1.95, 0.68, 0.74]))
+  add(2, 'black', under(lcdPin(1), colX(14), RAIL.topMinus))
+  add(2, 'red', under(lcdPin(2), colX(13), RAIL.topPlus))
+  add(2, 'yellow', route(lcdPin(3), [[lcdPin(3)[0], 0.3, -0.1], [0.3, 0.3, 0.25], [-1.5, 0.45, 0.62]], [-1.95, 0.68, 0.74]))
   add(2, 'red', arc([-2.2, 0.5, 0.74], [colX(0), 0.24, RAIL.topPlus]))
   add(2, 'black', arc([-1.7, 0.5, 0.74], [colX(2), 0.24, RAIL.topMinus]))
-  add(2, 'black', arc(lcdPin(5), [colX(5), 0.24, RAIL.topMinus]))
-  add(2, 'red', arc(lcdPin(15), [1.55, 0.3, -0.54], 0.14))
+  add(2, 'black', under(lcdPin(5), colX(12), RAIL.topMinus))
+  add(2, 'red', route(lcdPin(15), [[lcdPin(15)[0], 0.3, -0.1], [0.5, 0.3, -0.2], [1.35, 0.3, -0.42]], [1.55, 0.3, -0.48]))
   add(2, 'red', arc([1.55, 0.3, 0.04], [1.55, 0.24, RAIL.botPlus]))
-  add(2, 'black', arc(lcdPin(16), [colX(16), 0.24, RAIL.topMinus]))
+  add(2, 'black', under(lcdPin(16), colX(7), RAIL.topMinus))
 
   // Étape 4 : bus de données 4 bits
   const lcdData = [[4, 7, 'yellow'], [6, 8, 'orange'], [11, 9, 'blue'], [12, 10, 'green'], [13, 11, 'white'], [14, 12, 'yellow']]
@@ -509,18 +634,18 @@ function buildWires(lowPower) {
     const p0 = lcdPin(pin)
     const p1 = dPin(d)
     const zBack = -1.42 - i * 0.055
-    add(3, color, route(p0, [[p0[0], 0.32, -0.82], [p0[0], 0.3, zBack], [(p0[0] + p1[0]) / 2, 0.34 + i * 0.012, zBack - 0.1], [p1[0], 0.3, zBack], [p1[0], 0.3, -1.02]], p1))
+    add(3, color, route(p0, [[p0[0], 0.3, -0.1], [p0[0], 0.3, -0.82], [p0[0], 0.3, zBack], [(p0[0] + p1[0]) / 2, 0.34 + i * 0.012, zBack - 0.1], [p1[0], 0.3, zBack], overPin(p1)], p1))
   })
 
   // Étape 5 : DHT11
   add(4, 'red', route([2.3, 0.3, -0.02], [[2.05, 0.34, -0.14], [2.05, 0.4, -0.86]], [colX(18), 0.24, RAIL.topPlus]))
-  add(4, 'yellow', route([2.55, 0.3, -0.02], [[2.05, 0.3, -0.16], [1.9, 0.32, -1.46], [-1.4, 0.38, -1.64], [-4.6, 0.32, -1.5], [-5.03, 0.3, -1.02]], dPin(2)))
+  add(4, 'yellow', route([2.55, 0.3, -0.02], [[2.05, 0.3, -0.16], [1.9, 0.32, -1.46], [-1.4, 0.38, -1.64], [-4.3, 0.36, -1.5], overPin(dPin(2))], dPin(2)))
   add(4, 'black', route([2.8, 0.3, -0.02], [[3.08, 0.34, -0.14], [3.08, 0.4, -0.8]], [colX(20), 0.24, RAIL.topMinus]))
 
   // Étape 6 : HC-SR04
   add(5, 'red', route([3.8, 0.3, 0.34], [[3.5, 0.4, 0.28], [3.5, 0.52, -0.6], [3.8, 0.36, -0.98]], [colX(24), 0.24, RAIL.topPlus]))
-  add(5, 'yellow', route([4.05, 0.3, 0.34], [[4.05, 0.32, -0.2], [4.05, 0.34, -1.5], [0, 0.4, -1.72], [-4.4, 0.34, -1.56], [-4.87, 0.3, -1.02]], dPin(3)))
-  add(5, 'blue', route([4.3, 0.3, 0.34], [[4.3, 0.3, -0.25], [4.3, 0.3, -1.58], [0, 0.35, -1.8], [-4.3, 0.3, -1.64], [-4.71, 0.28, -1.02]], dPin(4)))
+  add(5, 'yellow', route([4.05, 0.3, 0.34], [[4.05, 0.32, -0.2], [4.05, 0.34, -1.5], [0, 0.4, -1.72], [-4.1, 0.36, -1.56], overPin(dPin(3))], dPin(3)))
+  add(5, 'blue', route([4.3, 0.3, 0.34], [[4.3, 0.3, -0.25], [4.3, 0.3, -1.58], [0, 0.35, -1.8], [-4.0, 0.32, -1.64], overPin(dPin(4))], dPin(4)))
   add(5, 'black', arc([4.55, 0.3, 0.34], [colX(27), 0.24, RAIL.botMinus]))
 
   // Étape 7 : LED de diagnostic et résistances
@@ -530,7 +655,7 @@ function buildWires(lowPower) {
     const rRight = [x + 0.29, 0.3, 0.5]
     const anode = [x - 0.08, 0.3, 0.82]
     const cathode = [x + 0.08, 0.3, 0.82]
-    add(6, color, route(dPin(d), [[rLeft[0], 0.3, -1.5 - i * 0.05], [rLeft[0], 0.3, -0.9], [rLeft[0], 0.3, 0.1]], rLeft))
+    add(6, color, route(dPin(d), [overPin(dPin(d)), [rLeft[0], 0.3, -1.5 - i * 0.05], [rLeft[0], 0.3, -0.9], [rLeft[0], 0.3, 0.1]], rLeft))
     add(6, color, arc(rRight, anode, 0.26))
     add(6, 'black', arc(cathode, [cathode[0], 0.24, RAIL.botMinus]))
   })
@@ -560,16 +685,16 @@ const STEP_VIEWS = [
 ]
 
 const CALLOUTS = [
-  [0, 'Arduino Uno', [-4.55, 0.55, 0.2]],
+  [0, 'Arduino Uno', [-4.55, 0.95, 0.2]],
   [0, 'Breadboard 830', [2.9, 0.55, 1.05]],
-  [1, '5V', [-5.11, 0.55, 1.25]],
-  [1, 'GND', [-4.95, 0.98, 1.25]],
+  [1, '5V', [-4.48, 1.0, 1.15]],
+  [1, 'GND', [-4.355, 1.4, 1.15]],
   [1, 'Rails + / −', [-2.2, 0.55, -1.0]],
-  [2, 'LCD 1602', [-0.1, 2.4, -0.5]],
+  [2, 'LCD 1602', [-0.1, 2.45, -0.5]],
   [2, 'Potentiomètre', [-1.95, 0.95, 0.74]],
   [2, 'Résistance 220 Ω', [1.55, 0.62, -0.25]],
-  [3, 'Bus 4 bits → D7–D12', [-0.1, 2.4, -0.5]],
-  [3, 'Arduino D7 → D12', [-4.2, 0.6, -0.85]],
+  [3, 'Bus 4 bits → D7–D12', [-0.1, 2.45, -0.5]],
+  [3, 'Arduino D7 → D12', [-3.6, 1.0, -1.0]],
   [4, 'DHT11', [2.55, 1.3, -0.35]],
   [4, 'DATA → D2', [2.55, 0.6, -0.02]],
   [5, 'HC-SR04', [4.175, 1.9, 0.34]],
@@ -577,9 +702,9 @@ const CALLOUTS = [
   [6, 'LED verte · D5', [0.3, 0.8, 0.82]],
   [6, 'LED jaune · D6', [1.05, 1.45, 0.82]],
   [6, 'LED rouge · D13', [2.05, 0.8, 0.82]],
-  [7, 'USB → PC', [-6.2, 0.75, -0.35]],
-  [7, 'Code téléversé', [-4.55, 0.55, 0.2]],
-  [8, 'Écran LCD', [-0.1, 2.4, -0.5]],
+  [7, 'USB → PC', [-5.75, 1.0, -0.5]],
+  [7, 'Code téléversé', [-4.55, 0.95, 0.2]],
+  [8, 'Écran LCD', [-0.1, 2.45, -0.5]],
   [8, 'HC-SR04', [4.175, 1.9, 0.34]],
   [8, 'LEDs', [1.05, 0.9, 0.82]],
 ]
@@ -687,9 +812,23 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   const maxAniso = lowPower ? 1 : Math.min(8, renderer.capabilities.getMaxAnisotropy())
   for (const tex of [bbTex, unoTex, lcdTex, gridTex]) tex.anisotropy = maxAniso
 
-  scene.add(buildBreadboard(bbTex))
-  scene.add(buildArduino(unoTex))
-  scene.add(buildLCD(lcdTex))
+  // Pièces procédurales : affichage immédiat, puis remplacées par les modèles réels dès qu'ils sont prêts.
+  const parts = {
+    breadboard: buildBreadboard(bbTex),
+    arduino: buildArduino(unoTex),
+    lcd: buildLCD(),
+  }
+  for (const p of Object.values(parts)) scene.add(p)
+
+  // Écran LCD dynamique, posé devant le module (procédural ou réel).
+  const lcdScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.2, 0.9),
+    new THREE.MeshStandardMaterial({ map: lcdTex, emissive: 0xffffff, emissiveMap: lcdTex, emissiveIntensity: 0.38, roughness: 0.35 }),
+  )
+  lcdScreen.position.set(LCD_CENTER.x, LCD_CENTER.y, LCD_SCREEN_Z)
+  lcdScreen.userData.noWireframe = true
+  scene.add(lcdScreen)
+
   scene.add(buildPot())
   scene.add(buildDHT(gridTex))
   scene.add(buildHCSR())
@@ -721,6 +860,49 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   let firstFrame = false
   let lastTime = performance.now()
   let disposed = false
+
+  // Matériaux partagés à ne jamais libérer lors du remplacement d'une pièce.
+  const sharedMats = new Set(Object.values(MAT))
+  function disposeObject(obj, withMaterials = false) {
+    obj.traverse((o) => {
+      if (!o.isMesh) return
+      o.geometry?.dispose()
+      if (!withMaterials) return
+      const mats = Array.isArray(o.material) ? o.material : [o.material]
+      for (const m of mats) {
+        if (!m || sharedMats.has(m)) continue
+        for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) m[k]?.dispose?.()
+        m.dispose()
+      }
+    })
+  }
+
+  function swapPart(key, real) {
+    if (disposed) {
+      disposeObject(real, true)
+      return
+    }
+    const old = parts[key]
+    scene.remove(old)
+    disposeObject(old)
+    parts[key] = real
+    scene.add(real)
+    if (wireframe) {
+      real.traverse((o) => {
+        if (!o.isMesh) return
+        const mats = Array.isArray(o.material) ? o.material : [o.material]
+        for (const m of mats) if (m && 'wireframe' in m) m.wireframe = true
+      })
+    }
+    dirty = true
+    if (!lowPower) renderer.shadowMap.needsUpdate = true
+    schedule()
+  }
+
+  // Chargement automatique des modèles réels ; en cas d'échec, la pièce procédurale reste affichée.
+  buildRealBreadboard(bbTex, maxAniso, lowPower).then((m) => swapPart('breadboard', m)).catch(() => {})
+  buildRealArduino(maxAniso, lowPower).then((m) => swapPart('arduino', m)).catch(() => {})
+  buildRealLCD(maxAniso, lowPower).then((m) => swapPart('lcd', m)).catch(() => {})
 
   function schedule() {
     if (!raf && !disposed) raf = requestAnimationFrame(loop)
@@ -888,6 +1070,8 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
     io.disconnect()
     document.removeEventListener('visibilitychange', onVisibility)
     controls.dispose()
+    for (const p of Object.values(parts)) disposeObject(p, true)
+    disposeObject(lcdScreen, true)
     renderer.dispose()
     renderer.domElement.remove()
   }
