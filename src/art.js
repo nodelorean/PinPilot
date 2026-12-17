@@ -418,7 +418,18 @@ function ldrArt() {
   `)
 }
 
+// --- Pièce libre ajoutée par l'utilisateur ---
+function customArt() {
+  return svg(`
+    <rect x="58" y="32" width="84" height="74" rx="10" fill="#f3ead9" stroke="#b9a98c" stroke-width="2" stroke-dasharray="6 5"/>
+    <circle cx="100" cy="60" r="15" fill="#fffdf8" stroke="#b9a98c" stroke-width="2"/>
+    <path d="M100 52v16M92 60h16" stroke="#C46A4A" stroke-width="3" stroke-linecap="round"/>
+    <text x="100" y="94" font-size="8" font-weight="700" fill="#857c6b" text-anchor="middle" font-family="system-ui, sans-serif">PIÈCE LIBRE</text>
+  `)
+}
+
 const ART = {
+  custom: customArt,
   arduino: arduinoArt,
   breadboard: breadboardArt,
   wires: () => wiresArt(false),
