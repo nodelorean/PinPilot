@@ -722,3 +722,143 @@ export const project = {
 
 // Pièces du projet vedette, pour marquer « Utilisée dans… » dans l'inventaire.
 export const featuredPartIds = new Set(project.parts.map((p) => p.id))
+
+// ---------- Kits de démarrage ----------
+
+export const kits = [
+  {
+    id: 'elegoo-super',
+    name: 'Kit ELEGOO Super Starter',
+    desc: 'Le classique complet avec écran LCD, capteurs météo et ultrason.',
+    tag: 'Recommandé',
+    tone: 'sage',
+    parts: parts.map((p) => p.id),
+  },
+  {
+    id: 'minimal',
+    name: 'Kit Découverte Minimal',
+    desc: "L'essentiel pour apprendre les bases : LED, bouton et buzzer.",
+    tag: 'Débutant',
+    tone: 'amber',
+    parts: ['uno', 'breadboard', 'wires-mm', 'led-red', 'led-green', 'led-yellow', 'resistor', 'button', 'buzzer-on'],
+  },
+  {
+    id: 'meteo-kit',
+    name: 'Kit Station Météo & Capteurs',
+    desc: 'Tout le nécessaire pour le panneau mural température et présence.',
+    tag: 'Ciblé projet',
+    tone: 'terracotta',
+    parts: ['uno', 'breadboard', 'wires-mm', 'wires-fm', 'lcd', 'pot', 'resistor', 'dht', 'hcsr', 'led-green', 'led-yellow', 'led-red'],
+  },
+  {
+    id: 'custom',
+    name: 'Personnalisé / Tout décocher',
+    desc: 'Pars de zéro et coche uniquement les pièces sur ton bureau.',
+    tag: 'Libre',
+    tone: 'neutral',
+    parts: [],
+  },
+]
+
+// ---------- Catalogue de montages ----------
+
+export const projects = [
+  {
+    id: 'station-meteo',
+    title: 'Station météo murale à présence',
+    difficulty: 'Intermédiaire',
+    time: '≈ 45 min',
+    desc: "Affiche température et humidité sur l'écran LCD uniquement quand quelqu'un s'approche, avec un code couleur par LED et un diagnostic à l'écran.",
+    required: ['uno', 'breadboard', 'wires-mm', 'lcd', 'pot', 'dht', 'hcsr', 'led-green', 'led-yellow', 'led-red', 'resistor'],
+    guide: true,
+    featured: true,
+    keywords: ['meteo', 'temperature', 'humidite', 'station', 'ecran', 'lcd', 'afficheur', 'presence', 'mouvement', 'ultrason', 'mural', 'led', 'diagnostic'],
+  },
+  {
+    id: 'radar',
+    title: 'Radar de recul de bureau',
+    difficulty: 'Débutant',
+    time: '20 min',
+    desc: "Mesure la distance avec le capteur HC-SR04 et fais biper le buzzer plus vite quand la main s'approche.",
+    required: ['uno', 'breadboard', 'wires-mm', 'hcsr', 'buzzer-on', 'led-red', 'resistor'],
+    guide: false,
+    keywords: ['radar', 'recul', 'distance', 'ultrason', 'buzzer', 'bip', 'alarme', 'proximite', 'approche', 'son'],
+  },
+  {
+    id: 'feu',
+    title: 'Feu tricolore & bouton piéton',
+    difficulty: 'Débutant',
+    time: '15 min',
+    desc: "Un premier montage idéal pour comprendre les sorties digitales et les résistances de protection.",
+    required: ['uno', 'breadboard', 'wires-mm', 'led-red', 'led-yellow', 'led-green', 'resistor', 'button'],
+    guide: false,
+    keywords: ['feu', 'tricolore', 'pieton', 'bouton', 'circulation', 'led', 'couleur'],
+  },
+]
+
+// ---------- Aides pour l'inventaire et les idées ----------
+
+export function normalizeText(text) {
+  return String(text || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+}
+
+export function kitIdForOwned(owned) {
+  for (const kit of kits) {
+    if (kit.id === 'custom') continue
+    if (kit.parts.length === owned.size && kit.parts.every((id) => owned.has(id))) return kit.id
+  }
+  return 'custom'
+}
+
+export function missingParts(projectItem, owned) {
+  return projectItem.required.filter((id) => !owned.has(id))
+}
+
+// Analyse une idée écrite en français : cherche le projet le plus proche,
+// sinon liste les pièces utiles d'après les mots-clés reconnus.
+export function analyzeIdeaText(text, owned) {
+  const normalized = normalizeText(text)
+  let best = null
+  let bestScore = 0
+  for (const p of projects) {
+    const score = p.keywords.reduce((acc, kw) => acc + (normalized.includes(kw) ? 1 : 0), 0)
+    if (score > bestScore) {
+      best = p
+      bestScore = score
+    }
+  }
+  if (best && bestScore > 0) {
+    return { type: 'project', project: best, missing: missingParts(best, owned) }
+  }
+
+  const rules = [
+    { kw: ['temperature', 'humidite', 'meteo', 'chaud', 'froid'], ids: ['dht'] },
+    { kw: ['ecran', 'lcd', 'afficheur', 'texte'], ids: ['lcd', 'pot'] },
+    { kw: ['presence', 'mouvement', 'distance', 'ultrason', 'radar', 'proximite'], ids: ['hcsr'] },
+    { kw: ['led', 'lumiere', 'couleur', 'voyant'], ids: ['led-green', 'resistor'] },
+    { kw: ['son', 'bip', 'buzzer', 'alarme', 'melodie'], ids: ['buzzer-on'] },
+    { kw: ['bouton', 'appui', 'poussoir'], ids: ['button'] },
+  ]
+  const needs = new Set(['uno', 'breadboard', 'wires-mm'])
+  let detected = false
+  for (const rule of rules) {
+    if (rule.kw.some((kw) => normalized.includes(kw))) {
+      rule.ids.forEach((id) => needs.add(id))
+      detected = true
+    }
+  }
+  if (!detected) return { type: 'unknown' }
+  const list = [...needs]
+  return { type: 'custom', needs: list, missing: list.filter((id) => !owned.has(id)) }
+}
+
+// Trois idées réalisables uniquement avec les pièces cochées, de la plus simple à la plus complète.
+export function inspireProjects(owned) {
+  const order = { 'Débutant': 0, 'Intermédiaire': 1, 'Avancé': 2 }
+  const feasible = projects.filter((p) => missingParts(p, owned).length === 0)
+  feasible.sort((a, b) => (order[a.difficulty] ?? 9) - (order[b.difficulty] ?? 9) || a.title.localeCompare(b.title))
+  return feasible.slice(0, 3)
+}

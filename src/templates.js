@@ -1,5 +1,5 @@
-// Gabarits HTML des deux onglets (Inventaire et Guide).
-import { parts, categories, partsById, project, featuredPartIds, wireColors } from './data.js'
+// Gabarits HTML des deux onglets (Inventaire et Guide 3D).
+import { parts, categories, kits, projects, project, wireColors } from './data.js'
 import { partArt } from './art.js'
 import { icons, stageArt } from './ui-art.js'
 
@@ -52,6 +52,8 @@ export function highlightCode(code) {
     .join('\n')
 }
 
+/* ---------- Inventaire ---------- */
+
 function partCardTemplate(p, { owned, selected, index }) {
   return `
     <div class="part-card${owned ? ' is-owned' : ''}${selected ? ' is-selected' : ''}" data-part="${p.id}" style="--i:${Math.min(index, 14)}">
@@ -67,8 +69,7 @@ function partCardTemplate(p, { owned, selected, index }) {
     </div>`
 }
 
-export function partViewerTemplate(p, { owned }) {
-  const used = featuredPartIds.has(p.id)
+export function partViewerTemplate(p, { owned, used }) {
   return `
     <div class="part-viewer">
       <p class="part-viewer__label">Pièce sélectionnée</p>
@@ -91,46 +92,189 @@ export function partViewerTemplate(p, { owned }) {
     </div>`
 }
 
-function featureTemplate() {
-  const meta = [
-    ['Niveau', project.difficulty],
-    ['Durée', project.duration],
-    ['Étapes', String(project.steps.length)],
-  ]
+export function kitsGridTemplate(view) {
+  return kits.map((k) => kitCardTemplate(k, k.id === view.activeKitId)).join('')
+}
+
+function kitCardTemplate(kit, active) {
   return `
-    <article class="feature">
-      <div class="feature__body">
-        <p class="eyebrow eyebrow--light">Projet vedette</p>
-        <h2>${project.title}</h2>
-        <p class="feature__lead">${project.tagline}</p>
-        <ul class="feature__tags">${project.partsSummary.map((t) => `<li>${t}</li>`).join('')}</ul>
-        <dl class="feature__meta">${meta.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
-        <button class="btn btn--accent btn--lg" type="button" data-action="launch-guide">
-          <span>Lancer le guide étape par étape</span>${icons.arrowRight}
-        </button>
-      </div>
-      <div class="feature__screen">
-        <div class="lcd-mock" aria-hidden="true">
-          <div class="lcd-mock__screen">
-            <span>T:22.5C H:48%</span>
-            <span>Presence detectee</span>
+    <button class="kit-card${active ? ' is-active' : ''}" type="button" data-action="select-kit" data-kit="${kit.id}" aria-pressed="${active}">
+      <span class="kit-card__top">
+        <span class="tag tag--${kit.tone}">${kit.tag}</span>
+        <span class="kit-card__check">${icons.check}</span>
+      </span>
+      <span class="kit-card__name">${kit.name}</span>
+      <span class="kit-card__desc">${kit.desc}</span>
+      <span class="kit-card__count">${kit.parts.length} composant${kit.parts.length > 1 ? 's' : ''}</span>
+    </button>`
+}
+
+function compatBadge(missing) {
+  if (missing.length === 0) {
+    return `<span class="compat compat--ok">${icons.check}<span>Compatible</span></span>`
+  }
+  return `<span class="compat compat--warn">${icons.info}<span>Manque ${missing.length} pièce${missing.length > 1 ? 's' : ''}</span></span>`
+}
+
+function projectCardTemplate(p, view) {
+  const missing = p.required.filter((id) => !view.owned.has(id))
+
+  if (p.featured) {
+    const meta = [
+      ['Niveau', p.difficulty],
+      ['Durée', p.time],
+      ['Étapes', String(project.steps.length)],
+    ]
+    return `
+      <article class="project-card project-card--featured">
+        <div class="project-card__body">
+          <div class="project-card__top">
+            <span class="tag tag--light">Projet vedette</span>
+            ${compatBadge(missing)}
           </div>
+          <h3>${p.title}</h3>
+          <p class="project-card__desc">${p.desc}</p>
+          <ul class="project-card__tags">${project.partsSummary.map((t) => `<li>${t}</li>`).join('')}</ul>
+          <dl class="project-card__meta">${meta.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+          <button class="btn btn--accent" type="button" data-action="launch-guide">
+            <span>Lancer le guide 3D</span>${icons.arrowRight}
+          </button>
         </div>
-        <p class="feature__screen-note">Aperçu de l'écran à l'étape ${project.steps.length}</p>
-        <ul class="led-legend" aria-label="Code couleur des LED">
-          <li><span class="led-dot led-dot--green"></span>Verte · confort</li>
-          <li><span class="led-dot led-dot--yellow"></span>Jaune · hors plage</li>
-          <li><span class="led-dot led-dot--red"></span>Rouge · erreur capteur</li>
-        </ul>
+        <div class="project-card__screen">
+          <div class="lcd-mock" aria-hidden="true">
+            <div class="lcd-mock__screen">
+              <span>T:22.5C H:48%</span>
+              <span>Presence detectee</span>
+            </div>
+          </div>
+          <p class="project-card__screen-note">Aperçu de l'écran à l'étape ${project.steps.length}</p>
+          <ul class="led-legend" aria-label="Code couleur des LED">
+            <li><span class="led-dot led-dot--green"></span>Verte · confort</li>
+            <li><span class="led-dot led-dot--yellow"></span>Jaune · hors plage</li>
+            <li><span class="led-dot led-dot--red"></span>Rouge · erreur capteur</li>
+          </ul>
+        </div>
+      </article>`
+  }
+
+  const partsHtml = p.required
+    .slice(0, 8)
+    .map((id) => {
+      const part = view.partsMap[id]
+      if (!part) return ''
+      const has = view.owned.has(id)
+      return `<li class="mini-part${has ? '' : ' is-missing'}" title="${part.name}${has ? '' : ' (manquant)'}">${partArt(part)}</li>`
+    })
+    .join('')
+
+  return `
+    <article class="project-card">
+      <div class="project-card__top">
+        <span class="tag tag--${p.difficulty === 'Débutant' ? 'sage' : 'amber'}">${p.difficulty}</span>
+        ${compatBadge(missing)}
+      </div>
+      <h3>${p.title}</h3>
+      <p class="project-card__desc">${p.desc}</p>
+      <ul class="project-card__parts" aria-label="Pièces nécessaires">${partsHtml}</ul>
+      <div class="project-card__footer">
+        <span class="project-card__time">${icons.clock}<span>${p.time}</span></span>
+        <button class="btn btn--ghost btn--sm" type="button" disabled title="Le guide de ce montage arrive bientôt">${icons.cube}<span>Guide bientôt</span></button>
       </div>
     </article>`
 }
 
-export function inventoryTemplate({ owned, selectedPartId }) {
+export function projectsGridTemplate(view) {
+  return projects.map((p) => projectCardTemplate(p, view)).join('')
+}
+
+export function ideaResultTemplate(result, view) {
+  const partName = (id) => view.partsMap[id]?.name || id
+
+  if (result.type === 'project') {
+    const p = result.project
+    const missing = result.missing
+    const ok = missing.length === 0
+    const rows = p.required
+      .map((id) => {
+        const has = view.owned.has(id)
+        return `<li class="${has ? 'is-ok' : 'is-missing'}">${has ? icons.check : icons.x}<span>${partName(id)}</span></li>`
+      })
+      .join('')
+    return `
+      <div class="idea-result__head">
+        <span class="idea-result__label">Projet le plus proche</span>
+        ${compatBadge(missing)}
+      </div>
+      <h3>${p.title}</h3>
+      <p class="idea-result__desc">${p.desc}</p>
+      <ul class="idea-parts">${rows}</ul>
+      <p class="idea-result__note">${ok ? 'Tu as toutes les pièces nécessaires pour ce montage.' : `Il manque : ${missing.map(partName).join(', ')}.`}</p>
+      ${
+        p.guide
+          ? `<button class="btn btn--dark btn--sm" type="button" data-action="launch-guide">${icons.cube}<span>Ouvrir le guide 3D</span></button>`
+          : '<span class="soon-pill">Guide en préparation</span>'
+      }`
+  }
+
+  if (result.type === 'custom') {
+    const rows = result.needs
+      .map((id) => {
+        const has = view.owned.has(id)
+        return `<li class="${has ? 'is-ok' : 'is-missing'}">${has ? icons.check : icons.x}<span>${partName(id)}</span></li>`
+      })
+      .join('')
+    return `
+      <div class="idea-result__head"><span class="idea-result__label">Pièces estimées pour ton idée</span></div>
+      <ul class="idea-parts">${rows}</ul>
+      <p class="idea-result__note">${
+        result.missing.length === 0
+          ? "Tu as tout ce qu'il faut. Ce montage n'a pas encore de guide dédié."
+          : `Il manque : ${result.missing.map(partName).join(', ')}.`
+      }</p>`
+  }
+
+  if (result.type === 'inspire') {
+    if (!result.items.length) {
+      return `
+        <div class="idea-result__head"><span class="idea-result__label">Inspire-moi</span></div>
+        <p class="idea-result__note">Aucun projet complet avec les pièces cochées. Coche plus de pièces ou choisis un kit plus complet.</p>`
+    }
+    const rows = result.items
+      .map((p, i) => {
+        return `<li class="idea-item">
+          <span class="idea-item__rank">${i + 1}</span>
+          <div class="idea-item__body">
+            <p class="idea-item__title">${p.title}</p>
+            <p class="idea-item__meta">${p.difficulty} · ${p.time} · réalisable avec tes pièces</p>
+          </div>
+          ${
+            p.guide
+              ? `<button class="btn btn--dark btn--sm" type="button" data-action="launch-guide" aria-label="Ouvrir le guide : ${p.title}">${icons.arrowRight}</button>`
+              : '<span class="soon-pill">Bientôt</span>'
+          }
+        </li>`
+      })
+      .join('')
+    return `
+      <div class="idea-result__head"><span class="idea-result__label">Idées réalisables avec tes pièces</span></div>
+      <ol class="idea-items">${rows}</ol>`
+  }
+
+  return `
+    <div class="idea-result__head"><span class="idea-result__label">Je n'ai pas reconnu de projet</span></div>
+    <p class="idea-result__note">Ajoute quelques mots-clés : température, écran LCD, présence, LED, buzzer, bouton…</p>`
+}
+
+export function inventoryTemplate(view) {
+  const { owned, selectedPartId, allParts, partsMap, activeKitId, customParts } = view
+  const activeKit = kits.find((k) => k.id === activeKitId) || kits[kits.length - 1]
+  const cats = [...categories, ...(customParts.length ? ['Ajoutées'] : [])]
+
   let index = 0
-  const groups = categories
+  const groups = cats
     .map((category) => {
-      const items = parts.filter((p) => p.category === category)
+      const items = allParts.filter((p) => p.category === category)
+      if (!items.length) return ''
       const cards = items
         .map((p) => partCardTemplate(p, { owned: owned.has(p.id), selected: selectedPartId === p.id, index: index++ }))
         .join('')
@@ -142,75 +286,97 @@ export function inventoryTemplate({ owned, selectedPartId }) {
     })
     .join('')
 
+  const selected = partsMap[selectedPartId] || allParts[0]
+
   return `
     <div class="page">
-      <section class="hero">
-        <p class="eyebrow">Atelier · Kit ELEGOO UNO R3</p>
-        <h1>Ton matériel, tes idées,<br /><em>un montage pas à pas.</em></h1>
-        <p class="hero__lead">Coche les pièces que tu possèdes, choisis un projet réalisable, puis suis le câblage fil par fil. Sans soudure, directement sur ta breadboard.</p>
-        <ul class="hero__meta">
-          <li><strong>${parts.length}</strong><span>pièces du kit</span></li>
-          <li><strong>1</strong><span>projet guidé</span></li>
-          <li><strong>${project.steps.length}</strong><span>étapes détaillées</span></li>
-        </ul>
+      <section class="banner">
+        <div class="banner__text">
+          <p class="eyebrow"><span class="eyebrow__dash"></span>Atelier v1.0 · Prototypage sans soudure</p>
+          <h1>Qu'est-ce qu'on monte <em>aujourd'hui</em> ?</h1>
+          <p class="banner__lead">Sélectionne ton kit de démarrage, décris une idée ou choisis un montage. PinPilot vérifie la compatibilité et t'explique chaque branchement, broche par broche.</p>
+        </div>
+        <button class="btn btn--accent btn--lg banner__cta" type="button" data-action="resume-guide">
+          <span>Reprendre Station Météo</span>${icons.arrowRight}
+        </button>
       </section>
 
-      <section class="section" aria-labelledby="inventory-title">
-        <div class="workspace">
+      <section class="section" aria-labelledby="kits-title">
+        <header class="section-head">
+          <div class="section-head__title">
+            <span class="section-num">01.</span>
+            <div>
+              <h2 id="kits-title">Kit de démarrage</h2>
+              <p>Pré-coche automatiquement tes composants en un clic.</p>
+            </div>
+          </div>
+          <span class="kit-badge" id="active-kit-badge">Actif : ${activeKit.name}</span>
+        </header>
+        <div class="kits-grid" id="kits-grid">${kitsGridTemplate(view)}</div>
+      </section>
+
+      <section class="section" aria-label="Inventaire et vérification d'idée">
+        <div class="work-grid">
           <div class="panel inventory-panel">
-            <header class="section-head">
-              <div>
-                <h2 id="inventory-title">Mon inventaire</h2>
-                <p>Coche ce que tu possèdes. Clique sur une pièce pour la voir en grand.</p>
+            <header class="panel-heading">
+              <div class="section-head__title">
+                <span class="section-num">02.</span>
+                <div>
+                  <h2>Inventaire sur le bureau</h2>
+                  <p>Coche ou ajoute les pièces que tu as sous la main.</p>
+                </div>
               </div>
-              <p class="count-pill" id="inventory-count">${owned.size} / ${parts.length} pièces cochées</p>
+              <span class="count-pill" id="inventory-count">${owned.size} / ${allParts.length} pièces</span>
             </header>
             ${groups}
+            <form class="add-part" data-form="add-part">
+              <input type="text" name="partName" placeholder="Ajouter un composant (ex. : écran OLED, capteur de son…)" aria-label="Nom du composant à ajouter" autocomplete="off" />
+              <button class="btn btn--dark btn--sm" type="submit">${icons.plus}<span>Ajouter</span></button>
+            </form>
           </div>
-          <aside class="side" aria-label="Détail de la pièce">${partViewerTemplate(partsById[selectedPartId], { owned: owned.has(selectedPartId) })}</aside>
+
+          <aside class="side">
+            <section class="panel viewer-panel" aria-label="Pièce sélectionnée">
+              ${partViewerTemplate(selected, { owned: owned.has(selected.id), used: view.featuredPartIds.has(selected.id) })}
+            </section>
+
+            <section class="panel idea-panel" aria-labelledby="idea-title">
+              <header class="panel-heading">
+                <div class="section-head__title">
+                  <span class="section-num">03.</span>
+                  <div>
+                    <h2 id="idea-title">Vérifier une idée</h2>
+                    <p>Décris ce que tu veux créer, PinPilot vérifie les pièces.</p>
+                  </div>
+                </div>
+              </header>
+              <textarea id="idea-input" rows="3" placeholder="Ex. : une station météo murale qui s'allume quand on passe devant, avec un écran LCD et des LED…" aria-label="Décris ton idée de projet"></textarea>
+              <div class="idea-actions">
+                <button class="btn btn--accent" type="button" data-action="analyze-idea">Vérifier mes pièces</button>
+                <button class="btn btn--ghost" type="button" data-action="inspire-me">${icons.sparkles}<span>Inspire-moi</span></button>
+              </div>
+              <div class="idea-result" id="idea-result" hidden></div>
+            </section>
+          </aside>
         </div>
       </section>
 
-      <section class="section" aria-labelledby="ideas-title">
+      <section class="section" aria-labelledby="projects-title">
         <header class="section-head">
-          <div>
-            <p class="eyebrow eyebrow--small">Générateur de projets</p>
-            <h2 id="ideas-title">De l'idée au projet</h2>
+          <div class="section-head__title">
+            <span class="section-num">04.</span>
+            <div>
+              <h2 id="projects-title">Montages compatibles</h2>
+              <p>Les projets du catalogue et leur compatibilité avec tes pièces.</p>
+            </div>
           </div>
         </header>
-        <div class="ideas">
-          <article class="idea-card">
-            <div class="idea-card__head">
-              <span class="idea-card__icon">${icons.bulb}</span>
-              <span class="soon-pill">Bientôt</span>
-            </div>
-            <h3>J'ai une idée</h3>
-            <p>Décris ton projet en une phrase. PinPilot vérifie les pièces nécessaires et te dit ce qui manque.</p>
-            <div class="idea-form">
-              <input type="text" placeholder="Ex. : un afficheur mural température et humidité déclenché par mouvement" disabled aria-label="Description de ton idée (bientôt disponible)" />
-              <button class="btn btn--ghost" type="button" disabled>Vérifier les pièces</button>
-            </div>
-          </article>
-          <article class="idea-card">
-            <div class="idea-card__head">
-              <span class="idea-card__icon">${icons.sparkles}</span>
-              <span class="soon-pill">Bientôt</span>
-            </div>
-            <h3>Inspire-moi</h3>
-            <p>Trois idées réalisables uniquement avec les pièces cochées, de la plus simple à la plus complète.</p>
-            <ul class="idea-list" aria-label="Exemples d'idées à venir">
-              <li><span class="idea-list__rank">1</span><span>Feu tricolore à LED</span><em>Facile</em></li>
-              <li><span class="idea-list__rank">2</span><span>Alarme de proximité</span><em>Facile</em></li>
-              <li><span class="idea-list__rank">3</span><span>Station météo murale</span><em>Intermédiaire</em></li>
-            </ul>
-            <button class="btn btn--ghost idea-card__btn" type="button" disabled>Inspire-moi</button>
-          </article>
-        </div>
+        <div class="projects-grid" id="projects-grid">${projectsGridTemplate(view)}</div>
       </section>
-
-      <section class="section" aria-label="Projet vedette">${featureTemplate()}</section>
     </div>`
 }
+
+/* ---------- Guide 3D ---------- */
 
 export function guideShellTemplate() {
   return `
@@ -218,10 +384,10 @@ export function guideShellTemplate() {
       <header class="guide-head">
         <div class="guide-head__top">
           <div>
-            <p class="eyebrow">Guide de montage</p>
+            <p class="eyebrow"><span class="eyebrow__dash"></span>Guide de montage 3D</p>
             <h1>${project.title}</h1>
           </div>
-          <button class="btn btn--ghost" type="button" data-action="go-inventaire">${icons.grid}<span>Retour à l'inventaire</span></button>
+          <button class="btn btn--ghost" type="button" data-action="go-inventaire">${icons.arrowLeft}<span>Retour à l'inventaire</span></button>
         </div>
         <ul class="meta-row">
           <li class="meta-chip">${icons.gauge}<span>${project.difficulty}</span></li>
@@ -231,8 +397,61 @@ export function guideShellTemplate() {
         </ul>
       </header>
       <div id="guide-progress"></div>
-      <div id="guide-content"></div>
+      <div class="guide-grid">
+        ${viewportTemplate()}
+        <div class="step-mount" id="step-mount"></div>
+        ${codeCardTemplate()}
+      </div>
     </div>`
+}
+
+export function viewportTemplate() {
+  return `
+    <section class="panel viewport-panel" aria-label="Vue 3D du montage">
+      <div class="viewport" id="viewport">
+        <div class="viewport__hud">
+          <span class="hud-dash"></span>
+          <p class="hud-title">Arduino Uno · Breadboard</p>
+          <p class="hud-sub">5 V DC · 16 MHz · Sans soudure</p>
+          <p class="hud-step" id="hud-step-num">01</p>
+          <p class="hud-legend" id="hud-legend">Préparer le poste</p>
+        </div>
+        <button class="hud-btn viewport__reset" type="button" data-action="reset-camera">${icons.reset}<span>Reset vue</span></button>
+        <div class="viewport__canvas" id="scene-container">
+          <div class="callout-layer" id="callout-layer"></div>
+          <div class="viewport__fallback" id="viewport-fallback" hidden>
+            ${stageArt()}
+            <p>La vue 3D n'est pas disponible sur ce navigateur. Le tableau de câblage reste complet.</p>
+          </div>
+        </div>
+        <div class="viewport__hint">Glisser pour orbiter · Molette pour zoomer</div>
+      </div>
+      <div class="viewport__controls">
+          <div class="hud-group">
+            <span class="hud-label">Caméra</span>
+            <div class="hud-row">
+              <button class="hud-chip is-active" type="button" data-action="cam" data-cam="hero">Hero</button>
+              <button class="hud-chip" type="button" data-action="cam" data-cam="top">Top</button>
+              <button class="hud-chip" type="button" data-action="cam" data-cam="side">Side</button>
+              <button class="hud-chip" type="button" data-action="cam" data-cam="iso">Iso</button>
+            </div>
+          </div>
+          <div class="hud-group">
+            <span class="hud-label">Affichage</span>
+            <div class="hud-row">
+              <button class="hud-chip" type="button" data-action="toggle-wireframe">Filaire</button>
+              <button class="hud-chip is-active" type="button" data-action="toggle-callouts">Légendes</button>
+            </div>
+          </div>
+          <div class="hud-group hud-group--zoom">
+            <span class="hud-label">Zoom</span>
+            <div class="hud-row">
+              <button class="hud-chip hud-chip--icon" type="button" data-action="zoom-out" aria-label="Dézoomer">${icons.minus}</button>
+              <button class="hud-chip hud-chip--icon" type="button" data-action="zoom-in" aria-label="Zoomer">${icons.plus}</button>
+            </div>
+          </div>
+      </div>
+    </section>`
 }
 
 export function progressTemplate({ stepIndex, validated }) {
@@ -254,34 +473,35 @@ export function progressTemplate({ stepIndex, validated }) {
     <section class="progress-card" aria-label="Progression dans le guide">
       <div class="progress-card__top">
         <div class="progress-card__info">
-          <p class="progress-card__label">Étape <strong>${stepIndex + 1}</strong> sur ${total}<span class="progress-card__pct">${pct} %</span></p>
+          <p class="progress-card__project">Projet : Station météo murale · DHT11 / LCD / HC-SR04</p>
+          <div class="progress-card__labelrow">
+            <p class="progress-card__label">Étape <strong>${stepIndex + 1}</strong> sur ${total}</p>
+            <span class="progress-card__pct">${pct} %</span>
+          </div>
           <div class="progress-card__bar" role="progressbar" aria-valuemin="1" aria-valuemax="${total}" aria-valuenow="${stepIndex + 1}" aria-label="Étape ${stepIndex + 1} sur ${total}">
             <span style="width:${pct}%"></span>
           </div>
         </div>
         <div class="progress-card__controls">
           <button class="btn btn--ghost" type="button" data-action="prev"${stepIndex === 0 ? ' disabled' : ''}>${icons.arrowLeft}<span>Précédent</span></button>
+          <button class="btn btn--sage${isDone ? ' is-done' : ''}" type="button" data-action="validate" aria-pressed="${isDone}">
+            <span>${isDone ? 'Étape validée' : "Valider l'étape"}</span>${icons.check}
+          </button>
           <button class="btn btn--dark" type="button" data-action="next"${stepIndex === total - 1 ? ' disabled' : ''}><span>Suivant</span>${icons.arrowRight}</button>
-          <label class="validate">
-            <input type="checkbox" data-action="validate"${isDone ? ' checked' : ''} />
-            <span class="validate__box">${icons.check}</span>
-            <span>Étape validée</span>
-          </label>
         </div>
       </div>
       <ol class="stepper" aria-label="Aller à une étape">${dots}</ol>
     </section>`
 }
 
-export function stepContentTemplate({ stepIndex, owned }) {
+export function stepPanelTemplate({ stepIndex, owned, partsMap }) {
   const total = project.steps.length
   const step = project.steps[stepIndex]
-  const isFirst = stepIndex === 0
-  const isLast = stepIndex === total - 1
 
   const partsHtml = step.parts
     .map(({ id, qty }) => {
-      const p = partsById[id]
+      const p = partsMap[id]
+      if (!p) return ''
       const has = owned.has(id)
       return `<li class="step-part${has ? '' : ' is-missing'}">
         <span class="step-part__art">${partArt(p)}</span>
@@ -293,7 +513,7 @@ export function stepContentTemplate({ stepIndex, owned }) {
 
   const wiresHtml = step.wires.length
     ? `<div class="table-wrap"><table class="wiring">
-        <thead><tr><th scope="col">#</th><th scope="col">De</th><th scope="col">Vers</th><th scope="col">Fil conseillé</th></tr></thead>
+        <thead><tr><th scope="col">#</th><th scope="col">De</th><th scope="col">Vers</th><th scope="col">Fil</th></tr></thead>
         <tbody>${step.wires
           .map((w, i) => {
             const c = wireColors[w.color] || wireColors.yellow
@@ -316,69 +536,57 @@ export function stepContentTemplate({ stepIndex, owned }) {
     .map((t) => `<li><p class="trouble__q">${t.q}</p><p class="trouble__a">${t.a}</p></li>`)
     .join('')
 
-  const prevBtn = `<button class="btn btn--ghost" type="button" data-action="prev"${isFirst ? ' disabled' : ''}>${icons.arrowLeft}<span>Précédent</span></button>`
-  const nextBtn = `<button class="btn btn--dark" type="button" data-action="next"${isLast ? ' disabled' : ''}><span>Suivant</span>${icons.arrowRight}</button>`
-
   return `
-    <div class="guide-grid">
-      <article class="panel step-card">
-        <header class="step-card__head">
-          <p class="eyebrow eyebrow--small">Étape ${stepIndex + 1} / ${total}</p>
-          <h2>${step.title}</h2>
-          <p class="step-card__intro">${step.intro}</p>
-        </header>
+    <article class="panel step-panel">
+      <header class="step-panel__head">
+        <span class="step-badge">Étape ${String(stepIndex + 1).padStart(2, '0')}</span>
+        <h2>${step.title}</h2>
+        <p class="step-panel__intro">${step.intro}</p>
+      </header>
 
-        <section class="block">
-          <h3 class="block__title">${icons.box}<span>Pièces pour cette étape</span></h3>
-          <ul class="step-parts">${partsHtml}</ul>
-        </section>
-
-        <section class="block">
-          <h3 class="block__title">${icons.wire}<span>Câblage</span></h3>
-          ${wiresHtml}
-        </section>
-
-        <section class="block">
-          <h3 class="block__title">${icons.listCheck}<span>À vérifier</span></h3>
-          <ul class="checks">${checksHtml}</ul>
-        </section>
-
-        ${step.tip ? `<p class="tip">${icons.bulb}<span>${step.tip}</span></p>` : ''}
-
-        <section class="block block--trouble">
-          <h3 class="block__title">${icons.tool}<span>Un souci à cette étape ?</span></h3>
-          <ul class="troubles">${troublesHtml}</ul>
-        </section>
-
-        <footer class="step-footer">${prevBtn}${nextBtn}</footer>
-      </article>
-
-      <aside class="guide-aside">
-        <section class="panel stage-card" aria-labelledby="stage-title">
-          <header class="panel-head">
-            <h3 id="stage-title">Vue 3D</h3>
-            <span class="soon-pill">Bientôt</span>
-          </header>
-          <div class="stage-card__art">${stageArt()}</div>
-          <p class="stage-card__text">Les pièces de cette étape s'afficheront ici en 3D. Tu pourras tourner autour et lire le nom de chaque broche.</p>
-        </section>
-      </aside>
-
-      <section class="panel code-card" aria-labelledby="code-title">
-          <header class="panel-head">
-            <h3 id="code-title">Code Arduino</h3>
-            <button class="btn btn--soft btn--sm" type="button" data-action="copy">${icons.copy}<span>Copier le code</span></button>
-          </header>
-          <div class="libs">
-            <p class="libs__title">Bibliothèques à installer</p>
-            <ul>${project.libraries
-              .map(
-                (l) =>
-                  `<li><span class="lib__name">${l.name}</span><span class="lib__by">${l.by}</span>${l.builtin ? '<span class="chip chip--green">Incluse</span>' : ''}</li>`,
-              )
-              .join('')}</ul>
-          </div>
-          <pre class="code" tabindex="0" aria-label="Code Arduino complet"><code>${highlightCode(project.code)}</code></pre>
+      <section class="block">
+        <h3 class="block__title">${icons.wire}<span>Câblage broche à broche</span></h3>
+        ${wiresHtml}
       </section>
-    </div>`
+
+      <section class="block">
+        <h3 class="block__title">${icons.box}<span>Pièces requises</span></h3>
+        <ul class="step-parts">${partsHtml}</ul>
+      </section>
+
+      <section class="block">
+        <h3 class="block__title">${icons.listCheck}<span>À vérifier</span></h3>
+        <ul class="checks">${checksHtml}</ul>
+      </section>
+
+      ${step.tip ? `<p class="tip">${icons.bulb}<span>${step.tip}</span></p>` : ''}
+
+      <section class="trouble-box">
+        <h3 class="trouble-box__title">${icons.tool}<span>Dépannage rapide</span></h3>
+        <ul class="troubles">${troublesHtml}</ul>
+      </section>
+    </article>`
+}
+
+export function codeCardTemplate() {
+  return `
+    <section class="panel code-card" aria-labelledby="code-title">
+      <header class="panel-head">
+        <div>
+          <h3 id="code-title">Code Arduino complet <span>(C++)</span></h3>
+          <p class="code-card__sub">Bibliothèques requises : <span class="mono">DHT sensor library</span> et <span class="mono">LiquidCrystal</span>.</p>
+        </div>
+        <button class="btn btn--dark btn--sm" type="button" data-action="copy">${icons.copy}<span>Copier le code</span></button>
+      </header>
+      <div class="libs">
+        <p class="libs__title">Bibliothèques à installer</p>
+        <ul>${project.libraries
+          .map(
+            (l) =>
+              `<li><span class="lib__name">${l.name}</span><span class="lib__by">${l.by}</span>${l.builtin ? '<span class="chip chip--green">Incluse</span>' : ''}</li>`,
+          )
+          .join('')}</ul>
+      </div>
+      <pre class="code" tabindex="0" aria-label="Code Arduino complet"><code>${highlightCode(project.code)}</code></pre>
+    </section>`
 }

@@ -5,24 +5,27 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="PinPilot : l'atelier de montage électronique sans soudure. Ton inventaire, des idées de projets et un guide de câblage étape par étape."
+      content="PinPilot : l'atelier de montage électronique sans soudure. Ton inventaire, des idées de projets et un guide de câblage 3D étape par étape."
     />
-    <meta name="theme-color" content="#f5efe3" />
-    <title>PinPilot — Atelier de montage électronique</title>
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Crect x='1' y='1' width='42' height='42' rx='13' fill='%232b2620'/%3E%3Cpath d='M12 30c0-7 5-7 10-7s10 0 10-8' fill='none' stroke='%23f6efe0' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='12' cy='31' r='4' fill='%23d3743f'/%3E%3Ccircle cx='32' cy='13' r='3.6' fill='%23f6efe0'/%3E%3C/svg%3E" />
+    <meta name="theme-color" content="#EDE3D4" />
+    <title>PinPilot — Atelier de montage électronique 3D</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Crect x='1' y='1' width='42' height='42' rx='13' fill='%23C46A4A'/%3E%3Cpath d='M12 30c0-7 5-7 10-7s10 0 10-8' fill='none' stroke='%23FBF6EE' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='12' cy='31' r='4' fill='%232E241C'/%3E%3Ccircle cx='32' cy='13' r='3.6' fill='%23FBF6EE'/%3E%3C/svg%3E" />
   </head>
   <body>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
     <header class="site-header">
       <div class="site-header__inner">
         <a class="brand" href="#inventaire" aria-label="PinPilot, accueil">
           <span class="brand__mark" id="brand-mark" aria-hidden="true"></span>
           <span class="brand__text">
             <span class="brand__name">PinPilot</span>
-            <span class="brand__tag">Atelier de montage sans soudure</span>
+            <span class="brand__tag">Atelier Arduino sans soudure</span>
           </span>
         </a>
 
-        <div class="tabs" role="tablist" aria-label="Navigation principale">
+        <nav class="tabs" id="nav-tabs" role="tablist" aria-label="Navigation principale">
+          <span class="tabs__indicator" id="tabs-indicator" aria-hidden="true"></span>
           <button
             class="tab is-active"
             id="tab-inventaire"
@@ -33,7 +36,7 @@
             data-tab="inventaire"
           >
             <span class="tab__icon" data-icon="grid" aria-hidden="true"></span>
-            <span>Mon inventaire</span>
+            <span>Mon inventaire &amp; idées</span>
           </button>
           <button
             class="tab"
@@ -45,10 +48,11 @@
             data-tab="guide"
             tabindex="-1"
           >
-            <span class="tab__icon" data-icon="steps" aria-hidden="true"></span>
-            <span>Guide de montage</span>
+            <span class="tab__icon" data-icon="cube" aria-hidden="true"></span>
+            <span>Guide de montage 3D</span>
+            <span class="tab__badge" id="nav-progress-badge">0/9</span>
           </button>
-        </div>
+        </nav>
       </div>
     </header>
 
@@ -70,7 +74,7 @@
 
     <footer class="site-footer">
       <div class="site-footer__inner">
-        <p class="site-footer__brand">PinPilot</p>
+        <p class="site-footer__brand">PinPilot <span>· Atelier v1.0</span></p>
         <p class="site-footer__note">
           Ton inventaire et ta progression restent dans ton navigateur. Aucun compte, aucune donnée envoyée.
         </p>
