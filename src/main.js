@@ -403,7 +403,31 @@ function updateHud() {
 }
 
 function initScene() {
-  // La scène Three.js est branchée à l'étape suivante du chantier.
+  const container = $('#scene-container')
+  if (!container) return
+  const showFallback = () => {
+    const fallback = $('#viewport-fallback')
+    if (fallback) fallback.hidden = false
+  }
+  import('./scene3d.js')
+    .then(({ createScene }) => {
+      try {
+        scene = createScene({ container, calloutLayer: $('#callout-layer'), steps: project.steps })
+        if (scene) {
+          scene.setStep(state.stepIndex)
+          scene.resize()
+        } else {
+          showFallback()
+        }
+      } catch (err) {
+        console.error(err)
+        showFallback()
+      }
+    })
+    .catch((err) => {
+      console.error(err)
+      showFallback()
+    })
 }
 
 function syncScene() {
@@ -424,6 +448,7 @@ function goToStep(index) {
   if (next === state.stepIndex || state.tab !== 'guide') return
   state.stepIndex = next
   saveState()
+  $$('[data-action="cam"]').forEach((b) => b.classList.remove('is-active'))
   renderProgress()
   updateHud()
   syncScene()
