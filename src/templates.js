@@ -421,7 +421,7 @@ export function viewportTemplate() {
           <div class="callout-layer" id="callout-layer"></div>
           <div class="viewport__fallback" id="viewport-fallback" hidden>
             ${stageArt()}
-            <p>La vue 3D n'est pas disponible sur ce navigateur. Le tableau de câblage reste complet.</p>
+            <p>La vue 3D n'est pas disponible sur ce navigateur (WebGL bloqué ou trop lent). Le tableau de câblage reste complet.</p>
           </div>
         </div>
         <div class="viewport__hint">Glisser pour orbiter · Molette pour zoomer</div>
