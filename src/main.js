@@ -49,7 +49,11 @@ const state = {
   progress: {},
   stepIndex: 0,
   validated: new Set(),
+  catalogSort: 'priority',
+  startTab: 'inventaire',
 }
+
+const CATALOG_SORTS = ['priority', 'difficulty', 'duration']
 
 function activeGuide() {
   return getGuide(state.activeGuideId) || getGuide(DEFAULT_GUIDE_ID)
@@ -158,6 +162,8 @@ function loadState() {
     }
     const savedGuide = typeof data.activeGuideId === 'string' && getGuide(data.activeGuideId) ? data.activeGuideId : DEFAULT_GUIDE_ID
     setActiveGuide(savedGuide)
+    if (CATALOG_SORTS.includes(data.catalogSort)) state.catalogSort = data.catalogSort
+    state.startTab = data.tab === 'guide' ? 'guide' : 'inventaire'
   } catch {
     /* stockage indisponible ou données abîmées : on garde l'état par défaut */
   }
@@ -180,6 +186,8 @@ function saveState() {
         progress,
         stepIndex: state.stepIndex,
         validated: [...state.validated],
+        catalogSort: state.catalogSort,
+        tab: state.tab,
       }),
     )
   } catch {
@@ -210,6 +218,7 @@ function getView() {
     progress: state.progress,
     stepIndex: state.stepIndex,
     validated: state.validated,
+    catalogSort: state.catalogSort,
   }
 }
 
@@ -264,6 +273,7 @@ function switchTab(name, after, instant = false) {
 
   const finish = () => {
     state.tab = name
+    saveState()
     updateTabs()
     from.hidden = true
     from.classList.remove('is-leaving')
@@ -1070,6 +1080,20 @@ document.addEventListener('click', (event) => {
     else if (action === 'select-kit') selectKit(actionEl.dataset.kit)
     else if (action === 'analyze-idea') analyzeIdea()
     else if (action === 'inspire-me') inspireMe()
+    else if (action === 'sort-catalog') {
+      const value = actionEl.dataset.sort
+      if (!CATALOG_SORTS.includes(value)) return
+      state.catalogSort = value
+      saveState()
+      $$('[data-action="sort-catalog"]').forEach((b) => {
+        const on = b.dataset.sort === value
+        b.classList.toggle('is-active', on)
+        b.setAttribute('aria-pressed', String(on))
+      })
+      const hint = $('#catalog-sort-hint')
+      if (hint) hint.textContent = actionEl.title
+      refreshKitsAndProjects()
+    }
     else if (action === 'launch-guide' || action === 'resume-guide') switchTab('guide')
     else if (action === 'open-project-guide') selectGuide(actionEl.dataset.project)
     else if (action === 'open-project-apercu') openProjectApercu(actionEl.dataset.project)
@@ -1220,3 +1244,4 @@ if (document.fonts && document.fonts.ready) {
   document.fonts.ready.then(updatePillIndicator)
 }
 applyUrlState()
+if (state.tab !== 'guide' && state.startTab === 'guide') switchTab('guide', null, true)

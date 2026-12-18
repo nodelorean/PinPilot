@@ -2111,6 +2111,132 @@ svg {
   white-space: nowrap;
 }
 
+/* Tri du catalogue */
+.catalog-sort {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.catalog-sort__label {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.catalog-sort__options {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-soft);
+}
+
+.sort-chip {
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-sans);
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.sort-chip:hover {
+  color: var(--ink);
+  background: var(--surface-2);
+}
+
+.sort-chip.is-active {
+  background: var(--ink);
+  color: #fbf7ec;
+}
+
+.catalog-sort__hint {
+  margin: 0;
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
+/* Aperçu du guide actif : type de sortie attendue, LED à observer, étape en cours */
+.featured-preview__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #b7c8bd;
+  text-align: center;
+}
+
+.featured-preview__pulse {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #f0b73c;
+  animation: previewPulse 1.8s ease-out infinite;
+}
+
+.featured-preview__step {
+  max-width: 34ch;
+  margin: 0;
+  padding-top: 8px;
+  border-top: 1px solid rgba(251, 247, 236, 0.1);
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  line-height: 1.5;
+  color: #b7c8bd;
+  text-align: center;
+}
+
+.led-legend--stage {
+  gap: 8px 10px;
+}
+
+.led-legend--stage li {
+  flex-direction: column;
+  gap: 6px;
+  min-width: 72px;
+  padding: 10px 8px 8px;
+  border: 1px solid rgba(251, 247, 236, 0.1);
+  border-radius: 12px;
+  background: rgba(255, 253, 248, 0.04);
+  font-size: 0.6rem;
+  text-align: center;
+  white-space: normal;
+}
+
+.led-legend--stage .led-dot {
+  width: 20px;
+  height: 20px;
+  background-image: radial-gradient(circle at 34% 30%, rgba(255, 255, 255, 0.9), transparent 44%);
+  box-shadow: 0 0 0 3px rgba(8, 16, 12, 0.5), 0 0 16px rgba(255, 255, 255, 0.14);
+}
+
+@keyframes previewPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(240, 183, 60, 0.55);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 7px rgba(240, 183, 60, 0);
+  }
+}
+
 .led-dot {
   flex-shrink: 0;
   width: 8px;

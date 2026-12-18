@@ -226,8 +226,22 @@ const PREVIEW_META = {
   },
 }
 
-function projectPreviewTemplate(p, guide) {
+function projectPreviewTemplate(p, guide, { stepIndex = 0, total = 0, done = 0 } = {}) {
   const meta = PREVIEW_META[p.id] || {}
+  const kind = meta.seg
+    ? p.id === 'thermo-appoint'
+      ? 'Afficheur 7 segments · °C'
+      : 'Afficheur 7 segments'
+    : meta.extra === 'dial'
+      ? 'Servomoteur · 0 à 180°'
+      : meta.extra === 'fan'
+        ? 'Ventilateur piloté par relais'
+        : meta.extra === 'waves'
+          ? 'Radar à ultrasons'
+          : meta.lcd
+            ? 'Écran LCD 1602'
+            : 'LED à observer'
+  const step = guide.steps?.[stepIndex]
   let visual = ''
   if (meta.seg) {
     visual = `<div class="seg-mock" aria-hidden="true"><span class="seg-mock__digits">${meta.seg}</span></div>`
@@ -247,10 +261,16 @@ function projectPreviewTemplate(p, guide) {
     .join('')
   return `
     <div class="project-card__screen featured-preview featured-preview--${p.id}">
+      <p class="featured-preview__label"><span class="featured-preview__pulse" aria-hidden="true"></span>${escapeHtml(kind)} · aperçu animé</p>
       ${visual}
       ${extra}
       <p class="project-card__screen-note">${escapeHtml(meta.note || `Aperçu animé du guide ${guide.title}`)}</p>
-      ${leds ? `<ul class="led-legend" aria-label="Aperçu des LED">${leds}</ul>` : ''}
+      ${leds ? `<ul class="led-legend led-legend--stage" aria-label="Aperçu des LED">${leds}</ul>` : ''}
+      ${
+        step
+          ? `<p class="featured-preview__step">Étape ${stepIndex + 1} / ${total} · ${escapeHtml(step.hud || step.title)}${done ? ` · ${done} validée${done > 1 ? 's' : ''}` : ''}</p>`
+          : ''
+      }
     </div>`
 }
 
@@ -286,7 +306,7 @@ function projectCardTemplate(p, view) {
           </button>
           <p class="project-card__hint">Guide sélectionné : il reste affiché ici et ta progression est conservée à chaque visite.</p>
         </div>
-        ${projectPreviewTemplate(p, guide)}
+        ${projectPreviewTemplate(p, guide, { stepIndex, total, done })}
       </article>`
   }
 
@@ -339,9 +359,31 @@ function projectCardTemplate(p, view) {
     </article>`
 }
 
+const DIFFICULTY_RANK = { Débutant: 0, Intermédiaire: 1, Avancé: 2 }
+
+function projectMinutes(time = '') {
+  const h = /(\d+)\s*h/.exec(time)
+  const m = /(\d+)\s*min/.exec(time)
+  return (h ? Number(h[1]) * 60 : 0) + (m ? Number(m[1]) : 0)
+}
+
+// Ordre du catalogue : le guide actif reste la carte vedette, puis le reste suit le tri choisi.
+// « Priorité » garde la station météo en premier ; « Difficulté » et « Durée » classent le catalogue.
+export function orderedProjects(view) {
+  const mode = view.catalogSort || 'priority'
+  const featured = projects.find((p) => p.id === view.activeGuideId)
+  const priority = (p) => (p.id === 'station-meteo' ? 0 : 1)
+  const rest = projects.filter((p) => p.id !== view.activeGuideId)
+  rest.sort((a, b) => {
+    if (mode === 'difficulty') return (DIFFICULTY_RANK[a.difficulty] ?? 9) - (DIFFICULTY_RANK[b.difficulty] ?? 9) || priority(a) - priority(b)
+    if (mode === 'duration') return projectMinutes(a.time) - projectMinutes(b.time) || priority(a) - priority(b)
+    return priority(a) - priority(b)
+  })
+  return featured ? [featured, ...rest] : rest
+}
+
 export function projectsGridTemplate(view) {
-  const ordered = [...projects].sort((a, b) => Number(view.activeGuideId === b.id) - Number(view.activeGuideId === a.id))
-  return ordered.map((p) => projectCardTemplate(p, view)).join('')
+  return orderedProjects(view).map((p) => projectCardTemplate(p, view)).join('')
 }
 
 export function ideaResultTemplate(result, view) {
@@ -428,6 +470,13 @@ export function inventoryTemplate(view) {
   const activeProg = view.progress?.[activeGuide.id] || { stepIndex: view.stepIndex, validated: view.validated }
   const activeStarted = (activeProg?.validated?.size || 0) > 0 || (activeProg?.stepIndex || 0) > 0
   const activeCta = `${activeStarted ? 'Reprendre' : 'Lancer'} ${escapeHtml(activeGuide.title)}`
+  const sort = view.catalogSort || 'priority'
+  const sortOptions = [
+    ['priority', 'Priorité', 'Station météo en premier, puis le catalogue'],
+    ['difficulty', 'Difficulté', 'Du plus simple au plus exigeant'],
+    ['duration', 'Durée', 'Les montages les plus courts d’abord'],
+  ]
+  const sortHint = sortOptions.find(([value]) => value === sort)?.[2] || ''
   const activeKit = kits.find((k) => k.id === activeKitId) || kits[kits.length - 1]
   const cats = [...categories, ...(extraParts.length ? [extraCategory] : []), ...(customParts.length ? ['Ajoutées'] : [])]
 
@@ -553,6 +602,18 @@ export function inventoryTemplate(view) {
               <h2 id="projects-title">Montages compatibles</h2>
               <p>Ton guide actif s'affiche en grand avec son aperçu animé ; les autres montages ont chacun leur aperçu 3D, leur guide pas à pas et leur compatibilité avec tes pièces. Ouvre « Voir le matériel » pour comparer.</p>
             </div>
+          </div>
+          <div class="catalog-sort" role="group" aria-label="Trier les montages">
+            <span class="catalog-sort__label">Trier par</span>
+            <div class="catalog-sort__options">
+              ${sortOptions
+                .map(
+                  ([value, label, hint]) =>
+                    `<button class="sort-chip${sort === value ? ' is-active' : ''}" type="button" data-action="sort-catalog" data-sort="${value}" aria-pressed="${sort === value}" title="${escapeHtml(hint)}">${label}</button>`,
+                )
+                .join('')}
+            </div>
+            <p class="catalog-sort__hint" id="catalog-sort-hint">${escapeHtml(sortHint)}</p>
           </div>
         </header>
         <div class="projects-grid" id="projects-grid">${projectsGridTemplate(view)}</div>
