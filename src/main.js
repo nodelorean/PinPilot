@@ -60,7 +60,7 @@ let guideReady = false
 let partViewer = null
 let viewerLoading = false
 let viewerRequested = false
-const wgState = { projectId: null, stepIndex: 0, tab: 'etapes' }
+const wgState = { projectId: null, stepIndex: 0, tab: 'apercu' }
 
 /* ---------- Sauvegarde locale ---------- */
 
@@ -730,7 +730,7 @@ function openProjectGuide(id) {
   if (!projectItem || !guide || !wgDialog) return
   wgState.projectId = id
   wgState.stepIndex = 0
-  wgState.tab = 'etapes'
+  wgState.tab = 'apercu'
   renderWrittenGuide(false)
   if (typeof wgDialog.showModal === 'function') {
     if (!wgDialog.open) wgDialog.showModal()
@@ -755,6 +755,17 @@ if (wgDialog) {
   wgDialog.addEventListener('close', () => {
     wgState.projectId = null
   })
+  wgDialog.addEventListener(
+    'error',
+    (event) => {
+      const img = event.target
+      if (img instanceof HTMLImageElement && img.classList.contains('wg-preview__img')) {
+        const fig = img.closest('.wg-preview')
+        if (fig) fig.classList.add('is-missing')
+      }
+    },
+    true,
+  )
 }
 
 /* ---------- Chat d'aide local ---------- */
@@ -893,7 +904,11 @@ document.addEventListener('click', (event) => {
     else if (action === 'open-project-guide') openProjectGuide(actionEl.dataset.project)
     else if (action === 'close-project-guide') closeProjectGuide()
     else if (action === 'wg-tab') {
-      wgState.tab = actionEl.dataset.tab === 'code' ? 'code' : 'etapes'
+      const nextTab = actionEl.dataset.tab
+      wgState.tab = nextTab === 'code' || nextTab === 'apercu' ? nextTab : 'etapes'
+      renderWrittenGuide()
+    } else if (action === 'wg-start') {
+      wgState.tab = 'etapes'
       renderWrittenGuide()
     } else if (action === 'wg-prev') {
       wgState.stepIndex -= 1

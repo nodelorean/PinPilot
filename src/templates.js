@@ -766,7 +766,68 @@ function writtenCodeCardTemplate(guide) {
     </section>`
 }
 
-export function writtenGuideTemplate(projectItem, guide, { stepIndex = 0, tab = 'etapes', view }) {
+function writtenOverviewTemplate(projectItem, guide, view) {
+  const total = guide.steps.length
+  const codeLines = guide.code.trim().split('\n').length
+  const missing = projectItem.required.filter((id) => !view.owned.has(id))
+  const learnHtml = (guide.learn || []).map((item) => `<li>${icons.check}<span>${escapeHtml(item)}</span></li>`).join('')
+  const invNote = missing.length
+    ? `<p class="wg-fact__note is-missing">${missing.length === 1 ? '1 pièce manque dans ton inventaire.' : `${missing.length} pièces manquent dans ton inventaire.`}</p>`
+    : `<p class="wg-fact__note is-ok">${icons.check}<span>Tout le matériel est dans ton inventaire.</span></p>`
+  const materialList = projectItem.required
+    .map((id) => {
+      const part = view.partsMap[id]
+      if (!part) return ''
+      const has = view.owned.has(id)
+      return `<li class="${has ? 'is-ok' : 'is-missing'}">${has ? icons.check : icons.x}<span>${escapeHtml(part.name)}</span></li>`
+    })
+    .join('')
+
+  return `
+    <div class="wg-overview">
+      <figure class="wg-preview">
+        <div class="wg-preview__frame">
+          <img class="wg-preview__img" src="/previews/${escapeHtml(projectItem.id)}.webp" alt="Aperçu 3D du montage fini : ${escapeHtml(projectItem.title)}" width="960" height="640" loading="lazy" decoding="async" />
+          <span class="wg-preview__tag">${icons.cube}<span>Aperçu 3D</span></span>
+        </div>
+        <figcaption class="wg-preview__cap">Vue d'ensemble du montage fini. Le câblage exact est détaillé étape par étape.</figcaption>
+      </figure>
+      <aside class="wg-facts" aria-label="Fiche du projet">
+        <div class="wg-fact wg-fact--cat">
+          <span class="wg-fact__label">Catégorie</span>
+          <span class="wg-cat">${escapeHtml(projectItem.category || 'Projet')}</span>
+        </div>
+        <dl class="wg-fact-list">
+          <div><dt>Niveau</dt><dd>${escapeHtml(projectItem.difficulty)}</dd></div>
+          <div><dt>Durée</dt><dd>${escapeHtml(projectItem.time)}</dd></div>
+          <div><dt>Étapes</dt><dd>${total}</dd></div>
+          <div><dt>Code Arduino</dt><dd>${codeLines} lignes</dd></div>
+          <div><dt>Matériel</dt><dd>${projectItem.required.length} pièces</dd></div>
+        </dl>
+        <div class="wg-facts__parts-wrap">
+          <p class="wg-fact__label">Pièces du montage</p>
+          <ul class="wg-parts wg-facts__parts">${materialList}</ul>
+        </div>
+        ${invNote}
+      </aside>
+    </div>
+    <div class="wg-overview-grid">
+      <section class="panel wg-info">
+        <h3 class="wg-info__title">${icons.bulb}<span>À quoi ça sert</span></h3>
+        <p class="wg-info__text">${escapeHtml(guide.utility || projectItem.desc)}</p>
+      </section>
+      <section class="panel wg-info">
+        <h3 class="wg-info__title">${icons.sparkles}<span>Ce que tu vas apprendre</span></h3>
+        <ul class="wg-learn">${learnHtml}</ul>
+      </section>
+    </div>
+    <div class="wg-overview-actions">
+      <button class="btn btn--accent" type="button" data-action="wg-start"><span>Commencer le montage</span>${icons.arrowRight}</button>
+      <button class="btn btn--ghost" type="button" data-action="wg-tab" data-tab="code">${icons.copy}<span>Voir le code Arduino</span></button>
+    </div>`
+}
+
+export function writtenGuideTemplate(projectItem, guide, { stepIndex = 0, tab = 'apercu', view }) {
   const total = guide.steps.length
   const index = Math.max(0, Math.min(total - 1, stepIndex))
   const step = guide.steps[index]
@@ -790,7 +851,9 @@ export function writtenGuideTemplate(projectItem, guide, { stepIndex = 0, tab = 
     .join('')
 
   const body =
-    tab === 'code'
+    tab === 'apercu'
+      ? writtenOverviewTemplate(projectItem, guide, view)
+      : tab === 'code'
       ? writtenCodeCardTemplate(guide)
       : `
         <div class="wg-progress">
@@ -826,6 +889,7 @@ export function writtenGuideTemplate(projectItem, guide, { stepIndex = 0, tab = 
         <button class="share-modal__close" type="button" data-action="close-project-guide" aria-label="Fermer le guide">${icons.x}</button>
       </header>
       <div class="wg-tabs" role="tablist" aria-label="Contenu du guide">
+        <button class="wg-tab${tab === 'apercu' ? ' is-active' : ''}" type="button" role="tab" aria-selected="${tab === 'apercu'}" data-action="wg-tab" data-tab="apercu">Aperçu</button>
         <button class="wg-tab${tab === 'etapes' ? ' is-active' : ''}" type="button" role="tab" aria-selected="${tab === 'etapes'}" data-action="wg-tab" data-tab="etapes">Montage pas à pas <span>${total} étapes</span></button>
         <button class="wg-tab${tab === 'code' ? ' is-active' : ''}" type="button" role="tab" aria-selected="${tab === 'code'}" data-action="wg-tab" data-tab="code">Code Arduino</button>
       </div>
