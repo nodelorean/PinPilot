@@ -81,15 +81,41 @@ bun run build
 bun run preview
 ```
 
+## Mettre en ligne avec Cloudflare
+
+Le site est statique (Vite → `dist/`) : Cloudflare peut le construire et le publier à chaque envoi sur `main`.
+
+### Cloudflare Pages (connexion Git)
+
+1. Tableau de bord Cloudflare → **Workers & Pages** → **Create** → **Pages** → **Connect to Git**.
+2. Choisis le dépôt `nodelorean/PinPilot`.
+3. Renseigne les réglages :
+   - Branche de production : `main`
+   - Commande de build : `npm run build`
+   - Dossier de sortie : `dist`
+4. Clique sur **Save and Deploy**. Le site sera en ligne sur `https://<nom-du-projet>.pages.dev` et reconstruit à chaque push sur `main`.
+
+Node.js 22 (version par défaut de Cloudflare) convient à Vite 8 ; aucune variable d'environnement n'est nécessaire. `bun.lock` n'est pas reconnu par Cloudflare, qui lance `npm install` : les dépendances de `package.json` s'installent sans problème.
+
+### Cloudflare Workers (nouvelle interface)
+
+Si Cloudflare propose un Worker plutôt qu'un projet Pages, le fichier `wrangler.jsonc` à la racine est déjà prêt (le site est servi comme assets statiques depuis `dist/`). Réglages :
+- Commande de build : `npm run build`
+- Commande de déploiement : `npx wrangler deploy`
+
+### Après la mise en ligne
+
+Passer `shareStepEnabled` à `true` dans `src/data.js` pour afficher le bouton « Partager l'étape » et ses QR codes (ils pointaient jusqu'ici vers une adresse locale).
+
 ## Technique
 
 - Site statique en HTML, CSS et JavaScript, servi par Vite.
 - Three.js `0.187` pour la scène 3D (chargée à la demande quand on ouvre le guide).
-- Polices auto-hébergées : Plus Jakarta Sans (interface) et JetBrains Mono (libellés techniques, broches, code).
+- Polices auto-hébergées : Bricolage Grotesque (titres), Plus Jakarta Sans (interface) et JetBrains Mono (libellés techniques, broches, code).
 - Aucune dépendance à un service externe.
 - Structure du projet :
   - `index.html` — en-tête, onglets coulissants, vues et pied de page.
-  - `src/style.css` — design system (lin, terre cuite, sauge), composants, HUD 3D, adaptatif et animations.
+  - `src/style.css` — design system « banc d'atelier » (papier clair tramé, encre sapin, cuivre, jaune signal), composants, HUD 3D, adaptatif et animations.
   - `src/main.js` — état, sauvegarde locale, onglets, inventaire, analyseur d'idées, guide, branchement de la scène 3D, partage QR et interface du chat.
   - `src/chat.js` — moteur de l'aide locale : recherche dans les étapes, broches, pièces et pannes du guide.
   - `src/qr.js` — génération des QR codes de partage en SVG (`qrcode-generator`, MIT) ; bouton masqué tant que le site n'est pas hébergé en ligne.
@@ -129,6 +155,7 @@ Les résistances, fils, potentiomètre, DHT11, HC-SR04, les autres pièces de l'
 - [x] Inventaire 3D : vignettes WebP des 27 pièces, visionneuse interactive, LED et capteurs détaillés dans le guide, éclairage, ombres et textures améliorés.
 - [x] Bibliothèque 3D enrichie : pièces du kit plus réalistes (barrettes, broches dorées, étiquettes VCC/DATA/GND, vis, ouïes, marquages) et 11 pièces bonus hors kit dont une carte type Raspberry Pi en GLB réel.
 - [x] Aide locale : chat hors ligne branché sur les données du guide.
+- [x] Refonte visuelle v3 « banc d'atelier » : héros sombre avec schéma de câblage, titres Bricolage Grotesque, palette encre sapin / cuivre / signal, HUD 3D et panneau de code revisités, lien d'évitement clavier.
 - [x] Fils plus visibles (plus épais, halo lumineux, embouts de connecteur) et animation de branchement rejouable avec zooms sur les broches.
 - [ ] Partage : QR code et lien direct prêts (`?etape=…`), bouton masqué tant que le site n'est pas hébergé en ligne (passer `shareStepEnabled` à `true` dans `src/data.js` une fois le site publié).
 - [ ] Finitions : guides des projets secondaires (radar, feu tricolore), contrôle tablette, textes.
@@ -139,5 +166,5 @@ Les résistances, fils, potentiomètre, DHT11, HC-SR04, les autres pièces de l'
 | --- | --- |
 | Inventaire et générateur de projets | ![Inventaire](docs/screenshots/inventaire.png) |
 | Guide 3D — étape 1 | ![Guide 3D](docs/screenshots/guide-3d.png) |
-| Guide 3D — étape 7, LED de diagnostic | ![Étape 7](docs/screenshots/guide-etape.png) |
+| Guide 3D — pose de la LED verte | ![LED verte](docs/screenshots/guide-etape.png) |
 | Version mobile | ![Mobile](docs/screenshots/mobile.png) |

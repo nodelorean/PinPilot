@@ -1,11 +1,11 @@
 // Logo, icônes d'interface et illustration de secours pour la vue 3D.
 
 export const logoMark = `<svg viewBox="0 0 44 44" aria-hidden="true" focusable="false">
-  <rect x="1" y="1" width="42" height="42" rx="13" fill="#C46A4A"/>
-  <path d="M12 30c0-7 5-7 10-7s10 0 10-8" fill="none" stroke="#FBF6EE" stroke-width="2.6" stroke-linecap="round"/>
-  <circle cx="12" cy="31" r="4" fill="#2E241C"/>
-  <circle cx="32" cy="13" r="3.6" fill="#FBF6EE"/>
-  <circle cx="22" cy="23" r="2" fill="#2E241C"/>
+  <rect x="1" y="1" width="42" height="42" rx="13" fill="#C2532A"/>
+  <path d="M12 30c0-7 5-7 10-7s10 0 10-8" fill="none" stroke="#FFFAF3" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="12" cy="31" r="4" fill="#14201B"/>
+  <circle cx="32" cy="13" r="3.6" fill="#FFFAF3"/>
+  <circle cx="22" cy="23" r="2" fill="#14201B"/>
 </svg>`
 
 const ic = (paths) =>
