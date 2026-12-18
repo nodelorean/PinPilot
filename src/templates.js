@@ -63,21 +63,32 @@ const thumbImg = (p, cls, lazy = true) =>
     : ''
 
 function partCardTemplate(p, { owned, selected, index }) {
+  const check = p.bonus
+    ? ''
+    : `<label class="part-card__check" title="${owned ? 'Retirer de mon inventaire' : 'Ajouter à mon inventaire'}">
+        <input type="checkbox" data-action="toggle" data-id="${p.id}" ${owned ? 'checked' : ''} aria-label="${p.name} dans mon inventaire" />
+        <span class="check-dot">${icons.check}</span>
+      </label>`
   return `
-    <div class="part-card${owned ? ' is-owned' : ''}${selected ? ' is-selected' : ''}" data-part="${p.id}" style="--i:${Math.min(index, 14)}">
+    <div class="part-card${p.bonus ? ' part-card--bonus' : ''}${owned ? ' is-owned' : ''}${selected ? ' is-selected' : ''}" data-part="${p.id}" style="--i:${Math.min(index, 14)}">
       <button class="part-card__main" type="button" data-action="select" data-id="${p.id}" aria-label="Voir la pièce : ${p.name}">
         <span class="part-card__art${hasThumb(p) ? ' has-thumb' : ''}">${partArt(p)}${thumbImg(p, 'part-card__thumb')}</span>
         <span class="part-card__name">${p.name}</span>
-        <span class="part-card__qty">× ${p.qty}</span>
+        <span class="part-card__qty">${p.bonus ? 'Hors kit · 3D' : `× ${p.qty}`}</span>
       </button>
-      <label class="part-card__check" title="${owned ? 'Retirer de mon inventaire' : 'Ajouter à mon inventaire'}">
-        <input type="checkbox" data-action="toggle" data-id="${p.id}" ${owned ? 'checked' : ''} aria-label="${p.name} dans mon inventaire" />
-        <span class="check-dot">${icons.check}</span>
-      </label>
+      ${check}
     </div>`
 }
 
 export function partViewerTemplate(p, { owned, used }) {
+  const facts = p.bonus
+    ? '<div><dt>Origine</dt><dd>Hors kit</dd></div><div><dt>Type</dt><dd>Pièce bonus</dd></div>'
+    : `<div><dt>Dans le kit</dt><dd>× ${p.qty}</dd></div><div><dt>Dans mon inventaire</dt><dd>${owned ? 'Oui' : 'Non'}</dd></div>`
+  const toggle = p.bonus
+    ? ''
+    : `<button class="btn ${owned ? 'btn--soft' : 'btn--accent'} btn--full" type="button" data-action="viewer-toggle" data-id="${p.id}">
+          ${owned ? `${icons.check}<span>Dans mon inventaire</span>` : '<span>Ajouter à mon inventaire</span>'}
+        </button>`
   return `
     <div class="part-viewer">
       <p class="part-viewer__label">Pièce sélectionnée</p>
@@ -92,13 +103,8 @@ export function partViewerTemplate(p, { owned, used }) {
         </div>
         <p class="part-viewer__desc">${p.desc}</p>
         ${used ? `<p class="part-viewer__used">${icons.cube}<span>Utilisée dans le projet vedette</span></p>` : ''}
-        <dl class="part-viewer__facts">
-          <div><dt>Dans le kit</dt><dd>× ${p.qty}</dd></div>
-          <div><dt>Dans mon inventaire</dt><dd>${owned ? 'Oui' : 'Non'}</dd></div>
-        </dl>
-        <button class="btn ${owned ? 'btn--soft' : 'btn--accent'} btn--full" type="button" data-action="viewer-toggle" data-id="${p.id}">
-          ${owned ? `${icons.check}<span>Dans mon inventaire</span>` : '<span>Ajouter à mon inventaire</span>'}
-        </button>
+        <dl class="part-viewer__facts">${facts}</dl>
+        ${toggle}
       </div>
     </div>`
 }
@@ -277,9 +283,9 @@ export function ideaResultTemplate(result, view) {
 }
 
 export function inventoryTemplate(view) {
-  const { owned, selectedPartId, allParts, partsMap, activeKitId, customParts } = view
+  const { owned, selectedPartId, allParts, partsMap, activeKitId, customParts, extraParts = [], extraCategory, kitCount } = view
   const activeKit = kits.find((k) => k.id === activeKitId) || kits[kits.length - 1]
-  const cats = [...categories, ...(customParts.length ? ['Ajoutées'] : [])]
+  const cats = [...categories, ...(extraParts.length ? [extraCategory] : []), ...(customParts.length ? ['Ajoutées'] : [])]
 
   let index = 0
   const groups = cats
@@ -292,6 +298,7 @@ export function inventoryTemplate(view) {
       return `
         <section class="part-group" aria-label="${category}">
           <h3 class="part-group__title"><span>${category}</span></h3>
+          ${category === extraCategory ? '<p class="part-group__note">Pièces qui ne sont pas dans le kit ELEGOO : touche une carte pour l’observer en 3D et découvrir ses broches.</p>' : ''}
           <div class="parts-grid">${cards}</div>
         </section>`
     })
@@ -337,7 +344,7 @@ export function inventoryTemplate(view) {
                   <p>Coche ou ajoute les pièces que tu as sous la main.</p>
                 </div>
               </div>
-              <span class="count-pill" id="inventory-count">${owned.size} / ${allParts.length} pièces</span>
+              <span class="count-pill" id="inventory-count">${owned.size} / ${kitCount ?? allParts.length} pièces</span>
             </header>
             ${groups}
             <form class="add-part" data-form="add-part">

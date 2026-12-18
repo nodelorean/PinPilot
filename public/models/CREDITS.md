@@ -8,5 +8,6 @@ Les modèles de ce dossier sont l'œuvre de **vinish.dev** (https://vinish.dev/f
 | `lcd-display-module.glb` | « LCD Display Module » | vinish.dev | CC BY 4.0 | Rotation, mise à l'échelle et positionnement ; ajout d'un écran dynamique par-dessus la vitre. |
 | `breadboard-with-jumper-wires.glb` | « Breadboard With Jumper Wires » | vinish.dev | CC BY 4.0 | Seule la plaque nue est utilisée (puce, fils, LED, bouton et résistance retirés) ; texture remplacée par celle de PinPilot pour aligner les trous sur le câblage ; mise à l'échelle. |
 | `through-hole-leds.glb` | « Through Hole LEDs » | vinish.dev | CC BY 4.0 | Lentille de chaque couleur recentrée, pattes en étain ajoutées et mise à l'échelle pour la scène (les autres LED du fichier ne sont pas utilisées). |
+| `single-board-computer.glb` | « Single Board Computer » | vinish.dev | CC BY 4.0 | Utilisé tel quel, mis à l'échelle pour la visionneuse 3D de la pièce bonus « Carte type Raspberry Pi ». |
 
-Les autres pièces de la scène et de l'inventaire (résistances, fils, potentiomètre, DHT11, HC-SR04, etc.) sont modélisées par le code de PinPilot (`src/parts3d.js`). Les vignettes 3D de l'inventaire (`public/thumbs/`) sont pré-rendues à partir de ces modèles.
+Les autres pièces de la scène et de l'inventaire (résistances, fils, potentiomètre, DHT11, HC-SR04, etc.) sont modélisées par le code de PinPilot (`src/parts3d.js` pour le kit, `src/parts3d-bonus.js` pour les pièces bonus hors kit). Les vignettes 3D de l'inventaire (`public/thumbs/`) sont pré-rendues à partir de ces modèles.

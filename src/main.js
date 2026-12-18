@@ -3,6 +3,8 @@ import '@fontsource-variable/jetbrains-mono'
 import './style.css'
 import {
   parts,
+  extraParts,
+  extraCategory,
   partsById,
   kits,
   projects,
@@ -64,11 +66,12 @@ function loadState() {
     if (Array.isArray(data.customParts)) {
       state.customParts = data.customParts.filter((p) => p && typeof p.id === 'string' && typeof p.name === 'string')
     }
-    const known = new Set([...parts.map((p) => p.id), ...state.customParts.map((p) => p.id)])
+    const knownOwned = new Set([...parts.map((p) => p.id), ...state.customParts.map((p) => p.id)])
     if (Array.isArray(data.owned)) {
-      state.owned = new Set(data.owned.filter((id) => known.has(id)))
+      state.owned = new Set(data.owned.filter((id) => knownOwned.has(id)))
     }
-    if (typeof data.selectedPartId === 'string' && known.has(data.selectedPartId)) {
+    const knownParts = new Set([...knownOwned, ...extraParts.map((p) => p.id)])
+    if (typeof data.selectedPartId === 'string' && knownParts.has(data.selectedPartId)) {
       state.selectedPartId = data.selectedPartId
     }
     if (Number.isInteger(data.stepIndex)) {
@@ -101,9 +104,10 @@ function saveState() {
 }
 
 function getView() {
-  const allParts = [...parts, ...state.customParts]
+  const allParts = [...parts, ...extraParts, ...state.customParts]
   const partsMap = {
     ...partsById,
+    ...Object.fromEntries(extraParts.map((p) => [p.id, p])),
     ...Object.fromEntries(state.customParts.map((p) => [p.id, p])),
   }
   return {
@@ -112,6 +116,9 @@ function getView() {
     allParts,
     partsMap,
     customParts: state.customParts,
+    extraParts,
+    extraCategory,
+    kitCount: parts.length + state.customParts.length,
     activeKitId: kitIdForOwned(state.owned),
     featuredPartIds,
   }

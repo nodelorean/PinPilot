@@ -858,6 +858,13 @@ svg {
   background: var(--sand-soft);
 }
 
+.part-group__note {
+  margin: -4px 0 12px;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
 .parts-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
@@ -884,6 +891,21 @@ svg {
   border-color: var(--terracotta);
   background: #fff9f2;
   box-shadow: 0 0 0 1px var(--terracotta), var(--shadow-soft);
+}
+
+.part-card--bonus {
+  border-style: dashed;
+  background: #fbf6ee;
+}
+
+.part-card--bonus.is-selected {
+  border-style: solid;
+}
+
+.part-card--bonus .part-card__qty {
+  color: var(--sage);
+  font-weight: 600;
+  letter-spacing: 0.02em;
 }
 
 .part-card__main {
