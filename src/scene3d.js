@@ -1008,10 +1008,10 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
 
   // Pointe lumineuse qui parcourt le fil pendant l'animation de branchement.
   const tipHalo = new THREE.Mesh(
-    new THREE.SphereGeometry(0.12, 12, 8),
+    new THREE.SphereGeometry(0.105, 12, 8),
     new THREE.MeshBasicMaterial({ color: 0xffe7a3, transparent: true, opacity: 0.4, depthWrite: false, toneMapped: false }),
   )
-  const tipCore = new THREE.Mesh(new THREE.SphereGeometry(0.065, 14, 10), new THREE.MeshBasicMaterial({ color: 0xfff8e2, toneMapped: false }))
+  const tipCore = new THREE.Mesh(new THREE.SphereGeometry(0.055, 14, 10), new THREE.MeshBasicMaterial({ color: 0xfff8e2, toneMapped: false }))
   tipHalo.renderOrder = 3
   tipCore.renderOrder = 4
   tipHalo.userData.noWireframe = true
@@ -1020,6 +1020,16 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   tip.add(tipHalo, tipCore)
   tip.visible = false
   scene.add(tip)
+
+  // Anneau orange qui entoure la broche ou le trou exact à brancher pendant l'animation.
+  const spot = new THREE.Mesh(
+    new THREE.TorusGeometry(0.115, 0.016, 10, 40),
+    new THREE.MeshBasicMaterial({ color: 0xe8552c, transparent: true, opacity: 0, depthTest: false, depthWrite: false, toneMapped: false }),
+  )
+  spot.renderOrder = 5
+  spot.visible = false
+  spot.userData.noWireframe = true
+  scene.add(spot)
 
   // Légendes HTML projetées sur la scène
   const callouts = CALLOUTS.map(([step, label, pos]) => {
@@ -1253,10 +1263,17 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   controls.addEventListener('change', schedule)
 
   /* ---------- Animation de branchement : zoom sur les broches et tracé du fil ---------- */
-  const W_CLOSE = new THREE.Vector3(0.75, 1.65, 2.85)
+  const W_CLOSE = new THREE.Vector3(0.38, 1.18, 0.92)
   const WIRE_MIN_DISTANCE = controls.minDistance
   const tmpPos = new THREE.Vector3()
-  const calmMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+  // Place l'anneau-repère face à la caméra, juste devant le point visé.
+  function placeSpot(target) {
+    tmpPos.copy(camera.position).sub(target)
+    if (tmpPos.lengthSq() > 1e-6) tmpPos.normalize()
+    spot.position.copy(target).addScaledVector(tmpPos, 0.12)
+    spot.quaternion.copy(camera.quaternion)
+  }
 
   function setWireGlow(w, active, boost = 0) {
     const ud = w.userData
@@ -1273,7 +1290,10 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   function resetWireAnimState(w) {
     const ud = w.userData
     for (const geo of ud.tubes) geo.setDrawRange(0, Infinity)
-    for (const m of ud.startParts) m.visible = true
+    for (const m of ud.startParts) {
+      m.visible = true
+      m.scale.setScalar(1)
+    }
     for (const m of ud.endParts) {
       m.visible = true
       m.scale.setScalar(1)
@@ -1300,6 +1320,7 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
     if (!wiring) return
     wiring = null
     tip.visible = false
+    spot.visible = false
     controls.minDistance = WIRE_MIN_DISTANCE
     for (const w of wires) {
       resetWireAnimState(w)
@@ -1313,6 +1334,7 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   function finishWiring(completed) {
     wiring = null
     tip.visible = false
+    spot.visible = false
     controls.minDistance = WIRE_MIN_DISTANCE
     for (const w of wires) {
       resetWireAnimState(w)
@@ -1338,17 +1360,18 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
       setWireGlow(w, true)
       setWiringProgress(w, 0)
     }
-    controls.minDistance = 1.4
+    controls.minDistance = 0.7
     const pts = main.userData.pts
-    const start = pts[0]
-    const end = pts[pts.length - 1]
+    // Pour un trou de breadboard, on vise la surface de la plaque ; sinon le bout de la broche.
+    const focusOf = (p) => (p.y < 0.2 ? new THREE.Vector3(p.x, 0.235, p.z) : p.clone())
+    const start = focusOf(pts[0])
+    const end = focusOf(pts[pts.length - 1])
     wiring = {
       list,
       main,
-      calm: calmMotion,
-      phase: calmMotion ? 'draw' : 'zoom',
+      phase: 'zoom',
       t: 0,
-      timing: { zoom: 0.85, draw: calmMotion ? 1.4 : 2.7, hold: 0.65, back: 0.95 },
+      timing: { zoom: 0.95, dwell: 0.75, draw: 2.7, hold: 1.15, back: 0.95 },
       fromPos: camera.position.clone(),
       fromTarget: controls.target.clone(),
       start,
@@ -1356,6 +1379,13 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
       follow: start.clone(),
       home: { pos: new THREE.Vector3(...home.pos), target: new THREE.Vector3(...home.target) },
     }
+    // Dès le début du zoom, la pointe lumineuse et l'anneau montrent le point exact de départ.
+    tip.position.copy(start)
+    tip.visible = true
+    spot.position.copy(start)
+    spot.scale.setScalar(1)
+    spot.material.opacity = 0.9
+    spot.visible = true
     notifyWiring(true)
     dirty = true
     schedule()
@@ -1372,25 +1402,43 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
       const e = easeInOut(k)
       camera.position.lerpVectors(a.fromPos, tmpPos.copy(a.start).add(W_CLOSE), e)
       controls.target.lerpVectors(a.fromTarget, a.start, e)
+      placeSpot(a.start)
       if (k >= 1) {
+        a.phase = 'dwell'
+        a.t = 0
+        motionStart()
+      }
+    } else if (a.phase === 'dwell') {
+      // Temps d'arrêt sur la broche de départ : l'anneau et la pointe pulsent sur le point exact.
+      placeSpot(a.start)
+      const wave = (a.t / 0.7) % 1
+      spot.scale.setScalar(0.82 + 0.62 * wave)
+      spot.material.opacity = 0.95 * (1 - wave * 0.85)
+      const pulse = Math.sin(Math.min(1, a.t / tm.dwell) * Math.PI)
+      for (const w of a.list) {
+        for (const m of w.userData.startParts) m.scale.setScalar(1 + 0.4 * pulse)
+        setWireGlow(w, true, 0.3 * pulse)
+      }
+      if (a.t >= tm.dwell) {
+        for (const w of a.list) {
+          for (const m of w.userData.startParts) m.scale.setScalar(1)
+          setWireGlow(w, true)
+        }
+        spot.visible = false
         a.phase = 'draw'
         a.t = 0
         a.follow.copy(a.start)
-        tip.position.copy(a.start)
-        tip.visible = true
-        motionStart()
       }
     } else if (a.phase === 'draw') {
       const k = Math.min(1, a.t / tm.draw)
       const e = easeInOut(k)
       for (const w of a.list) setWiringProgress(w, e)
-      if (!a.calm) {
-        const p = a.main.userData.curve.getPointAt(Math.max(0.001, Math.min(0.999, e)))
-        a.follow.lerp(p, 1 - Math.exp(-dt * 6))
-        controls.target.copy(a.follow)
-        camera.position.copy(a.follow).add(W_CLOSE)
-        tip.position.copy(p)
-      }
+      // La caméra suit exactement la pointe lumineuse le long du fil.
+      const p = a.main.userData.curve.getPointAt(Math.max(0.001, Math.min(0.999, e)))
+      a.follow.copy(p)
+      controls.target.copy(p)
+      camera.position.copy(p).add(W_CLOSE)
+      tip.position.copy(p)
       if (k >= 1) {
         for (const w of a.list) setWiringProgress(w, 1)
         tip.visible = false
@@ -1399,28 +1447,31 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
         a.holdFromPos = camera.position.clone()
         a.holdFromTarget = controls.target.clone()
         a.holdToTarget = a.end.clone()
-        a.holdToPos = a.calm ? camera.position.clone() : a.end.clone().add(tmpPos.copy(W_CLOSE).multiplyScalar(1.16))
+        a.holdToPos = a.end.clone().add(W_CLOSE)
+        spot.position.copy(a.end)
+        spot.scale.setScalar(1)
+        spot.material.opacity = 0.9
+        spot.visible = true
       }
     } else if (a.phase === 'hold') {
       const k = Math.min(1, a.t / tm.hold)
       const e = easeInOut(k)
-      if (!a.calm) {
-        camera.position.lerpVectors(a.holdFromPos, a.holdToPos, e)
-        controls.target.lerpVectors(a.holdFromTarget, a.holdToTarget, e)
-      }
+      camera.position.lerpVectors(a.holdFromPos, a.holdToPos, e)
+      controls.target.lerpVectors(a.holdFromTarget, a.holdToTarget, e)
+      placeSpot(a.end)
+      const wave = (a.t / 0.7) % 1
+      spot.scale.setScalar(0.82 + 0.62 * wave)
+      spot.material.opacity = 0.95 * (1 - wave * 0.85)
       const pulse = Math.sin(k * Math.PI)
       for (const w of a.list) {
         for (const m of w.userData.endParts) m.scale.setScalar(1 + 0.45 * pulse)
         setWireGlow(w, true, 0.38 * pulse)
       }
       if (k >= 1) {
+        spot.visible = false
         for (const w of a.list) {
           for (const m of w.userData.endParts) m.scale.setScalar(1)
           setWireGlow(w, true)
-        }
-        if (a.calm) {
-          finishWiring(true)
-          return false
         }
         a.phase = 'back'
         a.t = 0

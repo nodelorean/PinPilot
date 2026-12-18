@@ -28,7 +28,7 @@ Le projet de démonstration est prévu pour le kit **ELEGOO UNO R3 Super Starter
   - Caméras **HERO**, **TOP**, **SIDE**, **ISO**, vue conseillée à chaque étape et bouton **Reset vue**.
   - Mode **Filaire** (style CAO) et **Légendes** projetées sur les composants.
   - Les fils de l'étape courante sont plus épais et colorés, entourés d'un halo lumineux, avec un embout de connecteur à chaque bout ; ceux des étapes précédentes restent visibles en transparence, les suivants sont masqués.
-  - Bouton **Voir le branchement** : la caméra zoome sur la broche de départ, trace le fil avec une pointe lumineuse jusqu'à son arrivée (pulsation sur le connecteur d'arrivée), puis revient à la vue de l'étape. Rejouable à volonté (**Rejouer le branchement**). Si le navigateur demande moins d'animations, le fil se trace sans mouvement de caméra.
+  - Bouton **Voir le branchement** : la caméra zoome de très près sur la broche de départ, marquée par un anneau orange et une pointe lumineuse posés sur le point exact. Le fil se trace ensuite jusqu'à la broche ou le trou d'arrivée, la caméra suit la pointe, puis s'arrête en gros plan sur l'arrivée (anneau qui pulse, connecteur qui s'illumine) avant de revenir à la vue de l'étape. Rejouable à volonté (**Rejouer le branchement**).
 - **Détail de l'étape** : instructions concrètes, tableau de câblage broche par broche avec la couleur de fil recommandée, pièces requises (signalées si elles manquent dans ton inventaire), points à vérifier, astuce et dépannage rapide.
 - **Code Arduino** : le code C++ complet et commenté, les bibliothèques à installer et un bouton pour copier le code.
 
