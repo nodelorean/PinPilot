@@ -160,6 +160,7 @@ Les résistances, fils, potentiomètre, DHT11, HC-SR04, les autres pièces de l'
 - [x] Aide locale : chat hors ligne branché sur les données du guide.
 - [x] Refonte visuelle v3 « banc d'atelier » : héros sombre avec schéma de câblage, titres Bricolage Grotesque, palette encre sapin / cuivre / signal, HUD 3D et panneau de code revisités, lien d'évitement clavier.
 - [x] Fils plus visibles (plus épais, halo lumineux, embouts de connecteur), branchement animé automatiquement à chaque changement d'étape et animation « Voir le branchement » rejouable avec zooms sur les broches.
+- [x] Fils qui contournent les composants : potentiomètre planté par la rangée f (colonnes 1, 2 et 3), DHT11 contourné par l'avant de la carte, LED contournées par le dessous de la lentille ; aucun fil ne traverse une pièce.
 - [ ] Partage : QR code et lien direct prêts (`?etape=…`), bouton masqué tant que le site n'est pas hébergé en ligne (passer `shareStepEnabled` à `true` dans `src/data.js` une fois le site publié).
 - [ ] Finitions : guides des projets secondaires (radar, feu tricolore), contrôle tablette, textes.
 

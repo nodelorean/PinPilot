@@ -239,13 +239,14 @@ export function buildPot() {
   const g = new THREE.Group()
   const potBlue = plastic(0x2a66b8, { rough: 0.36, clear: 0.55 })
   const potBlueDark = plastic(0x224f8f, { rough: 0.4, clear: 0.45 })
-  rbox(g, 0.74, 0.42, 0.58, 0.06, potBlue, 0, 0.44, 0)
+  // Boîtier un peu moins profond que large : laisse la place aux fils juste devant lui sur la breadboard.
+  rbox(g, 0.74, 0.42, 0.48, 0.06, potBlue, 0, 0.44, 0)
   // pattes de maintien métalliques sur les côtés
   for (const s of [-1, 1]) {
     box(g, 0.02, 0.34, 0.12, M.silver, s * 0.375, 0.44, 0)
     box(g, 0.06, 0.02, 0.12, M.silver, s * 0.35, 0.62, 0)
   }
-  for (const [x, z] of [[-0.28, -0.2], [0.28, -0.2], [-0.28, 0.2], [0.28, 0.2]]) cyl(g, 0.04, 0.04, 0.04, potBlueDark, x, 0.22, z, 12)
+  for (const [x, z] of [[-0.28, -0.17], [0.28, -0.17], [-0.28, 0.17], [0.28, 0.17]]) cyl(g, 0.04, 0.04, 0.04, potBlueDark, x, 0.22, z, 12)
   // bague métallique, rotor cranté et fente en croix
   add(g, new THREE.TorusGeometry(0.205, 0.02, 12, 36), M.silver, 0, 0.655, 0).rotation.x = Math.PI / 2
   cyl(g, 0.21, 0.21, 0.05, M.cream, 0, 0.68, 0, 36)
@@ -258,13 +259,13 @@ export function buildPot() {
   box(g, 0.22, 0.022, 0.045, M.dark, 0, 0.763, 0)
   box(g, 0.045, 0.022, 0.22, M.dark, 0, 0.763, 0)
   box(g, 0.03, 0.012, 0.08, M.white, 0.11, 0.761, 0.11)
-  for (const s of [-1, 1]) box(g, 0.6, 0.018, 0.02, potBlueDark, 0, 0.55, s * 0.291)
+  for (const s of [-1, 1]) box(g, 0.6, 0.018, 0.02, potBlueDark, 0, 0.55, s * 0.241)
   for (const x of [-0.25, 0, 0.25]) {
     box(g, 0.05, 0.48, 0.05, M.tin, x, 0.24, 0)
     box(g, 0.09, 0.04, 0.09, M.tin, x, 0.3, 0)
     box(g, 0.07, 0.03, 0.07, M.gold, x, 0.485, 0)
   }
-  label(g, linesTex(['103'], { w: 128, h: 64, size: 40, font: 'monospace' }), 0.3, 0.15, 0, 0.44, 0.292, { transparent: true })
+  label(g, linesTex(['103'], { w: 128, h: 64, size: 40, font: 'monospace' }), 0.3, 0.15, 0, 0.44, 0.242, { transparent: true })
   return g
 }
 
