@@ -11,6 +11,7 @@ import {
   kitIdForOwned,
   analyzeIdeaText,
   inspireProjects,
+  shareStepEnabled,
 } from './data.js'
 import { icons, logoMark } from './ui-art.js'
 import { answerQuestion, CHAT_SUGGESTIONS } from './chat.js'
@@ -598,26 +599,25 @@ function shareUrlForStep(step) {
   url.hash = ''
   url.search = ''
   url.searchParams.set('etape', step.id)
-  return url.toString()
-}
-
-function isLocalHost() {
   const host = window.location.hostname
-  return window.location.protocol === 'file:' || host === 'localhost' || host === '127.0.0.1' || host === '0.0.0.0' || host === ''
+  const local =
+    window.location.protocol === 'file:' || host === 'localhost' || host === '127.0.0.1' || host === '0.0.0.0' || host === '[::1]'
+  return { url: url.toString(), mode: local ? 'local' : 'public' }
 }
 
 function openShareModal() {
+  if (!shareStepEnabled) return
   const dialog = $('#share-modal')
   const step = project.steps[state.stepIndex]
   if (!dialog || !step) return
-  const url = shareUrlForStep(step)
+  const { url, mode } = shareUrlForStep(step)
   dialog.dataset.url = url
   dialog.innerHTML = shareModalTemplate({
     stepNumber: state.stepIndex + 1,
     stepTitle: step.title,
     url,
     qrSvg: makeQrSvg(url, { label: `QR code de l’étape ${state.stepIndex + 1} : ${step.title}` }),
-    local: isLocalHost(),
+    mode,
   })
   if (typeof dialog.showModal === 'function') {
     if (!dialog.open) dialog.showModal()
