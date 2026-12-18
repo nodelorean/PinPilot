@@ -14,7 +14,7 @@ const LCD_CENTER = { x: -0.1, y: 1.35, z: -0.5 }
 const LCD_SCREEN_Z = -0.15
 const RAIL = { topPlus: -1.04, topMinus: -0.88, botPlus: 1.28, botMinus: 1.44 }
 const ROWS = [-0.7, -0.54, -0.38, -0.22, -0.06, 0.42, 0.58, 0.74, 0.9, 1.06]
-const WIRE = { red: 0xd94f3d, black: 0x2c2c30, yellow: 0xe8c23a, orange: 0xe58a3a, blue: 0x3f7fd0, green: 0x4f9a5a, white: 0xf2efe8 }
+const WIRE = { red: 0xe23b2e, black: 0x26262b, yellow: 0xf5c21e, orange: 0xf08a24, blue: 0x2c74d6, green: 0x2f9e4f, white: 0xfbf7ee }
 
 // Matériaux partagés : moins de mémoire et de changements d'état au rendu.
 const MAT = {
@@ -623,23 +623,69 @@ function plugBreadboard(points) {
   return pts
 }
 
+const WIRE_RADIUS = 0.044
+const WIRE_COUNT = (geo) => (geo.index ? geo.index.count : geo.attributes.position.count)
+
 function buildWire(colorHex, points, stepIndex, software) {
   const pts = plugBreadboard(points)
   const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.5)
-  const segs = Math.max(software ? 16 : 24, Math.round(curve.getLength() * 8))
-  const geo = new THREE.TubeGeometry(curve, segs, 0.03, software ? 8 : 10, false)
-  const material = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.38, metalness: 0.05, transparent: true, opacity: 1 })
+  const segs = Math.max(software ? 18 : 26, Math.round(curve.getLength() * 8))
+  const geo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS, software ? 8 : 12, false)
+  const material = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.3, metalness: 0.05, transparent: true, opacity: 1 })
   const group = new THREE.Group()
   const tube = new THREE.Mesh(geo, material)
   tube.castShadow = true
+  tube.renderOrder = 1
   group.add(tube)
-  const capGeo = new THREE.SphereGeometry(0.042, software ? 10 : 14, software ? 8 : 10)
-  for (const p of [pts[0], pts[pts.length - 1]]) {
+
+  // Halo lumineux, visible seulement pour les fils de l'étape en cours.
+  const baseColor = new THREE.Color(colorHex)
+  const glowMat = new THREE.MeshBasicMaterial({
+    color: baseColor.clone().lerp(new THREE.Color(0xffffff), 0.3),
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    toneMapped: false,
+  })
+  const glowGeo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS + 0.042, software ? 6 : 8, false)
+  const glow = new THREE.Mesh(glowGeo, glowMat)
+  glow.visible = false
+  glow.renderOrder = 2
+  glow.userData.noWireframe = true
+  group.add(glow)
+
+  // Embouts : manchon de connecteur et pastille à chaque bout, pour bien voir où le fil se branche.
+  const capGeo = new THREE.SphereGeometry(0.062, software ? 10 : 14, software ? 8 : 10)
+  const sleeveGeo = new THREE.CylinderGeometry(0.068, 0.068, 0.19, software ? 8 : 12, 1)
+  const up = new THREE.Vector3(0, 1, 0)
+  const endPartsOf = (atStart) => {
+    const p = atStart ? pts[0] : pts[pts.length - 1]
+    const dir = curve.getTangentAt(atStart ? 0 : 1).normalize()
+    if (!atStart) dir.negate()
     const cap = new THREE.Mesh(capGeo, material)
     cap.position.set(...p)
-    group.add(cap)
+    const sleeve = new THREE.Mesh(sleeveGeo, material)
+    sleeve.position.set(...p).addScaledVector(dir, 0.095)
+    sleeve.quaternion.setFromUnitVectors(up, dir)
+    sleeve.castShadow = true
+    group.add(cap, sleeve)
+    return [cap, sleeve]
   }
-  group.userData = { step: stepIndex, materials: [material], baseColor: new THREE.Color(colorHex) }
+  const startParts = endPartsOf(true)
+  const endParts = endPartsOf(false)
+
+  group.userData = {
+    step: stepIndex,
+    materials: [material],
+    baseColor,
+    curve,
+    pts: pts.map((p) => new THREE.Vector3(...p)),
+    tubes: [geo, glowGeo],
+    glow,
+    glowMat,
+    startParts,
+    endParts,
+  }
   return group
 }
 
@@ -795,7 +841,7 @@ const easeOutBack = (t) => {
   return 1 + (c + 1) * u * u * u + c * u * u
 }
 
-export function createScene({ container, calloutLayer, steps, onFirstFrame, onContextLost }) {
+export function createScene({ container, calloutLayer, steps, onFirstFrame, onContextLost, onWiringState }) {
   const gpu = probeGPU()
   if (!gpu.ok) return null
   // Rendu logiciel (SwiftShader, WARP, Basic Render Driver…) : même qualité d'image qu'un GPU,
@@ -960,6 +1006,21 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   const wires = buildWires(software, si)
   for (const w of wires) scene.add(w)
 
+  // Pointe lumineuse qui parcourt le fil pendant l'animation de branchement.
+  const tipHalo = new THREE.Mesh(
+    new THREE.SphereGeometry(0.12, 12, 8),
+    new THREE.MeshBasicMaterial({ color: 0xffe7a3, transparent: true, opacity: 0.4, depthWrite: false, toneMapped: false }),
+  )
+  const tipCore = new THREE.Mesh(new THREE.SphereGeometry(0.065, 14, 10), new THREE.MeshBasicMaterial({ color: 0xfff8e2, toneMapped: false }))
+  tipHalo.renderOrder = 3
+  tipCore.renderOrder = 4
+  tipHalo.userData.noWireframe = true
+  tipCore.userData.noWireframe = true
+  const tip = new THREE.Group()
+  tip.add(tipHalo, tipCore)
+  tip.visible = false
+  scene.add(tip)
+
   // Légendes HTML projetées sur la scène
   const callouts = CALLOUTS.map(([step, label, pos]) => {
     const el = document.createElement('div')
@@ -974,6 +1035,7 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   let wireframe = false
   let calloutsVisible = true
   let camAnim = null
+  let wiring = null
   let visible = true
   let raf = 0
   let dirty = true
@@ -1185,27 +1247,212 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   }
   controls.addEventListener('start', () => {
     camAnim = null
+    if (wiring) cancelWiring()
     motionStart()
   })
   controls.addEventListener('change', schedule)
+
+  /* ---------- Animation de branchement : zoom sur les broches et tracé du fil ---------- */
+  const W_CLOSE = new THREE.Vector3(0.75, 1.65, 2.85)
+  const WIRE_MIN_DISTANCE = controls.minDistance
+  const tmpPos = new THREE.Vector3()
+  const calmMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+  function setWireGlow(w, active, boost = 0) {
+    const ud = w.userData
+    for (const m of ud.materials) {
+      m.opacity = active ? 1 : 0.22
+      m.depthWrite = active
+      m.emissive.copy(ud.baseColor)
+      m.emissiveIntensity = active ? 0.36 + boost : 0
+    }
+    ud.glow.visible = active
+    ud.glowMat.opacity = active ? 0.2 + boost : 0
+  }
+
+  function resetWireAnimState(w) {
+    const ud = w.userData
+    for (const geo of ud.tubes) geo.setDrawRange(0, Infinity)
+    for (const m of ud.startParts) m.visible = true
+    for (const m of ud.endParts) {
+      m.visible = true
+      m.scale.setScalar(1)
+    }
+  }
+
+  function setWiringProgress(w, k) {
+    const frac = Math.max(0, Math.min(1, k))
+    for (const geo of w.userData.tubes) geo.setDrawRange(0, Math.floor((WIRE_COUNT(geo) * frac) / 3) * 3)
+    const done = frac >= 0.999
+    for (const m of w.userData.endParts) m.visible = done
+  }
+
+  function notifyWiring(playing, completed = false) {
+    if (onWiringState) onWiringState(playing, completed)
+  }
+
+  function canPlayWiring() {
+    return wires.some((w) => w.userData.step === currentStep)
+  }
+
+  // Arrête l'animation en cours et remet les fils dans l'état de l'étape.
+  function cancelWiring() {
+    if (!wiring) return
+    wiring = null
+    tip.visible = false
+    controls.minDistance = WIRE_MIN_DISTANCE
+    for (const w of wires) {
+      resetWireAnimState(w)
+      setWireGlow(w, w.userData.step === currentStep)
+    }
+    notifyWiring(false)
+    dirty = true
+    schedule()
+  }
+
+  function finishWiring(completed) {
+    wiring = null
+    tip.visible = false
+    controls.minDistance = WIRE_MIN_DISTANCE
+    for (const w of wires) {
+      resetWireAnimState(w)
+      setWireGlow(w, w.userData.step === currentStep)
+    }
+    notifyWiring(false, completed)
+    dirty = true
+    schedule()
+  }
+
+  function playWiring() {
+    const list = wires.filter((w) => w.userData.step === currentStep)
+    if (!list.length) return false
+    if (wiring) cancelWiring()
+    camAnim = null
+    motionStart()
+    const main = list[0]
+    const stepId = steps[currentStep] ? steps[currentStep].id : ''
+    const home = STEP_VIEWS[stepId] || VIEWS.hero
+    for (const w of list) {
+      w.visible = true
+      resetWireAnimState(w)
+      setWireGlow(w, true)
+      setWiringProgress(w, 0)
+    }
+    controls.minDistance = 1.4
+    const pts = main.userData.pts
+    const start = pts[0]
+    const end = pts[pts.length - 1]
+    wiring = {
+      list,
+      main,
+      calm: calmMotion,
+      phase: calmMotion ? 'draw' : 'zoom',
+      t: 0,
+      timing: { zoom: 0.85, draw: calmMotion ? 1.4 : 2.7, hold: 0.65, back: 0.95 },
+      fromPos: camera.position.clone(),
+      fromTarget: controls.target.clone(),
+      start,
+      end,
+      follow: start.clone(),
+      home: { pos: new THREE.Vector3(...home.pos), target: new THREE.Vector3(...home.target) },
+    }
+    notifyWiring(true)
+    dirty = true
+    schedule()
+    return true
+  }
+
+  function updateWiring(dt) {
+    const a = wiring
+    if (!a) return false
+    a.t += dt
+    const tm = a.timing
+    if (a.phase === 'zoom') {
+      const k = Math.min(1, a.t / tm.zoom)
+      const e = easeInOut(k)
+      camera.position.lerpVectors(a.fromPos, tmpPos.copy(a.start).add(W_CLOSE), e)
+      controls.target.lerpVectors(a.fromTarget, a.start, e)
+      if (k >= 1) {
+        a.phase = 'draw'
+        a.t = 0
+        a.follow.copy(a.start)
+        tip.position.copy(a.start)
+        tip.visible = true
+        motionStart()
+      }
+    } else if (a.phase === 'draw') {
+      const k = Math.min(1, a.t / tm.draw)
+      const e = easeInOut(k)
+      for (const w of a.list) setWiringProgress(w, e)
+      if (!a.calm) {
+        const p = a.main.userData.curve.getPointAt(Math.max(0.001, Math.min(0.999, e)))
+        a.follow.lerp(p, 1 - Math.exp(-dt * 6))
+        controls.target.copy(a.follow)
+        camera.position.copy(a.follow).add(W_CLOSE)
+        tip.position.copy(p)
+      }
+      if (k >= 1) {
+        for (const w of a.list) setWiringProgress(w, 1)
+        tip.visible = false
+        a.phase = 'hold'
+        a.t = 0
+        a.holdFromPos = camera.position.clone()
+        a.holdFromTarget = controls.target.clone()
+        a.holdToTarget = a.end.clone()
+        a.holdToPos = a.calm ? camera.position.clone() : a.end.clone().add(tmpPos.copy(W_CLOSE).multiplyScalar(1.16))
+      }
+    } else if (a.phase === 'hold') {
+      const k = Math.min(1, a.t / tm.hold)
+      const e = easeInOut(k)
+      if (!a.calm) {
+        camera.position.lerpVectors(a.holdFromPos, a.holdToPos, e)
+        controls.target.lerpVectors(a.holdFromTarget, a.holdToTarget, e)
+      }
+      const pulse = Math.sin(k * Math.PI)
+      for (const w of a.list) {
+        for (const m of w.userData.endParts) m.scale.setScalar(1 + 0.45 * pulse)
+        setWireGlow(w, true, 0.38 * pulse)
+      }
+      if (k >= 1) {
+        for (const w of a.list) {
+          for (const m of w.userData.endParts) m.scale.setScalar(1)
+          setWireGlow(w, true)
+        }
+        if (a.calm) {
+          finishWiring(true)
+          return false
+        }
+        a.phase = 'back'
+        a.t = 0
+        a.backFromPos = camera.position.clone()
+        a.backFromTarget = controls.target.clone()
+      }
+    } else if (a.phase === 'back') {
+      const k = Math.min(1, a.t / tm.back)
+      const e = easeInOut(k)
+      camera.position.lerpVectors(a.backFromPos, a.home.pos, e)
+      controls.target.lerpVectors(a.backFromTarget, a.home.target, e)
+      if (k >= 1) {
+        finishWiring(true)
+        return false
+      }
+    }
+    return true
+  }
 
   let stepInit = false
   function setStep(index) {
     const next = Math.max(0, Math.min(steps.length - 1, index))
     const prev = currentStep
     const forward = stepInit && next > prev
+    if (wiring) cancelWiring()
     currentStep = next
     stepInit = true
     for (const w of wires) {
       const s = w.userData.step
       w.visible = s <= currentStep
-      const active = s === currentStep
-      for (const m of w.userData.materials) {
-        m.opacity = active ? 1 : 0.2
-        m.depthWrite = active
-        m.emissive.copy(w.userData.baseColor)
-        m.emissiveIntensity = active ? 0.24 : 0
-      }
+      resetWireAnimState(w)
+      setWireGlow(w, s === currentStep)
     }
     const stepId = steps[currentStep] ? steps[currentStep].id : ''
     for (const c of callouts) c.el.classList.toggle('is-visible', calloutsVisible && c.step === stepId)
@@ -1234,7 +1481,8 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   function loop(now) {
     raf = 0
     if (disposed || !visible || document.hidden) return
-    const dt = Math.min(0.05, (now - lastTime) / 1000)
+    const rawDt = (now - lastTime) / 1000
+    const dt = Math.min(0.05, rawDt)
     lastTime = now
     let needsRender = dirty
     dirty = false
@@ -1247,6 +1495,12 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
       if (camAnim.t >= 1) camAnim = null
       else animating = true
       needsRender = true
+    }
+    if (wiring) {
+      // L'animation de branchement suit le temps réel, même si l'image est lente (rendu logiciel).
+      updateWiring(Math.min(0.25, rawDt))
+      needsRender = true
+      animating = true
     }
     const moved = controls.update()
     if (moved) needsRender = true
@@ -1317,14 +1571,17 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
 
   // API publique
   function setCamera(mode) {
+    if (wiring) cancelWiring()
     const v = VIEWS[mode]
     if (v) animateCamera(v)
   }
   function resetCamera() {
+    if (wiring) cancelWiring()
     const stepId = steps[currentStep] ? steps[currentStep].id : ''
     animateCamera(STEP_VIEWS[stepId] || VIEWS.hero)
   }
   function zoomBy(delta) {
+    if (wiring) cancelWiring()
     camAnim = null
     const dir = camera.position.clone().sub(controls.target)
     const dist = Math.max(controls.minDistance, Math.min(controls.maxDistance, dir.length() + delta))
@@ -1371,5 +1628,5 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   renderer.shadowMap.needsUpdate = true
   schedule()
 
-  return { setStep, setCamera, resetCamera, zoomBy, toggleWireframe, toggleCallouts, resize, dispose, lowPower: software }
+  return { setStep, setCamera, resetCamera, zoomBy, playWiring, canPlayWiring, toggleWireframe, toggleCallouts, resize, dispose, lowPower: software }
 }

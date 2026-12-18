@@ -2020,11 +2020,32 @@ svg {
   height: 12px;
 }
 
-.viewport__reset {
+.viewport__actions {
   position: absolute;
   top: 16px;
   right: 16px;
   z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hud-btn--play {
+  border-color: var(--terracotta);
+  background: var(--terracotta);
+  color: #fffaf4;
+  box-shadow: 0 4px 10px rgba(196, 106, 74, 0.28);
+}
+
+.hud-btn--play:hover:not(:disabled) {
+  border-color: var(--terracotta-dark);
+  background: var(--terracotta-dark);
+}
+
+.hud-btn--play.is-playing {
+  border-color: var(--charcoal);
+  background: var(--charcoal);
+  box-shadow: none;
 }
 
 .viewport__hint {
@@ -3293,6 +3314,12 @@ svg {
 }
 
 @media (max-width: 640px) {
+  .viewport__actions {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+  }
+
   .share-modal__body {
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
