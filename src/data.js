@@ -1315,6 +1315,7 @@ export const kits = [
 export const projects = [
   {
     id: 'station-meteo',
+    category: 'Science',
     title: 'Station météo murale à présence',
     difficulty: 'Intermédiaire',
     time: '≈ 1 h',
@@ -1326,6 +1327,7 @@ export const projects = [
   },
   {
     id: 'feu',
+    category: 'Apprentissage',
     title: 'Feu tricolore & bouton piéton',
     difficulty: 'Débutant',
     time: '15 min',
@@ -1336,6 +1338,7 @@ export const projects = [
   },
   {
     id: 'gyrophare',
+    category: 'Sécurité',
     title: 'Gyrophare de secours',
     difficulty: 'Débutant',
     time: '15 min',
@@ -1346,6 +1349,7 @@ export const projects = [
   },
   {
     id: 'compteur-binaire',
+    category: 'Apprentissage',
     title: 'Compteur binaire à 3 LED',
     difficulty: 'Débutant',
     time: '15 min',
@@ -1356,6 +1360,7 @@ export const projects = [
   },
   {
     id: 'radar',
+    category: 'Bureau',
     title: 'Radar de recul de bureau',
     difficulty: 'Débutant',
     time: '20 min',
@@ -1366,6 +1371,7 @@ export const projects = [
   },
   {
     id: 'boite-musique',
+    category: 'Jeux',
     title: 'Boîte à musique à bouton',
     difficulty: 'Débutant',
     time: '20 min',
@@ -1376,6 +1382,7 @@ export const projects = [
   },
   {
     id: 'servo-joystick',
+    category: 'Apprentissage',
     title: 'Bras articulé au joystick',
     difficulty: 'Débutant',
     time: '20 min',
@@ -1386,6 +1393,7 @@ export const projects = [
   },
   {
     id: 'veilleuse',
+    category: 'Maison',
     title: 'Veilleuse automatique',
     difficulty: 'Débutant',
     time: '20 min',
@@ -1396,6 +1404,7 @@ export const projects = [
   },
   {
     id: 'thermo-appoint',
+    category: 'Maison',
     title: "Thermomètre d'appoint",
     difficulty: 'Débutant',
     time: '25 min',
@@ -1406,6 +1415,7 @@ export const projects = [
   },
   {
     id: 'lampe-rgb',
+    category: 'Maison',
     title: "Lampe d'ambiance télécommandée",
     difficulty: 'Débutant',
     time: '25 min',
@@ -1416,6 +1426,7 @@ export const projects = [
   },
   {
     id: 'compteur',
+    category: 'Bureau',
     title: 'Compteur de passages',
     difficulty: 'Intermédiaire',
     time: '30 min',
@@ -1426,6 +1437,7 @@ export const projects = [
   },
   {
     id: 'minuteur',
+    category: 'Cuisine',
     title: 'Minuteur de cuisine',
     difficulty: 'Intermédiaire',
     time: '30 min',
@@ -1436,6 +1448,7 @@ export const projects = [
   },
   {
     id: 'ventilateur',
+    category: 'Maison',
     title: 'Ventilateur thermo-contrôlé',
     difficulty: 'Intermédiaire',
     time: '35 min',
@@ -1446,6 +1459,7 @@ export const projects = [
   },
   {
     id: 'console-lcd',
+    category: 'Jeux',
     title: 'Mini console de réflexe',
     difficulty: 'Intermédiaire',
     time: '45 min',

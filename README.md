@@ -18,7 +18,7 @@ Le projet de démonstration est prévu pour le kit **ELEGOO UNO R3 Super Starter
 - **Fiche pièce** : un clic sur une carte affiche la pièce en grand dans une visionneuse 3D interactive (on la fait tourner en la faisant glisser), la description, la quantité dans le kit et la présence dans ton inventaire. La visionneuse n'est chargée qu'au premier clic pour ne pas ralentir l'inventaire.
 - **Vérifier une idée** : tu décris ton projet en une phrase. PinPilot cherche le projet le plus proche dans son catalogue local et indique les pièces nécessaires, celles que tu as et celles qui manquent.
 - **Inspire-moi** : un clic propose jusqu'à quatre projets réalisables uniquement avec les pièces cochées.
-- **Montages compatibles** : le projet vedette (avec aperçu de l'écran LCD et code couleur des LED) et 13 autres idées de montages — feu tricolore, gyrophare, compteur binaire à 3 LED, radar de recul, boîte à musique, bras articulé au joystick, veilleuse automatique, thermomètre d'appoint, lampe d'ambiance télécommandée, compteur de passages, minuteur de cuisine, ventilateur thermo-contrôlé et mini console de réflexe. Chaque carte affiche son niveau, sa durée, les pièces nécessaires avec « Voir le matériel », un badge « Compatible » ou « Manque N pièce(s) » calculé en direct et un bouton « Ouvrir le guide ». Chaque montage a son guide pas à pas complet : câblage broche à broche, étapes à vérifier, dépannage et code Arduino. Trois idées simples (feu tricolore, gyrophare, compteur binaire) marchent aussi avec le kit Découverte Minimal.
+- **Montages compatibles** : le projet vedette (avec aperçu de l'écran LCD et code couleur des LED) et 13 autres idées de montages — feu tricolore, gyrophare, compteur binaire à 3 LED, radar de recul, boîte à musique, bras articulé au joystick, veilleuse automatique, thermomètre d'appoint, lampe d'ambiance télécommandée, compteur de passages, minuteur de cuisine, ventilateur thermo-contrôlé et mini console de réflexe. Chaque carte affiche son niveau, sa durée, les pièces nécessaires avec « Voir le matériel », un badge « Compatible » ou « Manque N pièce(s) » calculé en direct et un bouton « Ouvrir le guide ». Chaque montage a son guide pas à pas complet : aperçu 3D du résultat, catégorie, utilité, notions d'électronique apprises, câblage broche à broche, étapes à vérifier, dépannage et code Arduino. Trois idées simples (feu tricolore, gyrophare, compteur binaire) marchent aussi avec le kit Découverte Minimal.
 
 ### Onglet 2 — Guide de montage 3D
 
@@ -36,6 +36,7 @@ Le projet de démonstration est prévu pour le kit **ELEGOO UNO R3 Super Starter
 ### Guides pas à pas des 13 montages du catalogue
 
 - **Un guide complet par montage** : les 13 projets secondaires (feu tricolore, gyrophare, compteur binaire, radar de recul, boîte à musique, bras articulé au joystick, veilleuse, thermomètre d'appoint, lampe d'ambiance télécommandée, compteur de passages, minuteur de cuisine, ventilateur thermo-contrôlé, mini console de réflexe) s'ouvrent dans une fenêtre de guide dédiée, depuis leur carte, le résultat de « Vérifier une idée » ou « Inspire-moi ».
+- **Aperçu** : chaque guide s'ouvre sur un onglet Aperçu avec un petit rendu 3D du montage fini, sa catégorie (Maison, Jeux, Apprentissage, Bureau, Cuisine, Sécurité, Science), « À quoi ça sert », « Ce que tu vas apprendre » (4 notions d'électronique), une fiche (niveau, durée, nombre d'étapes, lignes de code) et la liste des pièces du montage avec leur présence dans ton inventaire.
 - **Montage pas à pas** : de 6 à 12 étapes par projet (114 au total), avec pour chacune les instructions, le tableau de câblage broche par broche et la couleur de fil conseillée, les pièces requises, les points à vérifier, une astuce et le dépannage rapide. Barre de progression, stepper cliquable et boutons Précédent / Suivant ; le panneau « Matériel du montage » rappelle les pièces du projet et signale celles qui manquent dans ton inventaire.
 - **Code Arduino** : un code C++ complet et commenté par projet (de 49 à 190 lignes), les bibliothèques à installer quand il en faut (DHT sensor library, Adafruit Unified Sensor, Servo, LiquidCrystal) et un bouton « Copier le code ». Les montages à afficheur 4 chiffres utilisent le circuit 74HC595 du kit ; les autres tiennent dans le cœur d'Arduino, sans bibliothèque.
 
@@ -68,7 +69,8 @@ Le guide de 33 étapes couvre le câblage complet (LCD en mode 4 bits avec poten
 - La vue 3D ne se redessine que lorsqu'elle change (orbite, zoom, étape) et passe automatiquement en mode allégé si le navigateur utilise un rendu logiciel (WebGL lent).
 - Les liens `?etape=…` ouvrent le guide directement à l'étape demandée. Le partage par QR code est prêt dans le code, mais son bouton est masqué tant que le site n'est pas en ligne.
 - L'aide locale répond avec les données embarquées du guide (`src/chat.js`) : aucun appel réseau.
-- Les 13 guides pas à pas du catalogue (étapes, câblage, code Arduino) sont embarqués dans le site (`src/guides-*.js`) : ils s'affichent sans requête et sans WebGL.
+- Les 13 guides pas à pas du catalogue (étapes, câblage, code Arduino, catégorie, utilité, apprentissages) sont embarqués dans le site (`src/guides-*.js`) : ils s'affichent sans requête et sans WebGL.
+- Les aperçus 3D des 13 montages sont des images WebP pré-rendues (`public/previews/`, 580 Ko au total) à partir des modèles 3D du site : elles s'affichent même sans WebGL et ne se chargent qu'à l'ouverture d'un guide.
 - Les modèles 3D réels sont servis avec le site (dossier `public/models/`, 1 Mo au total) : rien à télécharger. Ils sont chargés à l'ouverture du guide ou au premier clic dans l'inventaire, gardés dans le cache du navigateur (Cache Storage `pinpilot-models-v1` et cache HTTP), puis réutilisés hors ligne.
 - Les vignettes 3D de l'inventaire sont des images WebP pré-rendues (`public/thumbs/`, 604 Ko pour les 38 pièces : 27 du kit + 11 bonus) : l'inventaire reste immédiat à afficher, même sans WebGL.
 - Si WebGL est bloqué ou si la première image n'arrive pas, la vue 3D bascule sur une illustration de secours et le tableau de câblage reste complet.
@@ -128,8 +130,9 @@ Passer `shareStepEnabled` à `true` dans `src/data.js` pour afficher le bouton �
   - `src/chat.js` — moteur de l'aide locale : recherche dans les étapes, broches, pièces et pannes du guide.
   - `src/qr.js` — génération des QR codes de partage en SVG (`qrcode-generator`, MIT) ; bouton masqué tant que le site n'est pas hébergé en ligne.
   - `src/templates.js` — gabarits HTML des deux onglets, de la fenêtre de guide pas à pas et coloration du code Arduino.
-  - `src/data.js` — pièces du kit et pièces bonus hors kit, kits, catalogue de projets, analyse de texte et projet de démonstration.
-  - `src/guides.js` — assemble les 13 guides pas à pas des projets du catalogue à partir de `src/guides-bases.js` (feu, gyrophare, compteur binaire, boîte à musique), `src/guides-capteurs.js` (radar, servo-joystick, veilleuse, thermo-appoint, lampe RGB) et `src/guides-intermediaire.js` (compteur, minuteur, ventilateur, console LCD).
+  - `src/data.js` — pièces du kit et pièces bonus hors kit, kits, catalogue de projets (avec leur catégorie), analyse de texte et projet de démonstration.
+  - `src/guides.js` — assemble les 13 guides pas à pas des projets du catalogue à partir de `src/guides-bases.js` (feu, gyrophare, compteur binaire, boîte à musique), `src/guides-capteurs.js` (radar, servo-joystick, veilleuse, thermo-appoint, lampe RGB) et `src/guides-intermediaire.js` (compteur, minuteur, ventilateur, console LCD). Chaque guide contient son utilité, ses apprentissages, ses étapes et son code Arduino ; la catégorie est portée par le projet dans `src/data.js`.
+  - `public/previews/` — aperçus 3D WebP 960 × 640 des 13 montages (un par projet, ~43 Ko chacun).
   - `src/art.js` — illustrations SVG des pièces (repli des vignettes 3D).
   - `src/ui-art.js` — logo, icônes et illustration de secours de la vue 3D.
   - `src/scene3d.js` — scène Three.js du guide : pièces réelles (Arduino, breadboard, LCD, LED) et pièces de `parts3d.js`, fils par étape, textures dessinées, éclairage et ombres, caméras, filaire, légendes, rendu à la demande et mode allégé.
@@ -167,6 +170,7 @@ Les résistances, fils, potentiomètre, DHT11, HC-SR04, les autres pièces de l'
 - [x] Bibliothèque 3D enrichie : pièces du kit plus réalistes (barrettes, broches dorées, étiquettes VCC/DATA/GND, vis, ouïes, marquages) et 11 pièces bonus hors kit dont une carte type Raspberry Pi en GLB réel.
 - [x] Réalisme 3D : circuits imprimés dessinés (pistes, pastilles dorées, sérigraphie), plastiques vernis, métaux brossés, LED à collerette et armature visible, composants traversants détaillés, tapis de travail quadrillé et ombres de contact.
 - [x] Guides pas à pas des 13 montages du catalogue : 114 étapes avec câblage broche à broche, points à vérifier, dépannage et 13 codes Arduino complets, ouverts depuis les cartes, « Vérifier une idée » et « Inspire-moi ».
+- [x] Aperçu de chaque guide : rendu 3D du montage fini, catégorie (Maison, Jeux, Apprentissage, Bureau, Cuisine, Sécurité, Science), « À quoi ça sert », « Ce que tu vas apprendre » et fiche du projet.
 - [x] Aide locale : chat hors ligne branché sur les données du guide.
 - [x] Refonte visuelle v3 « banc d'atelier » : héros sombre avec schéma de câblage, titres Bricolage Grotesque, palette encre sapin / cuivre / signal, HUD 3D et panneau de code revisités, lien d'évitement clavier.
 - [x] Fils plus visibles (plus épais, halo lumineux, embouts de connecteur), branchement animé automatiquement à chaque changement d'étape et animation « Voir le branchement » rejouable avec zooms sur les broches.
@@ -182,6 +186,7 @@ Les résistances, fils, potentiomètre, DHT11, HC-SR04, les autres pièces de l'
 | Catalogue de montages (projet vedette et 13 idées) | ![Catalogue de montages](docs/screenshots/projets.png) |
 | Guide 3D — étape 1 | ![Guide 3D](docs/screenshots/guide-3d.png) |
 | Guide 3D — pose de la LED verte | ![LED verte](docs/screenshots/guide-etape.png) |
+| Guide pas à pas — aperçu (thermomètre d'appoint) | ![Aperçu du guide](docs/screenshots/guide-apercu.png) |
 | Guide pas à pas — thermomètre d'appoint, étape 6 | ![Guide pas à pas](docs/screenshots/guide-ecrit.png) |
 | Guide pas à pas — code Arduino | ![Code Arduino](docs/screenshots/guide-code.png) |
 | Version mobile | ![Mobile](docs/screenshots/mobile.png) |

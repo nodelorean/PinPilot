@@ -3,6 +3,14 @@
 
 export const guidesIntermediaire = {
   compteur: {
+    utility:
+      "Pour compter les visiteurs d'une boutique, d'un atelier ou d'une salle de classe : chaque passage devant le capteur ajoute 1 sur l'afficheur, et le bouton remet le total à zéro.",
+    learn: [
+      'Détecter un passage avec le HC-SR04 (mesure de distance)',
+      'Piloter un afficheur 4 chiffres avec le 74HC595',
+      'Afficher un nombre sur 4 digits et gérer les zéros',
+      'Utiliser un bouton de remise à zéro (INPUT_PULLUP)',
+    ],
     intro:
       "Le HC-SR04 détecte chaque personne qui passe devant et incrémente un compteur affiché sur 4 chiffres. Un bouton remet le total à zéro. Pratique pour une boutique, un atelier ou une salle de classe, et bon exercice pour combiner capteur, afficheur et bouton.",
     libraries: [],
@@ -477,6 +485,14 @@ void loop() {
   },
 
   minuteur: {
+    utility:
+      "Pour chronométrer les pâtes, le thé ou une pause : un seul bouton choisit la durée (1, 3, 5, 10 ou 15 minutes), un appui long lance le compte à rebours et une sonnerie prévient à la fin.",
+    learn: [
+      'Compter le temps avec millis() sans bloquer la boucle',
+      "Distinguer un appui court d'un appui long sur un bouton",
+      'Afficher minutes et secondes sur un afficheur 4 chiffres',
+      'Déclencher une sonnerie avec un buzzer actif',
+    ],
     intro:
       "Un minuteur de cuisine réglable avec un seul bouton : choisissez 1, 3, 5, 10 ou 15 minutes, lancez le compte à rebours d'un appui long, et une sonnerie vous prévient quand c'est prêt. Le tout sur l'afficheur 4 chiffres piloté par le 74HC595.",
     libraries: [],
@@ -968,6 +984,14 @@ void loop() {
   },
 
   ventilateur: {
+    utility:
+      "Pour aérer un petit espace quand il fait trop chaud : le DHT11 surveille la température, le relais met le moteur en marche au-dessus du seuil et la LED rouge s'allume. En dessous, tout s'arrête.",
+    learn: [
+      'Lire la température avec un DHT11',
+      'Commander un moteur par module relais (circuit de puissance)',
+      'Utiliser une hystérésis pour éviter les démarrages répétés',
+      "Combiner LED d'état et actionneur selon une mesure",
+    ],
     intro:
       "Le DHT11 surveille la température : au-dessus du seuil, le module relais lance le petit moteur en ventilateur et la LED rouge s'allume ; en dessous, tout s'arrête et la LED verte revient. Un vrai système automatique, avec hystérésis pour éviter les démarrages intempestifs.",
     libraries: [
@@ -1296,6 +1320,14 @@ void loop() {
   },
 
   'console-lcd': {
+    utility:
+      "Pour s'amuser avec un petit jeu de réflexe : déplace le curseur avec le joystick et attrape la cible avant qu'elle ne change de place. Le score s'affiche sur l'écran LCD et le buzzer valide les points.",
+    learn: [
+      'Afficher du texte et des nombres sur un écran LCD 1602',
+      'Lire un joystick (deux axes analogiques et un bouton)',
+      'Déplacer un curseur et détecter une collision sur une grille',
+      'Construire un petit jeu avec états, score et chronomètre',
+    ],
     intro:
       "Un petit jeu de réflexe sur l'écran LCD 1602 : le joystick déplace un curseur pour attraper une cible avant qu'elle ne change de place toutes les 3 secondes. Le buzzer valide les points, la LED verte flashe et le bouton du joystick remet le score à zéro.",
     libraries: [{ name: 'LiquidCrystal', by: 'incluse dans l’IDE Arduino', builtin: true }],

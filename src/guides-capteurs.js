@@ -3,6 +3,14 @@
 
 export const guidesCapteurs = {
   radar: {
+    utility:
+      "Pour éviter de renverser son café ou reculer une maquette sans accrocher : le capteur mesure la distance et le buzzer accélère quand ta main s'approche. La LED rouge s'allume sous 30 cm.",
+    learn: [
+      'Mesurer une distance avec un capteur à ultrasons HC-SR04',
+      "Compter la durée d'un écho avec pulseIn()",
+      'Convertir une distance en rythme de bip avec map()',
+      'Gérer des seuils (30 cm, 10 cm) avec des conditions',
+    ],
     intro:
       "Un radar de recul de bureau : le capteur HC-SR04 mesure la distance et le buzzer bipe de plus en plus vite quand ta main s'approche. La LED rouge s'allume sous 30 cm et le son devient continu sous 10 cm.",
     libraries: [],
@@ -284,6 +292,14 @@ void loop() {
   },
 
   'servo-joystick': {
+    utility:
+      "Pour orienter un petit bras, une caméra ou une maquette à la main : le joystick commande la position du servomoteur de 0 à 180°. Une première télécommande filaire pour découvrir le mouvement.",
+    learn: [
+      'Lire une tension analogique avec analogRead() (0 à 1023)',
+      'Transposer une plage de valeurs avec map()',
+      'Commander un servomoteur avec la bibliothèque Servo',
+      "Utiliser le repos central du joystick comme zone morte",
+    ],
     intro:
       "Le joystick fait pivoter le servomoteur de 0 à 180° d'un simple mouvement du pouce : idéal pour comprendre les entrées analogiques, la conversion d'une valeur en angle et la commande d'un axe.",
     libraries: [{ name: 'Servo', by: 'incluse dans l’IDE Arduino', builtin: true }],
@@ -508,6 +524,14 @@ void loop() {
   },
 
   veilleuse: {
+    utility:
+      "Pour éclairer un couloir ou une table de chevet dès que la nuit tombe : la photorésistance mesure la lumière et le relais allume la lampe automatiquement. Ici, une LED bleue montre que le relais est enclenché.",
+    learn: [
+      'Lire un capteur de lumière sur une entrée analogique',
+      'Construire un diviseur de tension avec une résistance 10 kΩ',
+      'Piloter une charge plus forte avec un module relais',
+      'Choisir un seuil de luminosité pour allumer ou éteindre',
+    ],
     intro:
       "La photorésistance mesure la lumière de la pièce et le module relais allume une petite lampe dès qu'il fait sombre. Ici, une LED bleue fait office de lampe témoin : tu vois le relais s'enclencher dans le noir. Parfait pour un couloir ou une table de chevet.",
     libraries: [],
@@ -760,6 +784,14 @@ void loop() {
   },
 
   'thermo-appoint': {
+    utility:
+      "Pour surveiller la température d'une chambre, d'un bureau ou d'une cave : le DHT11 mesure et l'afficheur donne le degré au dixième, avec une LED bleue quand il fait frais et rouge quand il fait chaud.",
+    learn: [
+      'Lire un capteur numérique DHT11 (température et humidité)',
+      'Piloter un afficheur 7 segments avec le 74HC595 (3 broches)',
+      'Envoyer des données en série avec shiftOut()',
+      'Afficher un nombre avec une décimale (dizaines, unités, dixième)',
+    ],
     intro:
       "Le DHT11 mesure la température et l'affiche en direct sur l'afficheur 4 chiffres, avec une décimale. Une LED bleue indique qu'il fait frais, une LED rouge qu'il fait chaud. Le circuit 74HC595 du kit pilote les 7 segments avec seulement 3 broches de l'Arduino.",
     libraries: [
@@ -1199,6 +1231,14 @@ void loop() {
   },
 
   'lampe-rgb': {
+    utility:
+      "Pour créer une ambiance colorée sans se lever : la télécommande infrarouge change la couleur de la LED RVB, du rouge au blanc en passant par un fondu arc-en-ciel. Parfaite pour une vitrine, une chambre ou une soirée.",
+    learn: [
+      'Décoder un signal infrarouge NEC avec pulseIn()',
+      'Mélanger les couleurs d’une LED RVB (rouge, vert, bleu)',
+      'Moduler la luminosité avec analogWrite() (PWM)',
+      'Comparer un code reçu aux touches de la télécommande',
+    ],
     intro:
       "La télécommande infrarouge du kit change la couleur de la LED RVB : rouge, vert, bleu, blanc ou un fondu arc-en-ciel. Le récepteur infrarouge se branche sur une seule broche de données et le code décode lui-même les signaux sans bibliothèque à installer.",
     libraries: [],

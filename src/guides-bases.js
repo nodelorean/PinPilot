@@ -4,6 +4,14 @@
 
 export const guidesBases = {
   feu: {
+    utility:
+      "Pour animer une maquette de ville ou expliquer la circulation : le feu gère les trois couleurs et donne la priorité aux piétons qui appuient sur le bouton. C'est aussi un bon premier montage pour un atelier ou une exposition.",
+    learn: [
+      'Piloter une LED avec une sortie digitale (HIGH / LOW)',
+      "Limiter le courant d'une LED avec une résistance 220 Ω",
+      'Lire un bouton avec INPUT_PULLUP, sans résistance externe',
+      'Mesurer le temps avec millis() sans bloquer le programme',
+    ],
     intro:
       "Un feu tricolore qui passe au vert, à l'orange puis au rouge. Un appui sur le bouton piéton demande le passage : le feu passe à l'orange dès que possible, puis reste rouge plus longtemps. Parfait pour comprendre les sorties digitales et la lecture d'un bouton.",
     libraries: [],
@@ -302,6 +310,14 @@ void loop() {
   },
 
   gyrophare: {
+    utility:
+      "Pour signaler une urgence ou animer un scénario : un appui déclenche l'alternance des LED rouge et jaune et la sirène du buzzer. Il se pose sur une maquette de véhicule de secours, un jouet ou un tableau de bord.",
+    learn: [
+      'Faire clignoter deux LED en alternance',
+      'Commander un buzzer actif avec digitalWrite()',
+      'Lire un bouton poussoir (appui / relâchement)',
+      'Enchaîner plusieurs sorties dans une boucle avec millis()',
+    ],
     intro:
       "Un bouton déclenche un gyrophare : les LED rouge et jaune clignotent en alternance pendant que le buzzer actif sonne. Un petit montage d'alarme qui tient dans le kit Découverte Minimal et qui apprend à combiner LED, son et bouton.",
     libraries: [],
@@ -586,6 +602,14 @@ void loop() {
   },
 
   'compteur-binaire': {
+    utility:
+      "Pour comprendre comment un ordinateur compte : chaque appui sur le bouton affiche le nombre suivant en binaire sur trois LED, de 0 à 7. Un support visuel idéal pour réviser les puissances de deux.",
+    learn: [
+      'Écrire un nombre en binaire (bits de poids 1, 2 et 4)',
+      'Utiliser les opérateurs modulo et division entière',
+      'Lire un bouton et détecter un seul appui par pression',
+      'Allumer une LED selon la valeur d’un bit (HIGH / LOW)',
+    ],
     intro:
       "Chaque appui sur le bouton augmente un compteur de 1, affiché en binaire sur trois LED. De 0 à 7, tu apprends sans t'en rendre compte comment un ordinateur compte avec des 0 et des 1.",
     libraries: [],
@@ -824,6 +848,14 @@ void loop() {
   },
 
   'boite-musique': {
+    utility:
+      "Pour offrir une petite boîte à musique ou animer une vitrine : un appui sur le bouton joue une comptine sur le buzzer passif et fait défiler les LED en rythme. Tu peux changer les notes dans le code pour jouer un autre air.",
+    learn: [
+      'Produire une note avec un buzzer passif et tone()',
+      'Écrire une mélodie avec des fréquences et des durées',
+      'Synchroniser des LED avec un rythme (chenillard)',
+      'Structurer un programme avec des tableaux et une boucle for',
+    ],
     intro:
       "Un appui sur le bouton lance une petite mélodie sur le buzzer passif, avec un chenillard de LED qui suit le rythme. Les notes sont écrites directement dans le code : tu peux les modifier pour jouer une autre comptine.",
     libraries: [],
