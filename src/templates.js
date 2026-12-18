@@ -1,5 +1,6 @@
 // Gabarits HTML des deux onglets (Inventaire et Guide 3D).
-import { parts, partsById, categories, kits, projects, project, wireColors, shareStepEnabled } from './data.js'
+import { parts, partsById, categories, kits, projects, wireColors, shareStepEnabled } from './data.js'
+import { getGuide } from './guides.js'
 import { partArt } from './art.js'
 import { icons, stageArt } from './ui-art.js'
 
@@ -133,44 +134,159 @@ function compatBadge(missing) {
   return `<span class="compat compat--warn">${icons.info}<span>Manque ${missing.length} pièce${missing.length > 1 ? 's' : ''}</span></span>`
 }
 
+// Aperçu animé du guide actif (écran LCD, afficheur 7 segments, LED, servo…) sur la carte vedette.
+const PREVIEW_META = {
+  'station-meteo': {
+    lcd: ['T:22.5C H:48%', 'Presence detectee'],
+    leds: [
+      ['green', 'Verte · confort'],
+      ['yellow', 'Jaune · hors plage'],
+      ['red', 'Rouge · erreur capteur'],
+    ],
+    note: "Aperçu de l'écran à l'étape 33",
+  },
+  feu: {
+    leds: [
+      ['green', 'Verte · passe'],
+      ['yellow', 'Jaune · attention'],
+      ['red', 'Rouge · arrêt'],
+    ],
+    note: 'Cycle vert → jaune → rouge ; le bouton piéton allonge le rouge.',
+  },
+  gyrophare: {
+    leds: [
+      ['red', 'Rouge · gauche'],
+      ['yellow', 'Jaune · droite'],
+    ],
+    note: 'Éclats alternés, deux fois plus vite que le buzzer.',
+  },
+  'compteur-binaire': {
+    leds: [
+      ['green', 'Vert · bit 0'],
+      ['yellow', 'Jaune · bit 1'],
+      ['red', 'Rouge · bit 2'],
+    ],
+    note: 'Chaque appui ajoute 1 : les LED comptent en binaire de 0 à 7.',
+  },
+  radar: {
+    leds: [['red', 'Rouge · présence détectée']],
+    extra: 'waves',
+    note: "La LED s'allume et le buzzer bipe quand un obstacle approche.",
+  },
+  'boite-musique': {
+    leds: [
+      ['red', 'Rouge · note 1'],
+      ['green', 'Verte · note 2'],
+      ['blue', 'Bleue · note 3'],
+    ],
+    note: 'Chaque bouton joue une note et allume sa LED.',
+  },
+  'servo-joystick': {
+    extra: 'dial',
+    note: 'Le joystick fait tourner le servo de 0 à 180° en temps réel.',
+  },
+  veilleuse: {
+    leds: [['blue', 'Bleue · il fait nuit']],
+    note: "La photorésistance allume la LED dès que l'obscurité tombe.",
+  },
+  'thermo-appoint': {
+    seg: '23.4',
+    leds: [
+      ['blue', 'Bleue · trop froid'],
+      ['red', 'Rouge · trop chaud'],
+    ],
+    note: "La température s'affiche en direct sur l'afficheur 7 segments.",
+  },
+  'lampe-rgb': {
+    leds: [['rgb', 'RVB · couleur pilotée']],
+    note: 'Chaque bouton de la télécommande change la couleur de la LED.',
+  },
+  compteur: {
+    seg: '0042',
+    leds: [['red', 'Rouge · passage compté']],
+    note: 'Chaque passage devant le capteur ajoute 1 ; le bouton remet à zéro.',
+  },
+  minuteur: {
+    seg: '05:00',
+    leds: [['red', 'Rouge · fin du temps']],
+    note: 'Le temps défile ; le buzzer sonne quand il atteint zéro.',
+  },
+  ventilateur: {
+    extra: 'fan',
+    leds: [
+      ['green', 'Verte · air frais'],
+      ['red', 'Rouge · air chaud'],
+    ],
+    note: 'Le relais lance le ventilateur dès que la température monte.',
+  },
+  'console-lcd': {
+    lcd: ['Score: 12  18s', 'Attrape !'],
+    leds: [['green', 'Verte · cible attrapée']],
+    note: 'Écran LCD 1602 : score et chrono du jeu en direct.',
+  },
+}
+
+function projectPreviewTemplate(p, guide) {
+  const meta = PREVIEW_META[p.id] || {}
+  let visual = ''
+  if (meta.seg) {
+    visual = `<div class="seg-mock" aria-hidden="true"><span class="seg-mock__digits">${meta.seg}</span></div>`
+  } else if (meta.lcd) {
+    visual = `<div class="lcd-mock" aria-hidden="true"><div class="lcd-mock__screen">${meta.lcd.map((line) => `<span>${escapeHtml(line)}</span>`).join('')}</div></div>`
+  }
+  let extra = ''
+  if (meta.extra === 'dial') {
+    extra = `<div class="dial-mock" aria-hidden="true"><span class="dial-mock__arc"></span><i class="dial-mock__needle"></i><span class="dial-mock__min">0°</span><span class="dial-mock__max">180°</span></div>`
+  } else if (meta.extra === 'fan') {
+    extra = `<div class="fan-mock" aria-hidden="true"><span class="fan-mock__blades"></span><span class="fan-mock__hub"></span></div>`
+  } else if (meta.extra === 'waves') {
+    extra = `<div class="waves-mock" aria-hidden="true"><span></span><span></span><span></span></div>`
+  }
+  const leds = (meta.leds || [])
+    .map(([color, label]) => `<li><span class="led-dot led-dot--${color}"></span>${escapeHtml(label)}</li>`)
+    .join('')
+  return `
+    <div class="project-card__screen featured-preview featured-preview--${p.id}">
+      ${visual}
+      ${extra}
+      <p class="project-card__screen-note">${escapeHtml(meta.note || `Aperçu animé du guide ${guide.title}`)}</p>
+      ${leds ? `<ul class="led-legend" aria-label="Aperçu des LED">${leds}</ul>` : ''}
+    </div>`
+}
+
 function projectCardTemplate(p, view) {
   const missing = p.required.filter((id) => !view.owned.has(id))
+  const guide = getGuide(p.id)
 
-  if (p.featured) {
+  if (view.activeGuideId === p.id && guide) {
+    const total = guide.steps.length
+    const prog = view.progress?.[p.id] || { stepIndex: view.stepIndex, validated: view.validated }
+    const done = prog?.validated?.size || 0
+    const stepIndex = Math.min(total - 1, prog?.stepIndex || 0)
+    const started = done > 0 || stepIndex > 0
     const meta = [
-      ['Niveau', p.difficulty],
-      ['Durée', p.time],
-      ['Étapes', String(project.steps.length)],
+      ['Niveau', guide.difficulty],
+      ['Durée', guide.time || guide.duration],
+      ['Étapes', String(total)],
+      ['Avancement', `${done} / ${total} validées`],
     ]
     return `
-      <article class="project-card project-card--featured">
+      <article class="project-card project-card--featured" data-project="${p.id}">
         <div class="project-card__body">
           <div class="project-card__top">
-            <span class="tag tag--light">Projet vedette</span>
+            <span class="tag tag--light">Guide actif · ${escapeHtml(guide.category || 'Projet')}</span>
             ${compatBadge(missing)}
           </div>
-          <h3>${p.title}</h3>
-          <p class="project-card__desc">${p.desc}</p>
-          <ul class="project-card__tags">${project.partsSummary.map((t) => `<li>${t}</li>`).join('')}</ul>
-          <dl class="project-card__meta">${meta.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+          <h3>${escapeHtml(p.title)}</h3>
+          <p class="project-card__desc">${escapeHtml(p.desc)}</p>
+          <ul class="project-card__tags">${(guide.partsSummary || []).map((t) => `<li>${escapeHtml(t)}</li>`).join('')}</ul>
+          <dl class="project-card__meta">${meta.map(([k, v]) => `<div><dt>${k}</dt><dd>${escapeHtml(v)}</dd></div>`).join('')}</dl>
           <button class="btn btn--accent" type="button" data-action="launch-guide">
-            <span>Lancer le guide 3D</span>${icons.arrowRight}
+            <span>${started ? `Reprendre le guide 3D · étape ${stepIndex + 1}` : 'Lancer le guide 3D'}</span>${icons.arrowRight}
           </button>
+          <p class="project-card__hint">Guide sélectionné : il reste affiché ici et ta progression est conservée à chaque visite.</p>
         </div>
-        <div class="project-card__screen">
-          <div class="lcd-mock" aria-hidden="true">
-            <div class="lcd-mock__screen">
-              <span>T:22.5C H:48%</span>
-              <span>Presence detectee</span>
-            </div>
-          </div>
-          <p class="project-card__screen-note">Aperçu de l'écran à l'étape ${project.steps.length}</p>
-          <ul class="led-legend" aria-label="Code couleur des LED">
-            <li><span class="led-dot led-dot--green"></span>Verte · confort</li>
-            <li><span class="led-dot led-dot--yellow"></span>Jaune · hors plage</li>
-            <li><span class="led-dot led-dot--red"></span>Rouge · erreur capteur</li>
-          </ul>
-        </div>
+        ${projectPreviewTemplate(p, guide)}
       </article>`
   }
 
@@ -193,10 +309,14 @@ function projectCardTemplate(p, view) {
     .join('')
 
   return `
-    <article class="project-card">
+    <article class="project-card" data-project="${p.id}">
       <div class="project-card__top">
         <span class="tag tag--${p.difficulty === 'Débutant' ? 'sage' : 'amber'}">${p.difficulty}</span>
         ${compatBadge(missing)}
+      </div>
+      <div class="project-card__preview">
+        <img src="/previews/${p.id}.webp" alt="Aperçu 3D du montage : ${escapeHtml(p.title)}" width="960" height="640" loading="lazy" decoding="async" onerror="this.closest('.project-card__preview').classList.add('is-missing');this.remove()" />
+        <span class="project-card__preview-tag">${icons.cube}<span>${p.featured ? 'Projet vedette' : 'Guide 3D pas à pas'}</span></span>
       </div>
       <h3>${p.title}</h3>
       <p class="project-card__desc">${p.desc}</p>
@@ -208,8 +328,11 @@ function projectCardTemplate(p, view) {
       <div class="project-card__footer">
         <span class="project-card__time">${icons.clock}<span>${p.time}</span></span>
         ${
-          p.guide
-            ? `<button class="btn btn--dark btn--sm" type="button" data-action="open-project-guide" data-project="${p.id}">${icons.steps}<span>Ouvrir le guide</span></button>`
+          guide
+            ? `<div class="project-card__actions">
+                ${p.id !== 'station-meteo' ? `<button class="btn btn--ghost btn--sm" type="button" data-action="open-project-apercu" data-project="${p.id}">Aperçu</button>` : ''}
+                <button class="btn btn--dark btn--sm" type="button" data-action="open-project-guide" data-project="${p.id}">${icons.steps}<span>Ouvrir le guide 3D</span></button>
+              </div>`
             : '<span class="soon-pill">Guide bientôt</span>'
         }
       </div>
@@ -217,7 +340,8 @@ function projectCardTemplate(p, view) {
 }
 
 export function projectsGridTemplate(view) {
-  return projects.map((p) => projectCardTemplate(p, view)).join('')
+  const ordered = [...projects].sort((a, b) => Number(view.activeGuideId === b.id) - Number(view.activeGuideId === a.id))
+  return ordered.map((p) => projectCardTemplate(p, view)).join('')
 }
 
 export function ideaResultTemplate(result, view) {
@@ -243,10 +367,8 @@ export function ideaResultTemplate(result, view) {
       <ul class="idea-parts">${rows}</ul>
       <p class="idea-result__note">${ok ? 'Tu as toutes les pièces nécessaires pour ce montage.' : `Il manque : ${missing.map(partName).join(', ')}.`}</p>
       ${
-        p.guide
-          ? p.featured
-            ? `<button class="btn btn--dark btn--sm" type="button" data-action="launch-guide">${icons.cube}<span>Ouvrir le guide 3D</span></button>`
-            : `<button class="btn btn--dark btn--sm" type="button" data-action="open-project-guide" data-project="${p.id}">${icons.steps}<span>Ouvrir le guide pas à pas</span></button>`
+        getGuide(p.id)
+          ? `<button class="btn btn--dark btn--sm" type="button" data-action="open-project-guide" data-project="${p.id}">${icons.cube}<span>Ouvrir le guide 3D</span></button>`
           : '<span class="soon-pill">Guide en préparation</span>'
       }`
   }
@@ -283,10 +405,8 @@ export function ideaResultTemplate(result, view) {
             <p class="idea-item__meta">${p.difficulty} · ${p.time} · réalisable avec tes pièces</p>
           </div>
           ${
-            p.guide
-              ? p.featured
-                ? `<button class="btn btn--dark btn--sm" type="button" data-action="launch-guide" aria-label="Ouvrir le guide : ${p.title}">${icons.arrowRight}</button>`
-                : `<button class="btn btn--dark btn--sm" type="button" data-action="open-project-guide" data-project="${p.id}" aria-label="Ouvrir le guide : ${p.title}">${icons.arrowRight}</button>`
+            getGuide(p.id)
+              ? `<button class="btn btn--dark btn--sm" type="button" data-action="open-project-guide" data-project="${p.id}" aria-label="Ouvrir le guide : ${p.title}">${icons.arrowRight}</button>`
               : '<span class="soon-pill">Bientôt</span>'
           }
         </li>`
@@ -304,6 +424,10 @@ export function ideaResultTemplate(result, view) {
 
 export function inventoryTemplate(view) {
   const { owned, selectedPartId, allParts, partsMap, activeKitId, customParts, extraParts = [], extraCategory, kitCount } = view
+  const activeGuide = view.activeGuide || getGuide(view.activeGuideId) || getGuide('station-meteo')
+  const activeProg = view.progress?.[activeGuide.id] || { stepIndex: view.stepIndex, validated: view.validated }
+  const activeStarted = (activeProg?.validated?.size || 0) > 0 || (activeProg?.stepIndex || 0) > 0
+  const activeCta = `${activeStarted ? 'Reprendre' : 'Lancer'} ${escapeHtml(activeGuide.title)}`
   const activeKit = kits.find((k) => k.id === activeKitId) || kits[kits.length - 1]
   const cats = [...categories, ...(extraParts.length ? [extraCategory] : []), ...(customParts.length ? ['Ajoutées'] : [])]
 
@@ -335,7 +459,7 @@ export function inventoryTemplate(view) {
           <p class="banner__lead">Sélectionne ton kit de démarrage, décris une idée ou choisis un montage. PinPilot vérifie la compatibilité et t'explique chaque branchement, broche par broche.</p>
         </div>
         <button class="btn btn--accent btn--lg banner__cta" type="button" data-action="resume-guide">
-          <span>Reprendre Station Météo</span>${icons.arrowRight}
+          <span>${activeCta}</span>${icons.arrowRight}
         </button>
         <div class="banner__art" aria-hidden="true">
           <svg class="hero-board" viewBox="0 0 420 310" fill="none" focusable="false">
@@ -427,7 +551,7 @@ export function inventoryTemplate(view) {
           <div class="section-head__title">
             <div>
               <h2 id="projects-title">Montages compatibles</h2>
-              <p>Le projet vedette en 3D et ${projects.length - 1} autres montages, chacun avec son guide pas à pas et sa compatibilité avec tes pièces. Ouvre « Voir le matériel » pour comparer.</p>
+              <p>Ton guide actif s'affiche en grand avec son aperçu animé ; les autres montages ont chacun leur aperçu 3D, leur guide pas à pas et leur compatibilité avec tes pièces. Ouvre « Voir le matériel » pour comparer.</p>
             </div>
           </div>
         </header>
@@ -438,14 +562,15 @@ export function inventoryTemplate(view) {
 
 /* ---------- Guide 3D ---------- */
 
-export function guideShellTemplate() {
+export function guideShellTemplate(guide) {
+  const time = guide.time || guide.duration || ''
   return `
-    <div class="page page--guide">
+    <div class="page page--guide" data-guide="${escapeHtml(guide.id)}">
       <header class="guide-head">
         <div class="guide-head__top">
           <div>
-            <p class="eyebrow"><span class="eyebrow__dash"></span>Guide de montage 3D</p>
-            <h1>${project.title}</h1>
+            <p class="eyebrow"><span class="eyebrow__dash"></span>Guide de montage 3D · ${escapeHtml(guide.category || 'Projet')}</p>
+            <h1>${escapeHtml(guide.title)}</h1>
           </div>
           <div class="guide-head__actions">
             ${
@@ -457,17 +582,17 @@ export function guideShellTemplate() {
           </div>
         </div>
         <ul class="meta-row">
-          <li class="meta-chip">${icons.gauge}<span>${project.difficulty}</span></li>
-          <li class="meta-chip">${icons.clock}<span>${project.duration}</span></li>
-          <li class="meta-chip">${icons.cube}<span>${project.steps.length} étapes</span></li>
-          <li class="meta-chip">${icons.box}<span>${project.partsSummary.length} familles de pièces</span></li>
+          <li class="meta-chip">${icons.gauge}<span>${escapeHtml(guide.difficulty || '')}</span></li>
+          <li class="meta-chip">${icons.clock}<span>${escapeHtml(time)}</span></li>
+          <li class="meta-chip">${icons.cube}<span>${guide.steps.length} étapes</span></li>
+          <li class="meta-chip">${icons.box}<span>${(guide.partsSummary || []).length} familles de pièces</span></li>
         </ul>
       </header>
       <div id="guide-progress"></div>
       <div class="guide-grid">
         ${viewportTemplate()}
         <div class="step-mount" id="step-mount"></div>
-        ${codeCardTemplate()}
+        ${codeCardTemplate(guide)}
       </div>
     </div>`
 }
@@ -524,13 +649,13 @@ export function viewportTemplate() {
     </section>`
 }
 
-export function progressTemplate({ stepIndex, validated }) {
-  const total = project.steps.length
-  const current = project.steps[stepIndex]
+export function progressTemplate({ guide, stepIndex, validated }) {
+  const total = guide.steps.length
+  const current = guide.steps[stepIndex]
   const pct = Math.round(((stepIndex + 1) / total) * 100)
   const isDone = validated.has(current.id)
 
-  const dots = project.steps
+  const dots = guide.steps
     .map((s, i) => {
       const done = validated.has(s.id)
       const isCurrent = i === stepIndex
@@ -543,7 +668,7 @@ export function progressTemplate({ stepIndex, validated }) {
     <section class="progress-card" aria-label="Progression dans le guide">
       <div class="progress-card__top">
         <div class="progress-card__info">
-          <p class="progress-card__project">Projet : Station météo murale · DHT11 / LCD / HC-SR04</p>
+          <p class="progress-card__project">Projet : ${escapeHtml(guide.title)} · ${escapeHtml(guide.category || 'Projet')}</p>
           <div class="progress-card__labelrow">
             <p class="progress-card__label">Étape <strong>${stepIndex + 1}</strong> sur ${total}</p>
             <span class="progress-card__pct">${pct} %</span>
@@ -564,9 +689,8 @@ export function progressTemplate({ stepIndex, validated }) {
     </section>`
 }
 
-export function stepPanelTemplate({ stepIndex, owned, partsMap }) {
-  const total = project.steps.length
-  const step = project.steps[stepIndex]
+export function stepPanelTemplate({ guide, stepIndex, owned, partsMap }) {
+  const step = guide.steps[stepIndex]
 
   const partsHtml = step.parts
     .map(({ id, qty }) => {
@@ -575,7 +699,7 @@ export function stepPanelTemplate({ stepIndex, owned, partsMap }) {
       const has = owned.has(id)
       return `<li class="step-part${has ? '' : ' is-missing'}">
         <span class="step-part__art">${partArt(p)}</span>
-        <span class="step-part__name">${p.name}</span>
+        <span class="step-part__name">${escapeHtml(p.name)}</span>
         <span class="step-part__qty">${has ? `× ${qty}` : 'manquant'}</span>
       </li>`
     })
@@ -589,8 +713,8 @@ export function stepPanelTemplate({ stepIndex, owned, partsMap }) {
             const c = wireColors[w.color] || wireColors.yellow
             return `<tr>
               <td class="wiring__num">${String(i + 1).padStart(2, '0')}</td>
-              <td><span class="pin">${w.from}</span></td>
-              <td><span class="pin">${w.to}</span></td>
+              <td><span class="pin">${escapeHtml(w.from)}</span></td>
+              <td><span class="pin">${escapeHtml(w.to)}</span></td>
               <td><span class="wire"><span class="wire__dot" style="--c:${c.hex}"></span>${c.label}</span></td>
             </tr>`
           })
@@ -599,19 +723,19 @@ export function stepPanelTemplate({ stepIndex, owned, partsMap }) {
     : `<p class="no-wires">${icons.info}<span>Aucune connexion à faire dans cette étape.</span></p>`
 
   const checksHtml = step.checks
-    .map((c) => `<li><label class="check-row"><input type="checkbox" /><span class="validate__box">${icons.check}</span><span>${c}</span></label></li>`)
+    .map((c) => `<li><label class="check-row"><input type="checkbox" /><span class="validate__box">${icons.check}</span><span>${escapeHtml(c)}</span></label></li>`)
     .join('')
 
-  const troublesHtml = step.troubles
-    .map((t) => `<li><p class="trouble__q">${t.q}</p><p class="trouble__a">${t.a}</p></li>`)
+  const troublesHtml = (step.troubles || [])
+    .map((t) => `<li><p class="trouble__q">${escapeHtml(t.q)}</p><p class="trouble__a">${escapeHtml(t.a)}</p></li>`)
     .join('')
 
   return `
     <article class="panel step-panel">
       <header class="step-panel__head">
         <span class="step-badge">Étape ${String(stepIndex + 1).padStart(2, '0')}</span>
-        <h2>${step.title}</h2>
-        <p class="step-panel__intro">${step.intro}</p>
+        <h2>${escapeHtml(step.title)}</h2>
+        <p class="step-panel__intro">${escapeHtml(step.intro)}</p>
       </header>
 
       <section class="block">
@@ -629,7 +753,7 @@ export function stepPanelTemplate({ stepIndex, owned, partsMap }) {
         <ul class="checks">${checksHtml}</ul>
       </section>
 
-      ${step.tip ? `<p class="tip">${icons.bulb}<span>${step.tip}</span></p>` : ''}
+      ${step.tip ? `<p class="tip">${icons.bulb}<span>${escapeHtml(step.tip)}</span></p>` : ''}
 
       <section class="trouble-box">
         <h3 class="trouble-box__title">${icons.tool}<span>Dépannage rapide</span></h3>
@@ -638,26 +762,32 @@ export function stepPanelTemplate({ stepIndex, owned, partsMap }) {
     </article>`
 }
 
-export function codeCardTemplate() {
+export function codeCardTemplate(guide) {
+  const libs = guide.libraries || []
+  const libsHtml = libs.length
+    ? `<div class="libs">
+        <p class="libs__title">Bibliothèques à installer</p>
+        <ul>${libs
+          .map(
+            (l) =>
+              `<li><span class="lib__name">${escapeHtml(l.name)}</span><span class="lib__by">${escapeHtml(l.by)}</span>${l.builtin ? '<span class="chip chip--green">Incluse</span>' : ''}</li>`,
+          )
+          .join('')}</ul>
+      </div>`
+    : `<p class="wg-code__note">${icons.info}<span>Aucune bibliothèque à installer : le code utilise uniquement le cœur d'Arduino.</span></p>`
   return `
     <section class="panel code-card" aria-labelledby="code-title">
       <header class="panel-head">
         <div>
           <h3 id="code-title">Code Arduino complet <span>(C++)</span></h3>
-          <p class="code-card__sub">Bibliothèques requises : <span class="mono">DHT sensor library</span> et <span class="mono">LiquidCrystal</span>.</p>
+          <p class="code-card__sub">${
+            libs.length ? 'Installe les bibliothèques ci-dessous avant de téléverser.' : 'Copie le code dans l’IDE Arduino, puis téléverse-le sur l’Arduino Uno.'
+          }</p>
         </div>
         <button class="btn btn--accent btn--sm" type="button" data-action="copy">${icons.copy}<span>Copier le code</span></button>
       </header>
-      <div class="libs">
-        <p class="libs__title">Bibliothèques à installer</p>
-        <ul>${project.libraries
-          .map(
-            (l) =>
-              `<li><span class="lib__name">${l.name}</span><span class="lib__by">${l.by}</span>${l.builtin ? '<span class="chip chip--green">Incluse</span>' : ''}</li>`,
-          )
-          .join('')}</ul>
-      </div>
-      <pre class="code" tabindex="0" aria-label="Code Arduino complet"><code>${highlightCode(project.code)}</code></pre>
+      ${libsHtml}
+      <pre class="code" tabindex="0" aria-label="Code Arduino complet"><code>${highlightCode(guide.code)}</code></pre>
     </section>`
 }
 
