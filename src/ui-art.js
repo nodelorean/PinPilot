@@ -35,6 +35,9 @@ export const icons = {
   eye: ic('<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/>'),
   layers: ic('<path d="M12 3l9 5-9 5-9-5 9-5Z"/><path d="M3 13l9 5 9-5"/>'),
   bolt: ic('<path d="M13 2L4 14h6l-1 8 9-12h-6l1-8Z"/>'),
+  qr: ic('<rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><rect x="6.4" y="6.4" width="2.2" height="2.2" rx="0.5" fill="currentColor" stroke="none"/><rect x="15.4" y="6.4" width="2.2" height="2.2" rx="0.5" fill="currentColor" stroke="none"/><rect x="6.4" y="15.4" width="2.2" height="2.2" rx="0.5" fill="currentColor" stroke="none"/><path d="M14 14h2.6v2.6H14zM18 18h2v2h-2zM18 14h2v1.6h-2zM14 18h1.6v2H14z"/>'),
+  chat: ic('<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h11A2.5 2.5 0 0 1 20 7.5v6a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 3.5V16A2.5 2.5 0 0 1 4 13.5v-6Z"/><path d="M8.5 8.7h7M8.5 11.7h4.5"/>'),
+  send: ic('<path d="M21 3L10.5 13.5M21 3l-6.5 18-4-7.5L3 9.5 21 3Z"/>'),
 }
 
 // Petite scène isométrique décorative : secours si la 3D ne démarre pas.

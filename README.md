@@ -28,7 +28,15 @@ Le projet de démonstration est prévu pour le kit **ELEGOO UNO R3 Super Starter
   - Mode **Filaire** (style CAO) et **Légendes** projetées sur les composants.
   - Les fils de l'étape courante brillent, ceux des étapes précédentes restent visibles en transparence, les suivants sont masqués.
 - **Détail de l'étape** : instructions concrètes, tableau de câblage broche par broche avec la couleur de fil recommandée, pièces requises (signalées si elles manquent dans ton inventaire), points à vérifier, astuce et dépannage rapide.
+- **Partage en QR code** : le bouton « Partager l’étape » affiche un QR code et un lien (`?etape=…`) qui rouvre le guide directement à l’étape en cours, par exemple sur un téléphone. La progression reste propre à chaque appareil.
 - **Code Arduino** : le code C++ complet et commenté, les bibliothèques à installer et un bouton pour copier le code.
+
+### Aide locale (chat)
+
+- Un bouton **Aide** en bas à droite ouvre l’assistant PinPilot, disponible sur les deux onglets.
+- Il répond sans connexion, à partir des données du guide : détail d’une étape (« Étape 12 »), câblage d’un composant ou d’une broche (« Où brancher le DHT11 ? », « Où va D4 ? »), dépannage (« Mon écran reste vide »), pièces, bibliothèques et progression (« Où en suis-je ? »).
+- Chaque réponse peut proposer des boutons pour ouvrir l’étape concernée ou la carte du code Arduino.
+- Le moteur est local (`src/chat.js`) : aucun appel réseau. Il pourra être remplacé par une API plus tard.
 
 ## Le projet de démonstration
 
@@ -50,6 +58,8 @@ Le guide couvre le câblage complet (LCD en mode 4 bits avec potentiomètre de c
 - L'inventaire, les pièces ajoutées, la pièce sélectionnée, l'étape en cours et les étapes validées sont enregistrés dans le `localStorage` (clé `pinpilot_v1`).
 - L'interface est entièrement en français et s'adapte au PC, à la tablette et au mobile.
 - La vue 3D ne se redessine que lorsqu'elle change (orbite, zoom, étape) et passe automatiquement en mode allégé si le navigateur utilise un rendu logiciel (WebGL lent).
+- Le partage par QR code encode simplement l'adresse de l'étape (`?etape=…`) : aucun serveur n'est nécessaire.
+- L'aide locale répond avec les données embarquées du guide (`src/chat.js`) : aucun appel réseau.
 - Les modèles 3D réels sont servis avec le site (dossier `public/models/`, 792 Ko au total) : rien à télécharger. Ils sont chargés à l'ouverture du guide ou au premier clic dans l'inventaire, gardés dans le cache du navigateur (Cache Storage `pinpilot-models-v1` et cache HTTP), puis réutilisés hors ligne.
 - Les vignettes 3D de l'inventaire sont des images WebP pré-rendues (`public/thumbs/`, 244 Ko pour les 27 pièces) : l'inventaire reste immédiat à afficher, même sans WebGL.
 - Si WebGL est bloqué ou si la première image n'arrive pas, la vue 3D bascule sur une illustration de secours et le tableau de câblage reste complet.
@@ -79,7 +89,9 @@ bun run preview
 - Structure du projet :
   - `index.html` — en-tête, onglets coulissants, vues et pied de page.
   - `src/style.css` — design system (lin, terre cuite, sauge), composants, HUD 3D, adaptatif et animations.
-  - `src/main.js` — état, sauvegarde locale, onglets, inventaire, analyseur d'idées, guide et branchement de la scène 3D.
+  - `src/main.js` — état, sauvegarde locale, onglets, inventaire, analyseur d'idées, guide, branchement de la scène 3D, partage QR et interface du chat.
+  - `src/chat.js` — moteur de l'aide locale : recherche dans les étapes, broches, pièces et pannes du guide.
+  - `src/qr.js` — génération des QR codes de partage en SVG (`qrcode-generator`, MIT).
   - `src/templates.js` — gabarits HTML des deux onglets et coloration du code Arduino.
   - `src/data.js` — pièces du kit, kits, catalogue de projets, analyse de texte et projet de démonstration.
   - `src/art.js` — illustrations SVG des pièces (repli des vignettes 3D).
@@ -112,6 +124,8 @@ Les résistances, fils, potentiomètre, DHT11, HC-SR04 et les autres pièces de 
 - [x] Vue 3D : scène Three.js, pièces, fils par étape, caméras, filaire, légendes.
 - [x] Modèles 3D réels : Arduino, breadboard et LCD (CC BY 4.0), chargés automatiquement et mis en cache.
 - [x] Inventaire 3D : vignettes WebP des 27 pièces, visionneuse interactive, LED et capteurs détaillés dans le guide, éclairage, ombres et textures améliorés.
+- [x] Partage : QR code et lien direct vers une étape (`?etape=…`).
+- [x] Aide locale : chat hors ligne branché sur les données du guide.
 - [ ] Finitions : guides des projets secondaires (radar, feu tricolore), contrôle tablette, textes.
 
 ## Captures d'écran
