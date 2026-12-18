@@ -14,6 +14,7 @@ Le projet de démonstration est prévu pour le kit **ELEGOO UNO R3 Super Starter
 
 - **Kit de démarrage** : quatre kits pré-remplis (ELEGOO Super Starter, Découverte Minimal, Station Météo & Capteurs, Personnalisé) qui cochent automatiquement les pièces correspondantes.
 - **Inventaire sur le bureau** : les 27 pièces du kit sont présentées en cartes illustrées par une vignette 3D pré-rendue (WebP léger, repli SVG automatique), rangées par famille, avec leur quantité. Tu coches ou décoches chaque pièce, et tu peux ajouter un composant libre.
+- **Bibliothèque 3D — Bonus hors kit** : 11 pièces supplémentaires qui ne sont pas dans le kit ELEGOO (écran OLED I2C, capteur PIR HC-SR501, DHT22, encodeur rotatif, capteur d'humidité du sol, moteur pas-à-pas 28BYJ-48, module ULN2003, transistor 2N2222, condensateur, diode, carte type Raspberry Pi) pour découvrir d'autres composants et leur brochage. Elles ne comptent pas dans l'inventaire du kit ; un clic les ouvre en 3D.
 - **Fiche pièce** : un clic sur une carte affiche la pièce en grand dans une visionneuse 3D interactive (on la fait tourner en la faisant glisser), la description, la quantité dans le kit et la présence dans ton inventaire. La visionneuse n'est chargée qu'au premier clic pour ne pas ralentir l'inventaire.
 - **Vérifier une idée** : tu décris ton projet en une phrase. PinPilot cherche le projet le plus proche dans son catalogue local et indique les pièces nécessaires, celles que tu as et celles qui manquent.
 - **Inspire-moi** : un clic propose les projets réalisables uniquement avec les pièces cochées.
@@ -59,8 +60,8 @@ Le guide couvre le câblage complet (LCD en mode 4 bits avec potentiomètre de c
 - La vue 3D ne se redessine que lorsqu'elle change (orbite, zoom, étape) et passe automatiquement en mode allégé si le navigateur utilise un rendu logiciel (WebGL lent).
 - Les liens `?etape=…` ouvrent le guide directement à l'étape demandée. Le partage par QR code est prêt dans le code, mais son bouton est masqué tant que le site n'est pas en ligne.
 - L'aide locale répond avec les données embarquées du guide (`src/chat.js`) : aucun appel réseau.
-- Les modèles 3D réels sont servis avec le site (dossier `public/models/`, 792 Ko au total) : rien à télécharger. Ils sont chargés à l'ouverture du guide ou au premier clic dans l'inventaire, gardés dans le cache du navigateur (Cache Storage `pinpilot-models-v1` et cache HTTP), puis réutilisés hors ligne.
-- Les vignettes 3D de l'inventaire sont des images WebP pré-rendues (`public/thumbs/`, 244 Ko pour les 27 pièces) : l'inventaire reste immédiat à afficher, même sans WebGL.
+- Les modèles 3D réels sont servis avec le site (dossier `public/models/`, 1 Mo au total) : rien à télécharger. Ils sont chargés à l'ouverture du guide ou au premier clic dans l'inventaire, gardés dans le cache du navigateur (Cache Storage `pinpilot-models-v1` et cache HTTP), puis réutilisés hors ligne.
+- Les vignettes 3D de l'inventaire sont des images WebP pré-rendues (`public/thumbs/`, 372 Ko pour les 38 pièces : 27 du kit + 11 bonus) : l'inventaire reste immédiat à afficher, même sans WebGL.
 - Si WebGL est bloqué ou si la première image n'arrive pas, la vue 3D bascule sur une illustration de secours et le tableau de câblage reste complet.
 
 ## Lancer le site
@@ -92,15 +93,16 @@ bun run preview
   - `src/chat.js` — moteur de l'aide locale : recherche dans les étapes, broches, pièces et pannes du guide.
   - `src/qr.js` — génération des QR codes de partage en SVG (`qrcode-generator`, MIT) ; bouton masqué tant que le site n'est pas hébergé en ligne.
   - `src/templates.js` — gabarits HTML des deux onglets et coloration du code Arduino.
-  - `src/data.js` — pièces du kit, kits, catalogue de projets, analyse de texte et projet de démonstration.
+  - `src/data.js` — pièces du kit et pièces bonus hors kit, kits, catalogue de projets, analyse de texte et projet de démonstration.
   - `src/art.js` — illustrations SVG des pièces (repli des vignettes 3D).
   - `src/ui-art.js` — logo, icônes et illustration de secours de la vue 3D.
   - `src/scene3d.js` — scène Three.js du guide : pièces réelles (Arduino, breadboard, LCD, LED) et pièces de `parts3d.js`, fils par étape, textures dessinées, éclairage et ombres, caméras, filaire, légendes, rendu à la demande et mode allégé.
-  - `src/parts3d.js` — pièces 3D détaillées générées par le code (DHT11, HC-SR04, potentiomètre, résistances, bouton, buzzer, servomoteur, relais, moteur, LED, etc.) et replis procéduraux des cartes.
+  - `src/parts3d.js` — pièces 3D détaillées générées par le code (DHT11, HC-SR04, potentiomètre, résistances, bouton, buzzer, servomoteur, relais, moteur, LED, etc.), avec barrettes, étiquettes de broches et repères de câblage, et replis procéduraux des cartes.
+  - `src/parts3d-bonus.js` — pièces 3D des 11 composants bonus hors kit (OLED, PIR, DHT22, encodeur, capteur de sol, pas-à-pas, ULN2003, transistor, condensateur, diode, repli de la carte type Raspberry Pi).
   - `src/modelcache.js` — chargement et cache partagé des modèles GLB (Cache Storage `pinpilot-models-v1`).
   - `src/partviewer.js` — studio de rendu des vignettes et visionneuse 3D interactive de la fiche pièce, chargés à la demande.
   - `public/models/` — modèles 3D réels au format GLB (113 à 305 Ko chacun) et leurs crédits.
-  - `public/thumbs/` — vignettes WebP 320 px des 27 pièces de l'inventaire.
+  - `public/thumbs/` — vignettes WebP 320 px des 38 pièces de l'inventaire (27 du kit + 11 bonus).
 
 ## Modèles 3D et crédits
 
@@ -110,8 +112,9 @@ Les modèles suivants sont l'œuvre de **vinish.dev** (https://vinish.dev/free-3
 - **LCD Display Module** — écran LCD 1602 (rotation, mise à l'échelle, écran dynamique ajouté par-dessus la vitre).
 - **Breadboard With Jumper Wires** — breadboard 830 points (seule la plaque nue est gardée, texture remplacée pour aligner les trous sur le câblage, mise à l'échelle).
 - **Through Hole LEDs** — LED 5 mm du guide (lentille de chaque couleur recentrée, pattes en étain ajoutées, mise à l'échelle).
+- **Single Board Computer** — pièce bonus « Carte type Raspberry Pi » de la visionneuse 3D (mise à l'échelle).
 
-Les résistances, fils, potentiomètre, DHT11, HC-SR04 et les autres pièces de l'inventaire sont modélisés par le code de PinPilot (`src/parts3d.js`). Les crédits complets sont aussi dans [`public/models/CREDITS.md`](public/models/CREDITS.md).
+Les résistances, fils, potentiomètre, DHT11, HC-SR04, les autres pièces de l'inventaire et les pièces bonus sont modélisés par le code de PinPilot (`src/parts3d.js` et `src/parts3d-bonus.js`). Les crédits complets sont aussi dans [`public/models/CREDITS.md`](public/models/CREDITS.md).
 
 ## Avancement
 
@@ -123,6 +126,7 @@ Les résistances, fils, potentiomètre, DHT11, HC-SR04 et les autres pièces de 
 - [x] Vue 3D : scène Three.js, pièces, fils par étape, caméras, filaire, légendes.
 - [x] Modèles 3D réels : Arduino, breadboard et LCD (CC BY 4.0), chargés automatiquement et mis en cache.
 - [x] Inventaire 3D : vignettes WebP des 27 pièces, visionneuse interactive, LED et capteurs détaillés dans le guide, éclairage, ombres et textures améliorés.
+- [x] Bibliothèque 3D enrichie : pièces du kit plus réalistes (barrettes, broches dorées, étiquettes VCC/DATA/GND, vis, ouïes, marquages) et 11 pièces bonus hors kit dont une carte type Raspberry Pi en GLB réel.
 - [x] Aide locale : chat hors ligne branché sur les données du guide.
 - [ ] Partage : QR code et lien direct prêts (`?etape=…`), bouton masqué tant que le site n'est pas hébergé en ligne (passer `shareStepEnabled` à `true` dans `src/data.js` une fois le site publié).
 - [ ] Finitions : guides des projets secondaires (radar, feu tricolore), contrôle tablette, textes.

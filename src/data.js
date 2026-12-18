@@ -238,6 +238,101 @@ export const parts = [
   },
 ]
 
+// Pièces bonus (hors kit ELEGOO) : bibliothèque 3D pour découvrir d'autres composants.
+// Elles ne comptent ni dans l'inventaire du kit ni dans les projets.
+export const extraCategory = 'Bonus hors kit'
+
+export const extraParts = [
+  {
+    id: 'oled',
+    name: 'Écran OLED 0,96" I2C',
+    category: extraCategory,
+    bonus: true,
+    art: 'oled',
+    desc: "Petit écran 128 × 64 pixels qui se branche sur deux broches de données. Quatre broches : GND, VCC, SCL et SDA.",
+  },
+  {
+    id: 'pir',
+    name: 'Capteur de mouvement PIR HC-SR501',
+    category: extraCategory,
+    bonus: true,
+    art: 'pir',
+    desc: "Détecte les mouvements de chaleur jusqu'à 7 m. Trois broches : VCC, OUT et GND. OUT passe au niveau haut quand il détecte quelqu'un.",
+  },
+  {
+    id: 'dht22',
+    name: 'Capteur DHT22 (AM2302)',
+    category: extraCategory,
+    bonus: true,
+    art: 'dht22',
+    desc: "Version plus précise du DHT11 : température de −40 à 80 °C et humidité de 0 à 100 %. Trois broches : VCC, DATA et GND.",
+  },
+  {
+    id: 'rotary',
+    name: 'Encodeur rotatif KY-040',
+    category: extraCategory,
+    bonus: true,
+    art: 'rotary',
+    desc: "Un bouton qu'on tourne sans butée, avec un appui poussoir intégré. Cinq broches : CLK, DT, SW, + et GND.",
+  },
+  {
+    id: 'soil',
+    name: "Capteur d'humidité du sol",
+    category: extraCategory,
+    bonus: true,
+    art: 'soil',
+    desc: "Deux lames en cuivre plantées dans la terre mesurent l'humidité. Quatre broches : VCC, GND, DO (tout ou rien) et AO (valeur analogique).",
+  },
+  {
+    id: 'stepper',
+    name: 'Moteur pas-à-pas 28BYJ-48',
+    category: extraCategory,
+    bonus: true,
+    art: 'stepper',
+    desc: "Un moteur qui tourne par petits pas précis. Il se commande avec le module ULN2003 et sa prise à 5 fils.",
+  },
+  {
+    id: 'uln2003',
+    name: 'Module driver ULN2003',
+    category: extraCategory,
+    bonus: true,
+    art: 'uln2003',
+    desc: "Amplifie les signaux de l'Arduino pour faire tourner le moteur pas-à-pas. Broches : IN1 à IN4, VCC et GND.",
+  },
+  {
+    id: 'transistor',
+    name: 'Transistor NPN 2N2222',
+    category: extraCategory,
+    bonus: true,
+    art: 'transistor',
+    desc: "Un interrupteur électronique qui laisse passer un courant plus fort que celui d'une broche Arduino. Face plate vers soi : É (émetteur), B (base), C (collecteur).",
+  },
+  {
+    id: 'capacitor',
+    name: 'Condensateur électrolytique 470 µF',
+    category: extraCategory,
+    bonus: true,
+    art: 'capacitor',
+    desc: "Stocke un peu d'énergie pour lisser l'alimentation. La patte la plus longue est le +, le bandeau gris marque le −.",
+  },
+  {
+    id: 'diode',
+    name: 'Diode 1N4007',
+    category: extraCategory,
+    bonus: true,
+    art: 'diode',
+    desc: "Laisse passer le courant dans un seul sens. L'anneau argenté marque la cathode (−).",
+  },
+  {
+    id: 'pi',
+    name: 'Carte type Raspberry Pi (single-board computer)',
+    category: extraCategory,
+    bonus: true,
+    art: 'pi',
+    desc: "Un ordinateur complet de la taille d'une carte de crédit, avec 40 broches GPIO. Utile pour comparer avec l'Arduino : ici, on programme un système complet, pas seulement une boucle.",
+  },
+]
+
 export const partsById = Object.fromEntries(parts.map((p) => [p.id, p]))
 
 export const categories = [...new Set(parts.map((p) => p.category))]

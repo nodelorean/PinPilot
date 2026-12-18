@@ -10,6 +10,7 @@ export const MODELS = {
   lcd: 'lcd-display-module.glb',
   breadboard: 'breadboard-with-jumper-wires.glb',
   leds: 'through-hole-leds.glb',
+  pi: 'single-board-computer.glb',
 }
 
 async function fetchModelBuffer(file) {

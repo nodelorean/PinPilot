@@ -110,8 +110,8 @@ function breadboardThumbTexture() {
 
 // Version « studio » des modèles réels : même géométrie que dans le guide, centrée sur l'origine.
 async function buildRealDisplayPart(id) {
-  if (id === 'uno') {
-    const model = await loadModel('arduino')
+  if (id === 'uno' || id === 'pi') {
+    const model = await loadModel(id === 'pi' ? 'pi' : 'arduino')
     model.scale.setScalar(50)
     const g = new THREE.Group()
     g.add(model)
@@ -170,7 +170,7 @@ async function buildRealDisplayPart(id) {
 export async function buildDisplayPart(part, maxAniso = 8) {
   const id = typeof part === 'string' ? part : part.id
   let group = null
-  if (id === 'uno' || id === 'breadboard' || id === 'lcd') {
+  if (id === 'uno' || id === 'breadboard' || id === 'lcd' || id === 'pi') {
     try {
       group = await buildRealDisplayPart(id)
     } catch {
