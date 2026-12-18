@@ -1,0 +1,1238 @@
+// Scène 3D générique des guides pas à pas du catalogue (hors station météo).
+// Même principe que scene3d.js : Arduino Uno et breadboard réels (GLB) + pièces procédurales
+// de parts3d.js, fils par étape, montage progressif, animation de branchement et caméras.
+import * as THREE from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { loadModel } from './modelcache.js'
+import { buildPart } from './parts3d.js'
+import { rng } from './parts3d-common.js'
+import { buildProjectScene, ARDUINO, LCD_CENTER } from './guide-scenes.js'
+
+const BB = { x: 1.4, z: 0.2 }
+const WIRE_HEX = { red: 0xe23b2e, black: 0x26262b, yellow: 0xf5c21e, orange: 0xf08a24, blue: 0x2c74d6, green: 0x2f9e4f, white: 0xfbf7ee }
+const FOV = 34
+const BASE_ASPECT = 1.6
+
+function probeGPU() {
+  try {
+    const canvas = document.createElement('canvas')
+    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl')
+    if (!gl) return { ok: false, lowPower: true }
+    const ext = gl.getExtension('WEBGL_debug_renderer_info')
+    const name = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : ''
+    const lowPower = /swiftshader|llvmpipe|software|basic render/i.test(name)
+    const lose = gl.getExtension('WEBGL_lose_context')
+    if (lose) lose.loseContext()
+    return { ok: true, lowPower }
+  } catch {
+    return { ok: false, lowPower: true }
+  }
+}
+
+const easeOutCubic = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3)
+const easeOutBack = (t) => {
+  const c1 = 1.70158
+  const c3 = c1 + 1
+  const x = Math.min(1, Math.max(0, t)) - 1
+  return 1 + c3 * x * x * x + c1 * x * x
+}
+const easeInOut = (t) => {
+  const x = Math.min(1, Math.max(0, t))
+  return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2
+}
+
+function canvasTexture(width, height, draw) {
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  draw(canvas.getContext('2d'), width, height)
+  const tex = new THREE.CanvasTexture(canvas)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+function tableTexture() {
+  const tex = canvasTexture(512, 512, (ctx, W, H) => {
+    ctx.fillStyle = '#e9dfcf'
+    ctx.fillRect(0, 0, W, H)
+    const rnd = rng(5)
+    for (let i = 0; i < 6500; i++) {
+      const light = rnd() > 0.5
+      ctx.fillStyle = light ? `rgba(255,255,255,${0.02 + rnd() * 0.03})` : `rgba(90,70,45,${0.015 + rnd() * 0.03})`
+      ctx.fillRect(rnd() * W, rnd() * H, 1 + rnd() * 2.5, 1 + rnd() * 2.5)
+    }
+    ctx.strokeStyle = 'rgba(120,100,75,0.08)'
+    ctx.lineWidth = 1.5
+    for (let i = 0; i <= 4; i++) {
+      const p = (i / 4) * W
+      ctx.beginPath()
+      ctx.moveTo(p, 0)
+      ctx.lineTo(p, H)
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.moveTo(0, p)
+      ctx.lineTo(W, p)
+      ctx.stroke()
+    }
+  })
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping
+  tex.repeat.set(11, 7.5)
+  return tex
+}
+
+// Texture de breadboard du modèle réel (mêmes trous et rails que l'inventaire).
+function breadboardTexture() {
+  const c = document.createElement('canvas')
+  c.width = 1024
+  c.height = 512
+  const ctx = c.getContext('2d')
+  ctx.fillStyle = '#e3d9c5'
+  ctx.fillRect(0, 0, 1024, 512)
+  ctx.fillStyle = '#c9bfa8'
+  ctx.fillRect(0, 236, 1024, 40)
+  ctx.strokeStyle = '#a99e88'
+  ctx.lineWidth = 5
+  ctx.beginPath()
+  ctx.moveTo(0, 236)
+  ctx.lineTo(1024, 236)
+  ctx.moveTo(0, 276)
+  ctx.lineTo(1024, 276)
+  ctx.stroke()
+  const rail = (y, color) => {
+    ctx.strokeStyle = color
+    ctx.lineWidth = 12
+    ctx.globalAlpha = 0.95
+    ctx.beginPath()
+    ctx.moveTo(12, y)
+    ctx.lineTo(1012, y)
+    ctx.stroke()
+    ctx.globalAlpha = 1
+  }
+  rail(40, '#c93a30')
+  rail(76, '#2259b4')
+  rail(436, '#c93a30')
+  rail(472, '#2259b4')
+  const hole = (x, y, r) => {
+    ctx.fillStyle = '#8b8069'
+    ctx.beginPath()
+    ctx.arc(x, y, r, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = '#564e3f'
+    ctx.beginPath()
+    ctx.arc(x, y, r * 0.55, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  for (let i = 0; i < 63; i++) {
+    const x = 22 + i * 15.8
+    for (const y of [40, 76, 436, 472]) hole(x, y, 5.6)
+    for (const y of [120, 144, 168, 192, 214, 298, 320, 344, 368, 392]) hole(x, y, 6.4)
+  }
+  ctx.fillStyle = '#655c4b'
+  ctx.font = 'bold 16px monospace'
+  ctx.textAlign = 'center'
+  for (let i = 0; i < 63; i += 5) {
+    ctx.fillText(String(i + 1), 22 + i * 15.8, 104)
+    ctx.fillText(String(i + 1), 22 + i * 15.8, 420)
+  }
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  t.anisotropy = 8
+  return t
+}
+
+function lcdTexture(lines) {
+  return canvasTexture(1024, 288, (ctx, W, H) => {
+    const g = ctx.createLinearGradient(0, 0, 0, H)
+    g.addColorStop(0, '#2a66ad')
+    g.addColorStop(0.55, '#2f6cb0')
+    g.addColorStop(1, '#245a9b')
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, W, H)
+    ctx.fillStyle = 'rgba(255,255,255,0.045)'
+    for (let y = 0; y < H; y += 6) ctx.fillRect(0, y, W, 1.3)
+    for (let x = 0; x < W; x += 6) ctx.fillRect(x, 0, 1.2, H)
+    ctx.fillStyle = '#f6fbff'
+    ctx.shadowColor = 'rgba(190,225,255,0.75)'
+    ctx.shadowBlur = 9
+    ctx.font = 'bold 62px monospace'
+    ctx.textBaseline = 'middle'
+    const list = Array.isArray(lines) && lines.length ? lines : ['PinPilot', 'Montage prêt']
+    ctx.fillText(String(list[0] || ''), 42, 92)
+    ctx.fillText(String(list[1] || ''), 42, 198)
+    ctx.shadowBlur = 0
+  })
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch])
+}
+
+function prepareModel(root, maxAniso) {
+  root.traverse((o) => {
+    if (!o.isMesh) return
+    o.castShadow = true
+    o.receiveShadow = true
+    const mats = Array.isArray(o.material) ? o.material : [o.material]
+    for (const m of mats) {
+      if (!m) continue
+      for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
+        const t = m[k]
+        if (t && 'anisotropy' in t) t.anisotropy = maxAniso
+      }
+    }
+  })
+}
+
+const mesh = (geo, material, x = 0, y = 0, z = 0) => {
+  const m = new THREE.Mesh(geo, material)
+  m.position.set(x, y, z)
+  m.castShadow = true
+  m.receiveShadow = true
+  return m
+}
+
+// Vues de caméra calculées à partir de l'emprise du montage.
+function computeViews(bounds) {
+  const min = new THREE.Vector3(...bounds.min)
+  const max = new THREE.Vector3(...bounds.max)
+  const center = min.clone().add(max).multiplyScalar(0.5)
+  const corners = []
+  for (let i = 0; i < 8; i++) {
+    corners.push(new THREE.Vector3(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z))
+  }
+  const vTan = Math.tan(THREE.MathUtils.degToRad(FOV / 2))
+  const hTan = vTan * BASE_ASPECT
+  const UP = new THREE.Vector3(0, 1, 0)
+  const fit = (dirArr) => {
+    const dir = new THREE.Vector3(...dirArr).normalize()
+    const right = new THREE.Vector3().crossVectors(UP, dir).normalize()
+    const up = new THREE.Vector3().crossVectors(dir, right).normalize()
+    let dist = 0
+    const v = new THREE.Vector3()
+    for (const c of corners) {
+      v.copy(c).sub(center)
+      const x = Math.abs(v.dot(right))
+      const y = Math.abs(v.dot(up))
+      const z = v.dot(dir)
+      dist = Math.max(dist, z + x / hTan, z + y / vTan)
+    }
+    dist *= 1.07
+    const pos = center.clone().addScaledVector(dir, dist)
+    return { pos: [pos.x, pos.y, pos.z], target: [center.x, center.y, center.z] }
+  }
+  return {
+    hero: fit([0.38, 0.56, 1]),
+    top: fit([0, 1, 0.12]),
+    side: fit([-1, 0.42, 0.18]),
+    iso: fit([0.65, 0.72, 0.65]),
+  }
+}
+
+export function createScene({ container, calloutLayer, projectId, steps = [], onFirstFrame, onContextLost, onWiringState }) {
+  const plan = buildProjectScene(projectId, steps)
+  if (!plan) return null
+  const gpu = probeGPU()
+  if (!gpu.ok) return null
+  const software = gpu.lowPower
+
+  const dpr = window.devicePixelRatio || 1
+  const fullRatio = Math.min(2, Math.max(1.5, dpr * 1.5))
+  let renderer = null
+  const attempts = [
+    { antialias: true, powerPreference: software ? 'default' : 'high-performance' },
+    { antialias: true, powerPreference: 'default' },
+    { antialias: false, powerPreference: 'default' },
+    { antialias: false, powerPreference: 'low-power' },
+  ]
+  for (const opts of attempts) {
+    try {
+      renderer = new THREE.WebGLRenderer(opts)
+      break
+    } catch {
+      /* essai suivant */
+    }
+  }
+  if (!renderer) return null
+
+  let ratio = software ? 1 : fullRatio
+  renderer.setPixelRatio(ratio)
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = THREE.PCFShadowMap
+  renderer.shadowMap.autoUpdate = false
+  renderer.toneMapping = THREE.ACESFilmicToneMapping
+  renderer.toneMappingExposure = 1.06
+  renderer.domElement.setAttribute('aria-hidden', 'true')
+  renderer.domElement.style.width = '100%'
+  renderer.domElement.style.height = '100%'
+  renderer.domElement.style.display = 'block'
+  container.appendChild(renderer.domElement)
+
+  renderer.domElement.addEventListener('webglcontextlost', (event) => {
+    event.preventDefault()
+    if (onContextLost) onContextLost()
+  })
+
+  const scene = new THREE.Scene()
+  scene.background = new THREE.Color(0xefebe4)
+  scene.fog = new THREE.Fog(0xefebe4, 26, 48)
+
+  const VIEWS = computeViews(plan.bounds)
+  const radius = 0.5 * Math.hypot(plan.bounds.max[0] - plan.bounds.min[0], plan.bounds.max[1] - plan.bounds.min[1], plan.bounds.max[2] - plan.bounds.min[2])
+
+  const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 140)
+  camera.position.set(...VIEWS.hero.pos)
+
+  const maxAniso = Math.min(software ? 4 : 8, renderer.capabilities.getMaxAnisotropy())
+
+  const controls = new OrbitControls(camera, renderer.domElement)
+  controls.enableDamping = true
+  controls.dampingFactor = 0.08
+  controls.enablePan = false
+  controls.minDistance = Math.max(1.8, Math.min(4, radius * 0.35))
+  controls.maxDistance = Math.max(32, radius * 5.5)
+  controls.minPolarAngle = 0.12
+  controls.maxPolarAngle = Math.PI * 0.49
+  controls.rotateSpeed = 0.8
+  controls.zoomSpeed = 0.9
+  controls.target.set(...VIEWS.hero.target)
+
+  // Environnement et lumières : mêmes réglages que la scène station-météo.
+  try {
+    const pmrem = new THREE.PMREMGenerator(renderer)
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+    scene.environmentIntensity = 0.85
+    pmrem.dispose()
+  } catch {
+    /* environnement facultatif */
+  }
+  scene.add(new THREE.HemisphereLight(0xfff6e8, 0x9a8a76, 0.62))
+  const key = new THREE.DirectionalLight(0xfff0dc, 2.5)
+  key.position.set(5, 12, 9)
+  key.castShadow = true
+  key.shadow.mapSize.set(software ? 1024 : 2048, software ? 1024 : 2048)
+  const shadowSpan = Math.max(9, radius * 1.15)
+  key.shadow.camera.left = -shadowSpan
+  key.shadow.camera.right = shadowSpan
+  key.shadow.camera.top = shadowSpan
+  key.shadow.camera.bottom = -shadowSpan
+  key.shadow.camera.near = 1
+  key.shadow.camera.far = 40
+  key.shadow.bias = -0.0004
+  key.shadow.normalBias = 0.02
+  scene.add(key)
+  const fill = new THREE.DirectionalLight(0xcfe0ff, 0.45)
+  fill.position.set(-8, 6, -7)
+  scene.add(fill)
+  const rim = new THREE.DirectionalLight(0xdfe9ff, 0.55)
+  rim.position.set(-4, 5, -10)
+  scene.add(rim)
+
+  // Tapis de travail clair.
+  const tableMat = new THREE.MeshStandardMaterial({ map: tableTexture(), roughness: 0.92 })
+  tableMat.userData.local = true
+  const table = new THREE.Mesh(new THREE.PlaneGeometry(48, 32), tableMat)
+  table.rotation.x = -Math.PI / 2
+  table.position.y = -0.004
+  table.receiveShadow = true
+  table.userData.noWireframe = true
+  scene.add(table)
+
+  /* ---------- Pièces et montage progressif ---------- */
+
+  const install = []
+  function addInstall(id, obj, step, lift) {
+    install.push({
+      id,
+      obj,
+      step: Math.max(0, step || 0),
+      pivot: obj.position.clone(),
+      base: obj.position.clone(),
+      lift,
+      shown: false,
+      active: false,
+      t: 0,
+      dur: 0.5,
+    })
+  }
+
+  // Arduino : repli procédural immédiat, remplacé par le modèle réel dès qu'il est prêt.
+  const arduinoGroup = new THREE.Group()
+  arduinoGroup.position.set(ARDUINO.x, 0, ARDUINO.z)
+  const unoFallback = buildPart('uno')
+  if (unoFallback) arduinoGroup.add(unoFallback)
+  scene.add(arduinoGroup)
+  addInstall('arduino', arduinoGroup, plan.arduinoStep, 0)
+
+  const breadboardGroup = new THREE.Group()
+  breadboardGroup.position.set(BB.x, 0, BB.z)
+  const bbFallback = buildPart('breadboard')
+  if (bbFallback) breadboardGroup.add(bbFallback)
+  scene.add(breadboardGroup)
+  addInstall('breadboard', breadboardGroup, plan.breadboardStep, 0)
+
+  // LCD (console de réflexe) : module procédural + écran personnalisé aux couleurs du projet.
+  let lcdGroup = null
+  if (plan.lcd) {
+    lcdGroup = new THREE.Group()
+    lcdGroup.position.set(LCD_CENTER.x, LCD_CENTER.y - 0.9, LCD_CENTER.z)
+    const lcdBase = buildPart('lcd')
+    if (lcdBase) lcdGroup.add(lcdBase)
+    const screenTex = lcdTexture(plan.lcd.lines)
+    const screenMat = new THREE.MeshPhysicalMaterial({
+      map: screenTex,
+      emissive: 0xffffff,
+      emissiveMap: screenTex,
+      emissiveIntensity: 0.38,
+      roughness: 0.16,
+      clearcoat: 1,
+      clearcoatRoughness: 0.06,
+    })
+    screenMat.userData.local = true
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(3.28, 0.96), screenMat)
+    screen.position.set(0, 0.93, 0.17)
+    screen.castShadow = false
+    screen.userData.noWireframe = true
+    lcdGroup.add(screen)
+    scene.add(lcdGroup)
+    addInstall('lcd', lcdGroup, plan.lcd.step, 0.9)
+  }
+
+  // Pièces procédurales du montage.
+  for (const part of plan.parts) {
+    const obj = buildPart(part.id)
+    if (!obj) continue
+    obj.position.set(...part.pos)
+    obj.rotation.y = part.rot || 0
+    prepareModel(obj, maxAniso)
+    if (part.id === 'led-rgb') {
+      obj.traverse((o) => {
+        if (o.isMesh && o.material && o.material.emissive) {
+          o.material.color.set(0x9a5cff)
+          o.material.emissive.set(0x8a3dff)
+          o.material.emissiveIntensity = 1.6
+          o.material.opacity = 0.92
+          o.material.needsUpdate = true
+        }
+      })
+    } else if (part.id.startsWith('led-')) {
+      obj.traverse((o) => {
+        if (o.isMesh && o.material && o.material.emissive) o.material.emissiveIntensity = 0.9
+      })
+    }
+    scene.add(obj)
+    const lift = part.id.startsWith('led-') ? 0.45 : part.id === 'resistor' ? 0.4 : /button|buzzer/.test(part.id) ? 0.6 : 0.8
+    addInstall(part.key, obj, part.step, lift)
+  }
+
+  // Modèles réels (Arduino et breadboard) en remplacement des replis procéduraux.
+  function replaceGroupChildren(group, child) {
+    while (group.children.length) group.remove(group.children[0])
+    group.add(child)
+    if (wireframe) {
+      child.traverse((o) => {
+        if (!o.isMesh || o.userData.noWireframe) return
+        const mats = Array.isArray(o.material) ? o.material : [o.material]
+        for (const m of mats) if (m && 'wireframe' in m) m.wireframe = true
+      })
+    }
+    dirty = true
+    renderer.shadowMap.needsUpdate = true
+    schedule()
+  }
+
+  let disposed = false
+  loadModel('arduino')
+    .then((model) => {
+      if (disposed) return
+      model.scale.setScalar(50)
+      prepareModel(model, maxAniso)
+      replaceGroupChildren(arduinoGroup, model)
+    })
+    .catch(() => {})
+
+  loadModel('breadboard')
+    .then((model) => {
+      if (disposed) return
+      const plate = new THREE.Group()
+      const bbTex = breadboardTexture()
+      bbTex.anisotropy = maxAniso
+      const meshes = []
+      // On collecte d'abord : déplacer un mesh pendant traverse() fausse la boucle.
+      model.traverse((o) => {
+        if (o.isMesh && o.material && o.material.name === 'Breadboard') meshes.push(o)
+      })
+      for (const o of meshes) {
+        o.material.map = bbTex
+        o.material.color.setHex(0xcdc0a6)
+        o.material.roughness = 0.9
+        o.material.metalness = 0
+        o.material.needsUpdate = true
+        plate.add(o)
+      }
+      if (!plate.children.length) return
+      plate.scale.set(50, 0.22 / 0.009, 50)
+      prepareModel(plate, maxAniso)
+      replaceGroupChildren(breadboardGroup, plate)
+    })
+    .catch(() => {})
+
+  // Pose d'une pièce en cours d'apparition : elle descend du dessus et grossit jusqu'à sa place.
+  function applyPop(it, k) {
+    const s = 0.001 + 0.999 * easeOutBack(k)
+    const lift = it.lift * (1 - easeOutCubic(k))
+    const { base, pivot, obj } = it
+    obj.scale.setScalar(s)
+    obj.position.set(pivot.x + (base.x - pivot.x) * s, pivot.y + (base.y - pivot.y) * s + lift, pivot.z + (base.z - pivot.z) * s)
+  }
+
+  function setInstalled(step, animateFrom = -1) {
+    let order = 0
+    for (const it of install) {
+      const show = it.step <= step
+      const animatable = it.lift > 0
+      if (!show) {
+        if (it.shown && animatable) {
+          it.obj.scale.setScalar(1)
+          it.obj.position.copy(it.base)
+        }
+        it.obj.visible = false
+        it.active = false
+        it.shown = false
+        continue
+      }
+      if (!it.shown) {
+        it.obj.visible = true
+        if (animateFrom >= 0 && it.step > animateFrom && animatable) {
+          it.active = true
+          it.t = -Math.min(0.3, order * 0.06)
+          order++
+          applyPop(it, 0)
+        }
+      }
+      it.shown = true
+    }
+    dirty = true
+    renderer.shadowMap.needsUpdate = true
+  }
+
+  function updatePops(dt) {
+    let active = false
+    let changed = false
+    for (const it of install) {
+      if (!it.active) continue
+      it.t += dt
+      if (it.t <= 0) {
+        active = true
+        continue
+      }
+      const k = Math.min(1, it.t / it.dur)
+      applyPop(it, k)
+      changed = true
+      if (k >= 1) {
+        it.active = false
+        it.obj.scale.setScalar(1)
+        it.obj.position.copy(it.base)
+      } else active = true
+    }
+    return { active, changed }
+  }
+
+  /* ---------- Fils ---------- */
+
+  const WIRE_RADIUS = 0.044
+  const WIRE_COUNT = (geo) => (geo.index ? geo.index.count : geo.attributes.position.count)
+
+  function buildWire(colorHex, points, step) {
+    const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.5)
+    const segs = Math.max(software ? 18 : 26, Math.round(curve.getLength() * 8))
+    const geo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS, software ? 8 : 12, false)
+    const material = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.3, metalness: 0.05, transparent: true, opacity: 1 })
+    material.userData.local = true
+    const group = new THREE.Group()
+    const tube = new THREE.Mesh(geo, material)
+    tube.castShadow = true
+    tube.renderOrder = 1
+    group.add(tube)
+
+    const baseColor = new THREE.Color(colorHex)
+    const glowMat = new THREE.MeshBasicMaterial({
+      color: baseColor.clone().lerp(new THREE.Color(0xffffff), 0.3),
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      toneMapped: false,
+    })
+    glowMat.userData.local = true
+    const glowGeo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS + 0.042, software ? 6 : 8, false)
+    const glow = new THREE.Mesh(glowGeo, glowMat)
+    glow.visible = false
+    glow.renderOrder = 2
+    glow.userData.noWireframe = true
+    group.add(glow)
+
+    const capGeo = new THREE.SphereGeometry(0.062, software ? 10 : 14, software ? 8 : 10)
+    const sleeveGeo = new THREE.CylinderGeometry(0.068, 0.068, 0.19, software ? 8 : 12, 1)
+    const up = new THREE.Vector3(0, 1, 0)
+    const endPartsOf = (atStart) => {
+      const p = atStart ? points[0] : points[points.length - 1]
+      const dir = curve.getTangentAt(atStart ? 0 : 1).normalize()
+      if (!atStart) dir.negate()
+      const cap = new THREE.Mesh(capGeo, material)
+      cap.position.set(p[0], p[1], p[2])
+      const sleeve = new THREE.Mesh(sleeveGeo, material)
+      sleeve.position.set(p[0], p[1], p[2]).addScaledVector(dir, 0.095)
+      sleeve.quaternion.setFromUnitVectors(up, dir)
+      sleeve.castShadow = true
+      group.add(cap, sleeve)
+      return [cap, sleeve]
+    }
+    const startParts = endPartsOf(true)
+    const endParts = endPartsOf(false)
+
+    group.userData = {
+      step,
+      materials: [material],
+      baseColor,
+      curve,
+      pts: points.map((p) => new THREE.Vector3(...p)),
+      tubes: [geo, glowGeo],
+      glow,
+      glowMat,
+      startParts,
+      endParts,
+    }
+    return group
+  }
+
+  const wires = plan.wires.map((w) => {
+    const g = buildWire(WIRE_HEX[w.color] ?? WIRE_HEX.yellow, w.points, w.step)
+    g.visible = false
+    scene.add(g)
+    return g
+  })
+
+  // Pointe lumineuse qui parcourt le fil pendant l'animation.
+  const tipHalo = new THREE.Mesh(
+    new THREE.SphereGeometry(0.105, 12, 8),
+    new THREE.MeshBasicMaterial({ color: 0xffe7a3, transparent: true, opacity: 0.4, depthWrite: false, toneMapped: false }),
+  )
+  const tipCore = new THREE.Mesh(new THREE.SphereGeometry(0.055, 14, 10), new THREE.MeshBasicMaterial({ color: 0xfff8e2, toneMapped: false }))
+  tipHalo.material.userData.local = true
+  tipCore.material.userData.local = true
+  tipHalo.renderOrder = 3
+  tipCore.renderOrder = 4
+  tipHalo.userData.noWireframe = true
+  tipCore.userData.noWireframe = true
+  const tip = new THREE.Group()
+  tip.add(tipHalo, tipCore)
+  tip.visible = false
+  scene.add(tip)
+
+  // Anneau orange qui entoure la broche ou le trou visé pendant l'animation.
+  const spotMat = new THREE.MeshBasicMaterial({ color: 0xe8552c, transparent: true, opacity: 0, depthTest: false, depthWrite: false, toneMapped: false })
+  spotMat.userData.local = true
+  const spot = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.016, 10, 40), spotMat)
+  spot.renderOrder = 5
+  spot.visible = false
+  spot.userData.noWireframe = true
+  scene.add(spot)
+
+  // Légendes HTML projetées sur la scène (une étape à la fois).
+  const calloutEls = []
+  const callouts = (plan.labels || []).map((l) => {
+    const el = document.createElement('div')
+    el.className = 'cad-callout'
+    el.innerHTML = `<span class="cad-callout__label">${escapeHtml(l.text)}</span><span class="cad-callout__line"></span><span class="cad-callout__dot"></span>`
+    if (calloutLayer) {
+      calloutLayer.appendChild(el)
+      calloutEls.push(el)
+    }
+    return { step: l.step, pos: new THREE.Vector3(...l.pos), el }
+  })
+
+  /* ---------- État et animation ---------- */
+
+  let currentStep = 0
+  let stepInit = false
+  let wireframe = false
+  let calloutsVisible = true
+  let camAnim = null
+  let wiring = null
+  let wireIn = null
+  let visible = true
+  let raf = 0
+  let dirty = true
+  let firstFrame = false
+  let lastTime = performance.now()
+
+  function schedule() {
+    if (!raf && !disposed) raf = requestAnimationFrame(loop)
+  }
+
+  let hiTimer = 0
+  function setRatio(next) {
+    if (next === ratio) return
+    ratio = next
+    renderer.setPixelRatio(ratio)
+    const w = container.clientWidth
+    const h = container.clientHeight
+    if (w && h) renderer.setSize(w, h, false)
+    dirty = true
+    schedule()
+  }
+  function motionStart() {
+    if (!software) return
+    if (hiTimer) {
+      window.clearTimeout(hiTimer)
+      hiTimer = 0
+    }
+    setRatio(1)
+  }
+
+  function animateCamera(view, dur = 0.9) {
+    motionStart()
+    camAnim = {
+      fromPos: camera.position.clone(),
+      toPos: new THREE.Vector3(...view.pos),
+      fromTarget: controls.target.clone(),
+      toTarget: new THREE.Vector3(...view.target),
+      t: 0,
+      dur,
+    }
+    schedule()
+  }
+  controls.addEventListener('start', () => {
+    camAnim = null
+    if (wiring) cancelWiring()
+    motionStart()
+  })
+  controls.addEventListener('change', schedule)
+
+  /* ---------- Animation de branchement (même chorégraphie que la scène station-météo) ---------- */
+
+  const W_CLOSE = new THREE.Vector3(0.5, 1.3, 1.05)
+  const WIRE_MIN_DISTANCE = controls.minDistance
+  const tmpPos = new THREE.Vector3()
+
+  function placeSpot(target) {
+    tmpPos.copy(camera.position).sub(target)
+    if (tmpPos.lengthSq() > 1e-6) tmpPos.normalize()
+    spot.position.copy(target).addScaledVector(tmpPos, 0.12)
+    spot.quaternion.copy(camera.quaternion)
+  }
+
+  function setWireGlow(w, active, boost = 0) {
+    const ud = w.userData
+    for (const m of ud.materials) {
+      m.opacity = active ? 1 : 0.22
+      m.depthWrite = active
+      m.emissive.copy(ud.baseColor)
+      m.emissiveIntensity = active ? 0.36 + boost : 0
+    }
+    ud.glow.visible = active
+    ud.glowMat.opacity = active ? 0.2 + boost : 0
+  }
+
+  function resetWireAnimState(w) {
+    const ud = w.userData
+    for (const geo of ud.tubes) geo.setDrawRange(0, Infinity)
+    for (const m of ud.startParts) {
+      m.visible = true
+      m.scale.setScalar(1)
+    }
+    for (const m of ud.endParts) {
+      m.visible = true
+      m.scale.setScalar(1)
+    }
+  }
+
+  function setWiringProgress(w, k) {
+    const frac = Math.max(0, Math.min(1, k))
+    for (const geo of w.userData.tubes) geo.setDrawRange(0, Math.floor((WIRE_COUNT(geo) * frac) / 3) * 3)
+    const done = frac >= 0.999
+    for (const m of w.userData.endParts) m.visible = done
+  }
+
+  function notifyWiring(playing, completed = false) {
+    if (onWiringState) onWiringState(playing, completed)
+  }
+
+  function canPlayWiring() {
+    return wires.some((w) => w.userData.step === currentStep)
+  }
+
+  /* ---------- Arrivée des fils de l'étape : le fil sort du départ puis vient se brancher ---------- */
+
+  const WIRE_IN = { lead: 0.16, stagger: 0.26, pop: 0.32 }
+
+  function wireInDuration(w) {
+    return Math.min(0.95, Math.max(0.55, 0.4 + w.userData.curve.getLength() * 0.065))
+  }
+
+  function cancelWireIn() {
+    if (!wireIn) return
+    wireIn = null
+    tip.visible = false
+  }
+
+  function startWireIn(list) {
+    if (!list.length) return
+    cancelWireIn()
+    const items = []
+    let at = WIRE_IN.lead
+    for (const w of list) {
+      items.push({ w, delay: at, dur: wireInDuration(w) })
+      at += WIRE_IN.stagger
+    }
+    let total = 0
+    for (const it of items) {
+      total = Math.max(total, it.delay + it.dur + WIRE_IN.pop)
+      const w = it.w
+      w.visible = false
+      resetWireAnimState(w)
+      setWireGlow(w, true)
+      setWiringProgress(w, 0)
+    }
+    wireIn = { items, t: 0, total }
+    dirty = true
+    schedule()
+  }
+
+  function updateWireIn(dt) {
+    const a = wireIn
+    if (!a) return
+    a.t += dt
+    let tipAt = null
+    for (const it of a.items) {
+      const w = it.w
+      const local = a.t - it.delay
+      if (local < 0) {
+        w.visible = false
+        continue
+      }
+      w.visible = true
+      const ud = w.userData
+      const k = Math.min(1, local / it.dur)
+      const e = easeInOut(k)
+      setWiringProgress(w, e)
+      const born = Math.min(1, local / 0.1)
+      const startPulse = 1 + 0.22 * Math.sin(Math.min(1, local / 0.36) * Math.PI)
+      const startScale = Math.max(0.001, born) * startPulse
+      for (const m of ud.startParts) m.scale.setScalar(startScale)
+      const after = local - it.dur
+      if (after >= 0) {
+        const p = Math.min(1, after / WIRE_IN.pop)
+        const endScale = after >= WIRE_IN.pop ? 1 : 0.55 + 0.45 * easeOutBack(p)
+        for (const m of ud.endParts) m.scale.setScalar(endScale)
+        setWireGlow(w, true, 0.34 * (1 - p))
+      } else {
+        for (const m of ud.endParts) m.scale.setScalar(1)
+        setWireGlow(w, true, 0.14 * Math.sin(k * Math.PI))
+      }
+      if (k < 1) tipAt = ud.curve.getPointAt(Math.max(0.001, Math.min(0.999, e)))
+    }
+    if (tipAt) {
+      tip.position.copy(tipAt)
+      tip.visible = true
+    } else {
+      tip.visible = false
+    }
+    if (a.t >= a.total) {
+      wireIn = null
+      tip.visible = false
+      renderer.shadowMap.needsUpdate = true
+    }
+    dirty = true
+    schedule()
+  }
+
+  /* ---------- Lecture « Voir le branchement » ---------- */
+
+  function cancelWiring() {
+    if (!wiring) return
+    wiring = null
+    tip.visible = false
+    spot.visible = false
+    controls.minDistance = WIRE_MIN_DISTANCE
+    for (const w of wires) {
+      resetWireAnimState(w)
+      setWireGlow(w, w.userData.step === currentStep)
+    }
+    notifyWiring(false)
+    dirty = true
+    schedule()
+  }
+
+  function finishWiring(completed) {
+    wiring = null
+    tip.visible = false
+    spot.visible = false
+    controls.minDistance = WIRE_MIN_DISTANCE
+    for (const w of wires) {
+      resetWireAnimState(w)
+      setWireGlow(w, w.userData.step === currentStep)
+    }
+    notifyWiring(false, completed)
+    dirty = true
+    schedule()
+  }
+
+  function playWiring() {
+    const list = wires.filter((w) => w.userData.step === currentStep)
+    if (!list.length) return false
+    cancelWireIn()
+    if (wiring) cancelWiring()
+    camAnim = null
+    motionStart()
+    const main = list[0]
+    const home = VIEWS.hero
+    for (const w of list) {
+      w.visible = true
+      resetWireAnimState(w)
+      setWireGlow(w, true)
+      setWiringProgress(w, 0)
+    }
+    controls.minDistance = 0.7
+    const pts = main.userData.pts
+    const focusOf = (p) => (p.y < 0.2 ? new THREE.Vector3(p.x, 0.235, p.z) : p.clone())
+    const start = focusOf(pts[0])
+    const end = focusOf(pts[pts.length - 1])
+    wiring = {
+      list,
+      main,
+      phase: 'zoom',
+      t: 0,
+      timing: { zoom: 0.95, dwell: 0.75, draw: 2.7, hold: 1.15, back: 0.95 },
+      fromPos: camera.position.clone(),
+      fromTarget: controls.target.clone(),
+      start,
+      end,
+      follow: start.clone(),
+      home: { pos: new THREE.Vector3(...home.pos), target: new THREE.Vector3(...home.target) },
+    }
+    tip.position.copy(start)
+    tip.visible = true
+    spot.position.copy(start)
+    spot.scale.setScalar(1)
+    spot.material.opacity = 0.9
+    spot.visible = true
+    notifyWiring(true)
+    dirty = true
+    schedule()
+    return true
+  }
+
+  function updateWiring(dt) {
+    const a = wiring
+    if (!a) return false
+    a.t += dt
+    const tm = a.timing
+    if (a.phase === 'zoom') {
+      const k = Math.min(1, a.t / tm.zoom)
+      const e = easeInOut(k)
+      camera.position.lerpVectors(a.fromPos, tmpPos.copy(a.start).add(W_CLOSE), e)
+      controls.target.lerpVectors(a.fromTarget, a.start, e)
+      placeSpot(a.start)
+      if (k >= 1) {
+        a.phase = 'dwell'
+        a.t = 0
+        motionStart()
+      }
+    } else if (a.phase === 'dwell') {
+      placeSpot(a.start)
+      const wave = (a.t / 0.7) % 1
+      spot.scale.setScalar(0.82 + 0.62 * wave)
+      spot.material.opacity = 0.95 * (1 - wave * 0.85)
+      const pulse = Math.sin(Math.min(1, a.t / tm.dwell) * Math.PI)
+      for (const w of a.list) {
+        for (const m of w.userData.startParts) m.scale.setScalar(1 + 0.4 * pulse)
+        setWireGlow(w, true, 0.3 * pulse)
+      }
+      if (a.t >= tm.dwell) {
+        for (const w of a.list) {
+          for (const m of w.userData.startParts) m.scale.setScalar(1)
+          setWireGlow(w, true)
+        }
+        spot.visible = false
+        a.phase = 'draw'
+        a.t = 0
+        a.follow.copy(a.start)
+      }
+    } else if (a.phase === 'draw') {
+      const k = Math.min(1, a.t / tm.draw)
+      const e = easeInOut(k)
+      for (const w of a.list) setWiringProgress(w, e)
+      const p = a.main.userData.curve.getPointAt(Math.max(0.001, Math.min(0.999, e)))
+      a.follow.copy(p)
+      controls.target.copy(p)
+      camera.position.copy(p).add(W_CLOSE)
+      tip.position.copy(p)
+      if (k >= 1) {
+        for (const w of a.list) setWiringProgress(w, 1)
+        tip.visible = false
+        a.phase = 'hold'
+        a.t = 0
+        a.holdFromPos = camera.position.clone()
+        a.holdFromTarget = controls.target.clone()
+        a.holdToTarget = a.end.clone()
+        a.holdToPos = a.end.clone().add(W_CLOSE)
+        spot.position.copy(a.end)
+        spot.scale.setScalar(1)
+        spot.material.opacity = 0.9
+        spot.visible = true
+      }
+    } else if (a.phase === 'hold') {
+      const k = Math.min(1, a.t / tm.hold)
+      const e = easeInOut(k)
+      camera.position.lerpVectors(a.holdFromPos, a.holdToPos, e)
+      controls.target.lerpVectors(a.holdFromTarget, a.holdToTarget, e)
+      placeSpot(a.end)
+      const wave = (a.t / 0.7) % 1
+      spot.scale.setScalar(0.82 + 0.62 * wave)
+      spot.material.opacity = 0.95 * (1 - wave * 0.85)
+      const pulse = Math.sin(k * Math.PI)
+      for (const w of a.list) {
+        for (const m of w.userData.endParts) m.scale.setScalar(1 + 0.45 * pulse)
+        setWireGlow(w, true, 0.38 * pulse)
+      }
+      if (k >= 1) {
+        spot.visible = false
+        for (const w of a.list) {
+          for (const m of w.userData.endParts) m.scale.setScalar(1)
+          setWireGlow(w, true)
+        }
+        a.phase = 'back'
+        a.t = 0
+        a.backFromPos = camera.position.clone()
+        a.backFromTarget = controls.target.clone()
+      }
+    } else if (a.phase === 'back') {
+      const k = Math.min(1, a.t / tm.back)
+      const e = easeInOut(k)
+      camera.position.lerpVectors(a.backFromPos, a.home.pos, e)
+      controls.target.lerpVectors(a.backFromTarget, a.home.target, e)
+      if (k >= 1) {
+        finishWiring(true)
+        return false
+      }
+    }
+    return true
+  }
+
+  /* ---------- Étapes ---------- */
+
+  function setCalloutVisibility() {
+    for (const c of callouts) c.el.classList.toggle('is-visible', calloutsVisible && c.step === currentStep)
+  }
+
+  function setStep(index) {
+    const next = Math.max(0, Math.min(Math.max(0, steps.length - 1), index))
+    const prev = currentStep
+    const first = !stepInit
+    const forward = stepInit && next > prev
+    cancelWireIn()
+    if (wiring) cancelWiring()
+    currentStep = next
+    stepInit = true
+    for (const w of wires) {
+      const s = w.userData.step
+      w.visible = s <= currentStep
+      resetWireAnimState(w)
+      setWireGlow(w, s === currentStep)
+    }
+    setCalloutVisibility()
+    setInstalled(currentStep, forward ? prev : -1)
+    if (first) {
+      camera.position.set(...VIEWS.hero.pos)
+      controls.target.set(...VIEWS.hero.target)
+      controls.update()
+      dirty = true
+    } else {
+      animateCamera(VIEWS.hero)
+    }
+    const incoming = wires.filter((w) => w.userData.step === currentStep)
+    if (incoming.length) startWireIn(incoming)
+    renderer.shadowMap.needsUpdate = true
+    dirty = true
+    schedule()
+  }
+
+  const proj = new THREE.Vector3()
+  function updateCallouts() {
+    if (!calloutsVisible || !calloutLayer) return
+    const w = container.clientWidth
+    const h = container.clientHeight
+    for (const c of callouts) {
+      if (c.step !== currentStep) continue
+      proj.copy(c.pos).project(camera)
+      const onScreen = proj.z < 1 && proj.x > -1.05 && proj.x < 1.05 && proj.y > -1.05 && proj.y < 1.05
+      c.el.style.left = `${(proj.x * 0.5 + 0.5) * w}px`
+      c.el.style.top = `${(-proj.y * 0.5 + 0.5) * h}px`
+      c.el.style.visibility = onScreen ? 'visible' : 'hidden'
+    }
+  }
+
+  function loop(now) {
+    raf = 0
+    if (disposed || !visible || document.hidden) return
+    const rawDt = (now - lastTime) / 1000
+    const dt = Math.min(0.05, rawDt)
+    lastTime = now
+    let needsRender = dirty
+    dirty = false
+    let animating = false
+    if (camAnim) {
+      camAnim.t += dt / camAnim.dur
+      const k = easeInOut(Math.min(1, camAnim.t))
+      camera.position.lerpVectors(camAnim.fromPos, camAnim.toPos, k)
+      controls.target.lerpVectors(camAnim.fromTarget, camAnim.toTarget, k)
+      if (camAnim.t >= 1) camAnim = null
+      else animating = true
+      needsRender = true
+    }
+    if (wiring) {
+      updateWiring(Math.min(0.25, rawDt))
+      needsRender = true
+      animating = true
+    }
+    if (wireIn) {
+      updateWireIn(Math.min(0.25, rawDt))
+      needsRender = true
+      animating = true
+    }
+    const moved = controls.update()
+    if (moved) needsRender = true
+    const pop = updatePops(dt)
+    if (pop.changed) {
+      needsRender = true
+      renderer.shadowMap.needsUpdate = true
+    }
+    const busy = animating || moved || pop.active
+    if (software && busy && ratio !== 1) setRatio(1)
+    if (needsRender) {
+      renderer.render(scene, camera)
+      updateCallouts()
+      if (!firstFrame) {
+        firstFrame = true
+        if (onFirstFrame) onFirstFrame()
+      }
+    }
+    if (busy) schedule()
+    else if (software && ratio !== fullRatio && !hiTimer) {
+      hiTimer = window.setTimeout(() => {
+        hiTimer = 0
+        if (!disposed) setRatio(fullRatio)
+      }, 140)
+    }
+  }
+
+  function resize() {
+    const w = container.clientWidth
+    const h = container.clientHeight
+    if (!w || !h) return
+    renderer.setSize(w, h, false)
+    camera.aspect = w / h
+    const baseHalf = Math.tan(THREE.MathUtils.degToRad(FOV / 2))
+    camera.fov = camera.aspect >= BASE_ASPECT ? FOV : Math.min(68, THREE.MathUtils.radToDeg(2 * Math.atan((baseHalf * BASE_ASPECT) / camera.aspect)))
+    camera.updateProjectionMatrix()
+    dirty = true
+    schedule()
+  }
+  const ro = new ResizeObserver(resize)
+  ro.observe(container)
+  resize()
+
+  const io = new IntersectionObserver(
+    (entries) => {
+      visible = entries[0] ? entries[0].isIntersecting : true
+      if (visible) {
+        lastTime = performance.now()
+        dirty = true
+        schedule()
+      }
+    },
+    { threshold: 0.02 },
+  )
+  io.observe(container)
+
+  const onVisibility = () => {
+    if (!document.hidden) {
+      lastTime = performance.now()
+      dirty = true
+      schedule()
+    }
+  }
+  document.addEventListener('visibilitychange', onVisibility)
+
+  /* ---------- API publique ---------- */
+
+  function setCamera(mode) {
+    if (wiring) cancelWiring()
+    const v = VIEWS[mode]
+    if (v) animateCamera(v)
+  }
+  function resetCamera() {
+    if (wiring) cancelWiring()
+    animateCamera(VIEWS.hero)
+  }
+  function zoomBy(delta) {
+    if (wiring) cancelWiring()
+    camAnim = null
+    const dir = camera.position.clone().sub(controls.target)
+    const dist = Math.max(controls.minDistance, Math.min(controls.maxDistance, dir.length() + delta))
+    camera.position.copy(controls.target).add(dir.setLength(dist))
+    controls.update()
+    dirty = true
+    schedule()
+  }
+  function toggleWireframe() {
+    wireframe = !wireframe
+    scene.traverse((obj) => {
+      if (!obj.isMesh || obj.userData.noWireframe) return
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material]
+      for (const m of mats) if (m && 'wireframe' in m) m.wireframe = wireframe
+    })
+    dirty = true
+    schedule()
+    return wireframe
+  }
+  function toggleCallouts() {
+    calloutsVisible = !calloutsVisible
+    if (calloutLayer) calloutLayer.style.display = calloutsVisible ? '' : 'none'
+    setCalloutVisibility()
+    dirty = true
+    schedule()
+    return calloutsVisible
+  }
+  function dispose() {
+    disposed = true
+    cancelAnimationFrame(raf)
+    if (hiTimer) window.clearTimeout(hiTimer)
+    ro.disconnect()
+    io.disconnect()
+    document.removeEventListener('visibilitychange', onVisibility)
+    controls.dispose()
+    scene.traverse((obj) => {
+      if (!obj.isMesh) return
+      obj.geometry?.dispose?.()
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material]
+      for (const m of mats) {
+        if (!m) continue
+        if (m.userData && m.userData.local) {
+          for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) m[k]?.dispose?.()
+          m.dispose()
+        }
+      }
+    })
+    for (const el of calloutEls) el.remove()
+    if (calloutLayer) calloutLayer.style.display = ''
+    renderer.dispose()
+    renderer.domElement.remove()
+  }
+
+  renderer.shadowMap.needsUpdate = true
+  schedule()
+
+  return { setStep, setCamera, resetCamera, zoomBy, playWiring, canPlayWiring, toggleWireframe, toggleCallouts, resize, dispose, lowPower: software }
+}

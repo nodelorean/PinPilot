@@ -9,7 +9,6 @@ import {
   partsById,
   kits,
   projects,
-  project,
   featuredPartIds,
   kitIdForOwned,
   analyzeIdeaText,
@@ -19,7 +18,7 @@ import {
 import { icons, logoMark } from './ui-art.js'
 import { answerQuestion, CHAT_SUGGESTIONS } from './chat.js'
 import { makeQrSvg } from './qr.js'
-import { writtenGuides } from './guides.js'
+import { writtenGuides, getGuide } from './guides.js'
 import {
   inventoryTemplate,
   partViewerTemplate,
@@ -39,13 +38,72 @@ const $ = (sel, root = document) => root.querySelector(sel)
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)]
 const STORAGE_KEY = 'pinpilot_v1'
 
+const DEFAULT_GUIDE_ID = 'station-meteo'
+
 const state = {
   tab: 'inventaire',
   owned: new Set(parts.map((p) => p.id)),
   customParts: [],
   selectedPartId: 'lcd',
+  activeGuideId: DEFAULT_GUIDE_ID,
+  progress: {},
   stepIndex: 0,
   validated: new Set(),
+}
+
+function activeGuide() {
+  return getGuide(state.activeGuideId) || getGuide(DEFAULT_GUIDE_ID)
+}
+
+function progressFor(id, create = false) {
+  const guide = getGuide(id)
+  if (!guide) return null
+  let prog = state.progress[id]
+  if (!prog && create) {
+    prog = { stepIndex: 0, validated: new Set() }
+    state.progress[id] = prog
+  }
+  return prog
+}
+
+// Le guide sélectionné devient le guide actif : on charge sa propre progression.
+function setActiveGuide(id) {
+  const guide = getGuide(id)
+  if (!guide) return null
+  state.activeGuideId = id
+  const prog = progressFor(id, true)
+  state.stepIndex = prog.stepIndex
+  state.validated = prog.validated
+  return guide
+}
+
+function syncProgress() {
+  const prog = progressFor(state.activeGuideId, true)
+  prog.stepIndex = state.stepIndex
+  prog.validated = state.validated
+}
+
+function bannerCtaLabel() {
+  const guide = activeGuide()
+  const prog = state.progress[guide.id]
+  const started = (prog?.validated.size || 0) > 0 || (prog?.stepIndex || 0) > 0
+  return `${started ? 'Reprendre' : 'Lancer'} ${guide.title}`
+}
+
+function updateBannerCta() {
+  const label = $('.banner__cta span')
+  if (label) label.textContent = bannerCtaLabel()
+}
+
+// Retrouve une progression sauvegardée pour un guide (bornée à ses étapes).
+function loadProgress(raw, guideId) {
+  const guide = getGuide(guideId)
+  if (!guide) return null
+  const src = raw && typeof raw === 'object' ? raw : {}
+  const stepIndex = Number.isInteger(src.stepIndex) ? Math.max(0, Math.min(guide.steps.length - 1, src.stepIndex)) : 0
+  const ids = new Set(guide.steps.map((s) => s.id))
+  const validated = new Set(Array.isArray(src.validated) ? src.validated.filter((id) => ids.has(id)) : [])
+  return { stepIndex, validated }
 }
 
 const views = {
@@ -54,6 +112,8 @@ const views = {
 }
 
 let scene = null
+let sceneWatchdog = 0
+let sceneToken = 0
 let wiringPlaying = false
 let wiringPlayed = false
 let guideReady = false
@@ -80,13 +140,24 @@ function loadState() {
     if (typeof data.selectedPartId === 'string' && knownParts.has(data.selectedPartId)) {
       state.selectedPartId = data.selectedPartId
     }
-    if (Number.isInteger(data.stepIndex)) {
-      state.stepIndex = Math.max(0, Math.min(project.steps.length - 1, data.stepIndex))
+    const legacy = { stepIndex: data.stepIndex, validated: data.validated }
+    if (data.progress && typeof data.progress === 'object') {
+      for (const p of projects) {
+        const src = data.progress[p.id]
+        if (src && typeof src === 'object') {
+          const loaded = loadProgress(src, p.id)
+          if (loaded) state.progress[p.id] = loaded
+        }
+      }
+      if (!state.progress[DEFAULT_GUIDE_ID] && (Number.isInteger(data.stepIndex) || Array.isArray(data.validated))) {
+        state.progress[DEFAULT_GUIDE_ID] = loadProgress(legacy, DEFAULT_GUIDE_ID)
+      }
+    } else if (Number.isInteger(data.stepIndex) || Array.isArray(data.validated)) {
+      // Migration de l'ancien format : la progression appartenait à la station météo.
+      state.progress[DEFAULT_GUIDE_ID] = loadProgress(legacy, DEFAULT_GUIDE_ID)
     }
-    if (Array.isArray(data.validated)) {
-      const ids = new Set(project.steps.map((s) => s.id))
-      state.validated = new Set(data.validated.filter((id) => ids.has(id)))
-    }
+    const savedGuide = typeof data.activeGuideId === 'string' && getGuide(data.activeGuideId) ? data.activeGuideId : DEFAULT_GUIDE_ID
+    setActiveGuide(savedGuide)
   } catch {
     /* stockage indisponible ou données abîmées : on garde l'état par défaut */
   }
@@ -94,12 +165,19 @@ function loadState() {
 
 function saveState() {
   try {
+    syncProgress()
+    const progress = {}
+    for (const [id, prog] of Object.entries(state.progress)) {
+      progress[id] = { stepIndex: prog.stepIndex, validated: [...prog.validated] }
+    }
     localStorage.setItem(
       STORAGE_KEY,
       JSON.stringify({
         owned: [...state.owned],
         customParts: state.customParts,
         selectedPartId: state.selectedPartId,
+        activeGuideId: state.activeGuideId,
+        progress,
         stepIndex: state.stepIndex,
         validated: [...state.validated],
       }),
@@ -127,6 +205,11 @@ function getView() {
     kitCount: parts.length + state.customParts.length,
     activeKitId: kitIdForOwned(state.owned),
     featuredPartIds,
+    activeGuideId: state.activeGuideId,
+    activeGuide: activeGuide(),
+    progress: state.progress,
+    stepIndex: state.stepIndex,
+    validated: state.validated,
   }
 }
 
@@ -190,6 +273,10 @@ function switchTab(name, after, instant = false) {
       window.requestAnimationFrame(() => {
         if (scene && scene.resize) scene.resize()
       })
+    } else if (name === 'inventaire') {
+      // La carte vedette et la bannière reflètent la progression du guide actif.
+      refreshKitsAndProjects()
+      updateBannerCta()
     }
     window.scrollTo(0, 0)
     if (typeof after === 'function') after()
@@ -397,21 +484,24 @@ let stepTimer = 0
 
 function ensureGuide() {
   if (guideReady) return
-  views.guide.innerHTML = guideShellTemplate()
+  const guide = activeGuide()
+  views.guide.innerHTML = guideShellTemplate(guide)
   guideReady = true
   renderProgress()
   renderStepPanel(false)
   updateHud()
-  initScene()
+  initScene(guide)
   syncScene()
 }
 
 function renderProgress() {
   const mount = $('#guide-progress')
   if (!mount) return
-  mount.innerHTML = progressTemplate(state)
+  const guide = activeGuide()
+  mount.innerHTML = progressTemplate({ guide, stepIndex: state.stepIndex, validated: state.validated })
   const badge = $('#nav-progress-badge')
-  if (badge) badge.textContent = `${state.validated.size}/${project.steps.length}`
+  if (badge) badge.textContent = `${state.validated.size}/${guide.steps.length}`
+  updateBannerCta()
   updatePillIndicator()
 }
 
@@ -419,8 +509,10 @@ function renderStepPanel(animate = true) {
   const mount = $('#step-mount')
   if (!mount) return
   const view = getView()
+  const guide = activeGuide()
   const update = () => {
     mount.innerHTML = stepPanelTemplate({
+      guide,
       stepIndex: state.stepIndex,
       owned: state.owned,
       partsMap: view.partsMap,
@@ -447,7 +539,7 @@ function updateHud() {
   const num = $('#hud-step-num')
   if (num) num.textContent = String(state.stepIndex + 1).padStart(2, '0')
   const legend = $('#hud-legend')
-  const step = project.steps[state.stepIndex]
+  const step = activeGuide().steps[state.stepIndex]
   if (legend) legend.textContent = (step && (step.hud || step.title)) || ''
   updateWiringButton()
 }
@@ -469,12 +561,31 @@ function updateWiringButton() {
   if (label) label.textContent = wiringPlaying ? 'Lecture…' : wiringPlayed && can ? 'Rejouer le branchement' : 'Voir le branchement'
 }
 
-function initScene() {
+function disposeScene() {
+  sceneToken += 1
+  window.clearTimeout(sceneWatchdog)
+  if (scene && typeof scene.dispose === 'function') {
+    try {
+      scene.dispose()
+    } catch {
+      /* scène déjà libérée */
+    }
+  }
+  scene = null
+  wiringPlaying = false
+  wiringPlayed = false
+}
+
+function initScene(guide = activeGuide()) {
   const container = $('#scene-container')
   if (!container) return
+  const guideId = guide.id
+  const token = sceneToken
   let fallbackShown = false
+  const alive = () => token === sceneToken && guideId === state.activeGuideId
 
   const setFallback = (on) => {
+    if (!alive()) return
     fallbackShown = on
     const fallback = $('#viewport-fallback')
     if (fallback) fallback.hidden = !on
@@ -487,16 +598,25 @@ function initScene() {
   }
 
   // Si la première image n'arrive pas (WebGL bloqué ou trop lent), on montre l'illustration de secours.
-  const watchdog = window.setTimeout(() => setFallback(true), 6000)
+  window.clearTimeout(sceneWatchdog)
+  const watchdog = window.setTimeout(() => setFallback(true), 8000)
+  sceneWatchdog = watchdog
 
-  import('./scene3d.js')
+  const loader = guideId === DEFAULT_GUIDE_ID ? import('./scene3d.js') : import('./scene3d-generic.js')
+  loader
     .then(({ createScene }) => {
+      if (!alive()) {
+        window.clearTimeout(watchdog)
+        return
+      }
       try {
         scene = createScene({
           container,
           calloutLayer: $('#callout-layer'),
-          steps: project.steps,
+          projectId: guideId,
+          steps: guide.steps,
           onFirstFrame: () => {
+            if (!alive()) return
             window.clearTimeout(watchdog)
             if (fallbackShown) setFallback(false)
           },
@@ -505,12 +625,13 @@ function initScene() {
             setFallback(true)
           },
           onWiringState: (playing, completed) => {
+            if (!alive()) return
             wiringPlaying = playing
             if (completed) wiringPlayed = true
             updateWiringButton()
           },
         })
-        if (scene) {
+        if (scene && alive()) {
           scene.setStep(state.stepIndex)
           scene.resize()
           updateWiringButton()
@@ -546,7 +667,7 @@ function scrollToGuideTop() {
 }
 
 function goToStep(index, force = false) {
-  const total = project.steps.length
+  const total = activeGuide().steps.length
   const next = Math.max(0, Math.min(total - 1, index))
   if (state.tab !== 'guide') return
   if (next === state.stepIndex && !force) return
@@ -564,7 +685,7 @@ function goToStep(index, force = false) {
 }
 
 function toggleValidated() {
-  const step = project.steps[state.stepIndex]
+  const step = activeGuide().steps[state.stepIndex]
   if (!step) return
   if (state.validated.has(step.id)) {
     state.validated.delete(step.id)
@@ -603,7 +724,7 @@ async function copyText(text) {
   }
 }
 
-async function copyCode(button, text = project.code) {
+async function copyCode(button, text = activeGuide().code) {
   const label = button.querySelector('span')
   const original = label ? label.textContent : ''
   const ok = await copyText(text)
@@ -638,6 +759,7 @@ function shareUrlForStep(step) {
   const url = new URL(window.location.href)
   url.hash = ''
   url.search = ''
+  if (state.activeGuideId !== DEFAULT_GUIDE_ID) url.searchParams.set('guide', state.activeGuideId)
   url.searchParams.set('etape', step.id)
   const host = window.location.hostname
   const local =
@@ -648,7 +770,7 @@ function shareUrlForStep(step) {
 function openShareModal() {
   if (!shareStepEnabled) return
   const dialog = $('#share-modal')
-  const step = project.steps[state.stepIndex]
+  const step = activeGuide().steps[state.stepIndex]
   if (!dialog || !step) return
   const { url, mode } = shareUrlForStep(step)
   dialog.dataset.url = url
@@ -675,13 +797,21 @@ function closeShareModal() {
   else dialog.removeAttribute('open')
 }
 
-function applyStepFromUrl() {
-  const raw = new URLSearchParams(window.location.search).get('etape')
+// Lien profond : ?guide=<id>&etape=<id ou numéro> ouvre directement le bon guide à cette étape.
+function applyUrlState() {
+  const params = new URLSearchParams(window.location.search)
+  const guideParam = params.get('guide')
+  if (guideParam && guideParam !== state.activeGuideId && getGuide(guideParam)) {
+    setActiveGuide(guideParam)
+    saveState()
+  }
+  const raw = params.get('etape')
   if (!raw) return
-  let idx = project.steps.findIndex((s) => s.id === raw)
+  const guide = activeGuide()
+  let idx = guide.steps.findIndex((s) => s.id === raw)
   if (idx < 0 && /^\d{1,2}$/.test(raw)) {
     const n = Number(raw)
-    if (n >= 1 && n <= project.steps.length) idx = n - 1
+    if (n >= 1 && n <= guide.steps.length) idx = n - 1
   }
   if (idx < 0) return
   state.stepIndex = idx
@@ -690,7 +820,7 @@ function applyStepFromUrl() {
 }
 
 function openGuideStep(stepId) {
-  const idx = project.steps.findIndex((s) => s.id === stepId)
+  const idx = activeGuide().steps.findIndex((s) => s.id === stepId)
   if (idx < 0) return
   if (state.tab === 'guide') goToStep(idx, true)
   else switchTab('guide', () => goToStep(idx, true))
@@ -724,7 +854,7 @@ function renderWrittenGuide(scrollTop = true) {
   if (card && scrollTop) card.scrollTop = 0
 }
 
-function openProjectGuide(id) {
+function openProjectApercu(id) {
   const projectItem = projects.find((p) => p.id === id)
   const guide = writtenGuides[id]
   if (!projectItem || !guide || !wgDialog) return
@@ -739,6 +869,46 @@ function openProjectGuide(id) {
   }
   const closeBtn = $('[data-action="close-project-guide"]', wgDialog)
   if (closeBtn) closeBtn.focus()
+}
+
+// Sélectionne un guide du catalogue : il devient le guide actif (carte vedette + onglet Guide 3D)
+// et sa progression propre est restaurée.
+function selectGuide(id, { switchTo = true, stepId = null } = {}) {
+  const guide = getGuide(id)
+  if (!guide) return
+  syncProgress()
+  const changed = state.activeGuideId !== id
+  state.activeGuideId = id
+  const prog = progressFor(id, true)
+  state.stepIndex = prog.stepIndex
+  state.validated = prog.validated
+  if (stepId) {
+    const idx = guide.steps.findIndex((s) => s.id === stepId)
+    if (idx >= 0) state.stepIndex = idx
+  }
+  saveState()
+  closeProjectGuide()
+  if (changed) {
+    window.clearTimeout(stepTimer)
+    disposeScene()
+    guideReady = false
+    wgState.projectId = null
+    if (views.guide) views.guide.innerHTML = ''
+    refreshKitsAndProjects()
+    updateBannerCta()
+    const badge = $('#nav-progress-badge')
+    if (badge) badge.textContent = `${state.validated.size}/${guide.steps.length}`
+  }
+  if (!switchTo) {
+    if (state.tab === 'guide') ensureGuide()
+    return
+  }
+  if (state.tab === 'guide') {
+    ensureGuide()
+    window.scrollTo(0, 0)
+  } else {
+    switchTab('guide')
+  }
 }
 
 function closeProjectGuide() {
@@ -775,7 +945,7 @@ let chatBusy = false
 let chatTimer = 0
 
 function chatContext() {
-  return { stepIndex: state.stepIndex, validated: state.validated, owned: state.owned }
+  return { stepIndex: state.stepIndex, validated: state.validated, owned: state.owned, guide: activeGuide() }
 }
 
 function scrollChatToEnd() {
@@ -901,15 +1071,17 @@ document.addEventListener('click', (event) => {
     else if (action === 'analyze-idea') analyzeIdea()
     else if (action === 'inspire-me') inspireMe()
     else if (action === 'launch-guide' || action === 'resume-guide') switchTab('guide')
-    else if (action === 'open-project-guide') openProjectGuide(actionEl.dataset.project)
+    else if (action === 'open-project-guide') selectGuide(actionEl.dataset.project)
+    else if (action === 'open-project-apercu') openProjectApercu(actionEl.dataset.project)
     else if (action === 'close-project-guide') closeProjectGuide()
     else if (action === 'wg-tab') {
       const nextTab = actionEl.dataset.tab
       wgState.tab = nextTab === 'code' || nextTab === 'apercu' ? nextTab : 'etapes'
       renderWrittenGuide()
     } else if (action === 'wg-start') {
-      wgState.tab = 'etapes'
-      renderWrittenGuide()
+      const id = wgState.projectId
+      closeProjectGuide()
+      selectGuide(id)
     } else if (action === 'wg-prev') {
       wgState.stepIndex -= 1
       renderWrittenGuide()
@@ -1040,11 +1212,11 @@ $$('.tab__icon').forEach((el) => {
   el.innerHTML = icons[el.dataset.icon] || ''
 })
 const progressBadge = $('#nav-progress-badge')
-if (progressBadge) progressBadge.textContent = `${state.validated.size}/${project.steps.length}`
+if (progressBadge) progressBadge.textContent = `${state.validated.size}/${activeGuide().steps.length}`
 renderInventory()
 updateTabs()
 window.requestAnimationFrame(updatePillIndicator)
 if (document.fonts && document.fonts.ready) {
   document.fonts.ready.then(updatePillIndicator)
 }
-applyStepFromUrl()
+applyUrlState()

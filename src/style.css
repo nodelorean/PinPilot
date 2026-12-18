@@ -1859,12 +1859,81 @@ svg {
 
 .project-card__footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   margin-top: 6px;
   padding-top: 12px;
   border-top: 1px solid var(--line-soft);
+}
+
+/* Aperçu 3D (image) sur les cartes de montage du catalogue */
+.project-card__preview {
+  position: relative;
+  aspect-ratio: 3 / 2;
+  margin: 2px 0 4px;
+  overflow: hidden;
+  border: 1px solid var(--line-soft);
+  border-radius: 14px;
+  background:
+    radial-gradient(circle at 70% 20%, #fffdf7, transparent 60%),
+    linear-gradient(150deg, #f0eadc, #e4dccb);
+}
+
+.project-card__preview.is-missing {
+  display: none;
+}
+
+.project-card__preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.5s var(--ease);
+}
+
+.project-card:hover .project-card__preview img {
+  transform: scale(1.035);
+}
+
+.project-card__preview-tag {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border: 1px solid rgba(255, 253, 248, 0.22);
+  border-radius: 999px;
+  background: rgba(20, 32, 27, 0.8);
+  backdrop-filter: blur(6px);
+  color: #fbf7ec;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.project-card__preview-tag svg {
+  width: 12px;
+  height: 12px;
+}
+
+.project-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.project-card__hint {
+  max-width: 46ch;
+  font-size: 0.72rem;
+  line-height: 1.5;
+  color: #9fb2a7;
 }
 
 .project-card__time {
@@ -2062,6 +2131,554 @@ svg {
 .led-dot--red {
   background: #e0625a;
   box-shadow: 0 0 8px rgba(224, 98, 90, 0.65);
+}
+
+.led-dot--blue {
+  background: #7db6ff;
+  box-shadow: 0 0 8px rgba(125, 182, 255, 0.75);
+}
+
+.led-dot--rgb {
+  background: conic-gradient(from 0deg, #ff5f6d, #ffc371, #8dff8a, #5fd4ff, #b388ff, #ff5f6d);
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.55);
+}
+
+/* Aperçu animé du guide actif : écran, afficheur, servo, LED selon le montage */
+.project-card__screen.featured-preview {
+  align-items: center;
+  width: 100%;
+  justify-content: center;
+  gap: 12px;
+  padding: 22px 18px;
+  overflow: hidden;
+  border: 1px solid rgba(251, 247, 236, 0.12);
+  border-radius: 20px;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(240, 183, 60, 0.12), transparent 62%),
+    rgba(8, 16, 12, 0.35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.featured-preview .project-card__screen-note {
+  max-width: 32ch;
+  line-height: 1.55;
+}
+
+.featured-preview .led-dot {
+  width: 10px;
+  height: 10px;
+  animation-duration: 4s;
+  animation-iteration-count: infinite;
+  animation-timing-function: ease-in-out;
+}
+
+.seg-mock {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  max-width: 246px;
+  padding: 18px 14px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 13px;
+  background: linear-gradient(160deg, #1a1512, #0d0a08);
+  box-shadow: 0 20px 36px -20px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.seg-mock__digits {
+  font-family: var(--font-mono);
+  font-size: clamp(2.1rem, 4.4vw, 2.8rem);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  line-height: 1;
+  color: #ffb35c;
+  text-shadow: 0 0 12px rgba(255, 140, 50, 0.75), 0 0 32px rgba(255, 110, 30, 0.4);
+  animation: segGlow 3.2s ease-in-out infinite;
+}
+
+.dial-mock {
+  position: relative;
+  width: 156px;
+  height: 98px;
+  overflow: hidden;
+  border: 1px solid rgba(251, 247, 236, 0.14);
+  border-radius: 14px 14px 10px 10px;
+  background:
+    radial-gradient(circle at 50% 100%, rgba(240, 183, 60, 0.16), transparent 62%),
+    linear-gradient(160deg, #22382e, #14201b);
+  box-shadow: 0 18px 30px -20px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.dial-mock__arc {
+  position: absolute;
+  left: 50%;
+  bottom: -48px;
+  width: 132px;
+  height: 132px;
+  margin-left: -66px;
+  border: 2px dashed rgba(251, 247, 236, 0.25);
+  border-radius: 50%;
+}
+
+.dial-mock__needle {
+  position: absolute;
+  left: 50%;
+  bottom: 9px;
+  width: 3px;
+  height: 44px;
+  margin-left: -1.5px;
+  border-radius: 3px;
+  background: linear-gradient(to top, #f0b73c, #fff1cc);
+  box-shadow: 0 0 10px rgba(240, 183, 60, 0.7);
+  transform-origin: 50% 100%;
+  animation: servoDial 4.8s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+}
+
+.dial-mock::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 11px;
+  height: 11px;
+  margin-left: -5.5px;
+  border-radius: 50%;
+  background: #f0b73c;
+  box-shadow: 0 0 0 3px rgba(20, 32, 27, 0.9);
+}
+
+.dial-mock__min,
+.dial-mock__max {
+  position: absolute;
+  bottom: 7px;
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  font-weight: 700;
+  color: #9fb2a7;
+}
+
+.dial-mock__min {
+  left: 10px;
+}
+
+.dial-mock__max {
+  right: 10px;
+}
+
+.fan-mock {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 112px;
+  height: 112px;
+  border: 1px solid rgba(251, 247, 236, 0.14);
+  border-radius: 50%;
+  background: radial-gradient(circle, #2a4437, #14201b 72%);
+  box-shadow: 0 18px 30px -20px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.fan-mock__blades {
+  width: 72%;
+  height: 72%;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    rgba(240, 183, 60, 0.92) 0 16deg,
+    transparent 16deg 90deg,
+    rgba(240, 183, 60, 0.92) 90deg 106deg,
+    transparent 106deg 180deg,
+    rgba(240, 183, 60, 0.92) 180deg 196deg,
+    transparent 196deg 270deg,
+    rgba(240, 183, 60, 0.92) 270deg 286deg,
+    transparent 286deg 360deg
+  );
+  -webkit-mask: radial-gradient(circle, transparent 22%, #000 24%);
+  mask: radial-gradient(circle, transparent 22%, #000 24%);
+  animation: fanSpin 1.1s linear infinite;
+}
+
+.fan-mock__hub {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fbf7ec;
+  box-shadow: 0 0 0 4px #14201b, 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+.waves-mock {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 126px;
+  height: 62px;
+}
+
+.waves-mock span {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border: 2px solid rgba(240, 183, 60, 0.9);
+  border-radius: 50%;
+  opacity: 0;
+  animation: radarWave 2.4s ease-out infinite;
+}
+
+.waves-mock span:nth-child(2) {
+  animation-delay: 0.8s;
+}
+
+.waves-mock span:nth-child(3) {
+  animation-delay: 1.6s;
+}
+
+/* Séquences des LED selon le montage actif */
+.featured-preview--station-meteo .led-dot--green {
+  animation: softPulse 3.2s ease-in-out infinite;
+}
+
+.featured-preview--station-meteo .led-dot--yellow,
+.featured-preview--station-meteo .led-dot--red {
+  opacity: 0.24;
+  box-shadow: none;
+}
+
+.featured-preview--feu .led-dot--green {
+  animation: feuGreen 6s linear infinite;
+}
+
+.featured-preview--feu .led-dot--yellow {
+  animation: feuYellow 6s linear infinite;
+}
+
+.featured-preview--feu .led-dot--red {
+  animation: feuRed 6s linear infinite;
+}
+
+.featured-preview--gyrophare .led-dot--red {
+  animation: blinkHard 0.5s linear infinite;
+}
+
+.featured-preview--gyrophare .led-dot--yellow {
+  animation: blinkHard 0.5s linear 0.25s infinite;
+}
+
+.featured-preview--compteur-binaire .led-dot--green {
+  animation: bit0 4s steps(1) infinite;
+}
+
+.featured-preview--compteur-binaire .led-dot--yellow {
+  animation: bit1 8s steps(1) infinite;
+}
+
+.featured-preview--compteur-binaire .led-dot--red {
+  animation: bit2 16s steps(1) infinite;
+}
+
+.featured-preview--radar .led-dot--red {
+  animation: blinkHard 0.9s linear infinite;
+}
+
+.featured-preview--boite-musique .led-dot--red {
+  animation: notePulse 1.5s linear infinite;
+}
+
+.featured-preview--boite-musique .led-dot--green {
+  animation: notePulse 1.5s linear 0.5s infinite;
+}
+
+.featured-preview--boite-musique .led-dot--blue {
+  animation: notePulse 1.5s linear 1s infinite;
+}
+
+.featured-preview--veilleuse .led-dot--blue {
+  animation: breathe 4.5s ease-in-out infinite;
+}
+
+.featured-preview--thermo-appoint .led-dot--blue {
+  animation: coldBlue 6s ease-in-out infinite;
+}
+
+.featured-preview--thermo-appoint .led-dot--red {
+  animation: hotRed 6s ease-in-out infinite;
+}
+
+.featured-preview--lampe-rgb .led-dot--rgb {
+  animation: rgbHue 5s linear infinite;
+}
+
+.featured-preview--compteur .led-dot--red,
+.featured-preview--console-lcd .led-dot--green {
+  animation: countPulse 2.4s ease-out infinite;
+}
+
+.featured-preview--minuteur .led-dot--red {
+  animation: blinkHard 1.4s ease-in-out infinite;
+}
+
+.featured-preview--ventilateur .led-dot--green {
+  animation: fanGreen 8s ease-in-out infinite;
+}
+
+.featured-preview--ventilateur .led-dot--red {
+  animation: fanRed 8s ease-in-out infinite;
+}
+
+.featured-preview--console-lcd .lcd-mock__screen span:last-child {
+  animation: lcdPop 2.4s ease-out infinite;
+}
+
+@keyframes segGlow {
+  0%,
+  100% {
+    opacity: 0.86;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes softPulse {
+  0%,
+  100% {
+    opacity: 0.85;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes blinkHard {
+  0%,
+  44% {
+    opacity: 1;
+  }
+  50%,
+  94% {
+    opacity: 0.16;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes feuGreen {
+  0%,
+  42% {
+    opacity: 1;
+  }
+  48%,
+  100% {
+    opacity: 0.22;
+  }
+}
+
+@keyframes feuYellow {
+  0%,
+  44%,
+  64%,
+  100% {
+    opacity: 0.22;
+  }
+  48%,
+  60% {
+    opacity: 1;
+  }
+}
+
+@keyframes feuRed {
+  0%,
+  64%,
+  100% {
+    opacity: 0.22;
+  }
+  68%,
+  94% {
+    opacity: 1;
+  }
+}
+
+@keyframes bit0 {
+  0%,
+  49.9% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0.16;
+  }
+}
+
+@keyframes bit1 {
+  0%,
+  24.9% {
+    opacity: 0.16;
+  }
+  25%,
+  49.9% {
+    opacity: 1;
+  }
+  50%,
+  74.9% {
+    opacity: 0.16;
+  }
+  75%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes bit2 {
+  0%,
+  49.9% {
+    opacity: 0.16;
+  }
+  50%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes notePulse {
+  0%,
+  33% {
+    opacity: 1;
+  }
+  34%,
+  100% {
+    opacity: 0.2;
+  }
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    opacity: 0.22;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes coldBlue {
+  0%,
+  45% {
+    opacity: 1;
+  }
+  52%,
+  92% {
+    opacity: 0.2;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes hotRed {
+  0%,
+  45%,
+  100% {
+    opacity: 0.2;
+  }
+  52%,
+  90% {
+    opacity: 1;
+  }
+}
+
+@keyframes rgbHue {
+  to {
+    filter: hue-rotate(360deg);
+  }
+}
+
+@keyframes countPulse {
+  0%,
+  14% {
+    opacity: 1;
+  }
+  45%,
+  82% {
+    opacity: 0.24;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes fanGreen {
+  0%,
+  42% {
+    opacity: 1;
+  }
+  48%,
+  92% {
+    opacity: 0.2;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes fanRed {
+  0%,
+  42%,
+  100% {
+    opacity: 0.2;
+  }
+  48%,
+  90% {
+    opacity: 1;
+  }
+}
+
+@keyframes lcdPop {
+  0%,
+  100% {
+    opacity: 0.75;
+  }
+  20%,
+  70% {
+    opacity: 1;
+  }
+}
+
+@keyframes servoDial {
+  0%,
+  8% {
+    transform: rotate(-68deg);
+  }
+  30% {
+    transform: rotate(10deg);
+  }
+  46% {
+    transform: rotate(62deg);
+  }
+  62% {
+    transform: rotate(-20deg);
+  }
+  78% {
+    transform: rotate(68deg);
+  }
+  100% {
+    transform: rotate(-68deg);
+  }
+}
+
+@keyframes fanSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes radarWave {
+  0% {
+    transform: scale(0.5);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(4.2);
+    opacity: 0;
+  }
 }
 
 /* ---------- Guide 3D ---------- */

@@ -2,7 +2,7 @@
 
 **L'atelier de montage électronique sans soudure, guidé pas à pas.**
 
-PinPilot est un site web interactif qui aide à monter des projets d'électronique avec les composants que tu possèdes déjà. Pas de soudure, pas de compte : tu choisis ton kit, tu coches ton matériel, tu décris une idée, puis tu suis un guide clair qui montre quel fil brancher où, avec pour chaque montage un guide pas à pas et le code Arduino commenté — et une vue 3D interactive pour le projet vedette.
+PinPilot est un site web interactif qui aide à monter des projets d'électronique avec les composants que tu possèdes déjà. Pas de soudure, pas de compte : tu choisis ton kit, tu coches ton matériel, tu décris une idée, puis tu suis un guide clair qui montre quel fil brancher où : les 14 montages du catalogue ont chacun leur guide 3D pas à pas animé et leur code Arduino commenté.
 
 Le projet de démonstration est prévu pour le kit **ELEGOO UNO R3 Super Starter Kit**.
 
@@ -18,11 +18,12 @@ Le projet de démonstration est prévu pour le kit **ELEGOO UNO R3 Super Starter
 - **Fiche pièce** : un clic sur une carte affiche la pièce en grand dans une visionneuse 3D interactive (on la fait tourner en la faisant glisser), la description, la quantité dans le kit et la présence dans ton inventaire. La visionneuse n'est chargée qu'au premier clic pour ne pas ralentir l'inventaire.
 - **Vérifier une idée** : tu décris ton projet en une phrase. PinPilot cherche le projet le plus proche dans son catalogue local et indique les pièces nécessaires, celles que tu as et celles qui manquent.
 - **Inspire-moi** : un clic propose jusqu'à quatre projets réalisables uniquement avec les pièces cochées.
-- **Montages compatibles** : le projet vedette (avec aperçu de l'écran LCD et code couleur des LED) et 13 autres idées de montages — feu tricolore, gyrophare, compteur binaire à 3 LED, radar de recul, boîte à musique, bras articulé au joystick, veilleuse automatique, thermomètre d'appoint, lampe d'ambiance télécommandée, compteur de passages, minuteur de cuisine, ventilateur thermo-contrôlé et mini console de réflexe. Chaque carte affiche son niveau, sa durée, les pièces nécessaires avec « Voir le matériel », un badge « Compatible » ou « Manque N pièce(s) » calculé en direct et un bouton « Ouvrir le guide ». Chaque montage a son guide pas à pas complet : aperçu 3D du résultat, catégorie, utilité, notions d'électronique apprises, câblage broche à broche, étapes à vérifier, dépannage et code Arduino. Trois idées simples (feu tricolore, gyrophare, compteur binaire) marchent aussi avec le kit Découverte Minimal.
+- **Montages compatibles** : les 14 guides — station météo, feu tricolore, gyrophare, compteur binaire à 3 LED, radar de recul, boîte à musique, bras articulé au joystick, veilleuse automatique, thermomètre d'appoint, lampe d'ambiance télécommandée, compteur de passages, minuteur de cuisine, ventilateur thermo-contrôlé et mini console de réflexe. Le **guide actif** (la station météo au départ, ou le dernier guide sélectionné) s'affiche en grand en tête de grille avec un aperçu animé du montage : écran LCD, afficheur 7 segments, LED qui clignotent ou changent de couleur selon le projet, aiguille du servo, ventilateur… Les autres cartes montrent un **aperçu 3D** du montage fini, le niveau, la durée, les pièces nécessaires avec « Voir le matériel », un badge « Compatible » ou « Manque N pièce(s) » calculé en direct, un bouton « Aperçu » (fiche détaillée du projet) et un bouton « Ouvrir le guide 3D ». Un clic sur « Ouvrir le guide 3D » fait de ce montage le guide actif : la carte vedette change, l'onglet « Guide de montage 3D » passe sur ce guide et le choix est conservé à la prochaine visite. Trois idées simples (feu tricolore, gyrophare, compteur binaire) marchent aussi avec le kit Découverte Minimal.
 
 ### Onglet 2 — Guide de montage 3D
 
-- **Progression sur 33 étapes** : barre de progression, pourcentage, stepper cliquable et badge dans l'onglet. Les boutons Précédent / Suivant et « Valider l'étape » enregistrent ton avancement.
+- **Guide actif** : l'onglet affiche le guide sélectionné (la station météo par défaut, ou n'importe lequel des 13 autres montages). En-tête, progression, code Arduino et scène 3D suivent ce guide ; chaque guide garde sa propre progression (étape en cours et étapes validées) dans le navigateur.
+- **Progression** : barre de progression, pourcentage, stepper cliquable et badge dans l'onglet (33 étapes pour la station météo, 6 à 12 étapes pour les autres montages). Les boutons Précédent / Suivant et « Valider l'étape » enregistrent ton avancement.
 - **Vue 3D interactive** : l'Arduino Uno, la breadboard 830 points, l'écran LCD 1602 et les LED sont de vrais modèles 3D (GLB) intégrés au site et chargés automatiquement à l'ouverture du guide. Le potentiomètre, le DHT11, le HC-SR04, les résistances et les fils colorés de chaque étape sont modélisés par le code (les mêmes pièces servent aux vignettes de l'inventaire). Éclairage avec reflets d'environnement, ombres 2048 px, tapis de travail texturé et fils plus ronds. Les pièces procédurales ont des matériaux réalistes : circuits imprimés dessinés (pistes, pastilles dorées, sérigraphie), plastiques vernis, métaux brossés, LED à collerette avec armature interne visible, composants traversants détaillés. Si un modèle ne charge pas, une version simplifiée prend le relais.
   - Orbite au glisser, zoom à la molette ou avec les boutons + / −.
   - Caméras **HERO**, **TOP**, **SIDE**, **ISO**, vue conseillée à chaque étape et bouton **Reset vue**.
@@ -30,20 +31,19 @@ Le projet de démonstration est prévu pour le kit **ELEGOO UNO R3 Super Starter
   - Les fils de l'étape courante sont plus épais et colorés, entourés d'un halo lumineux, avec un embout de connecteur à chaque bout ; ceux des étapes précédentes restent visibles en transparence, les suivants sont masqués.
   - À chaque changement d'étape, les nouveaux fils se branchent sous les yeux : le fil sort de son point de départ, avance jusqu'à la broche ou au trou d'arrivée avec une pointe lumineuse en tête, puis le connecteur d'arrivée se pose.
   - Bouton **Voir le branchement** : la caméra zoome de très près sur la broche de départ, marquée par un anneau orange et une pointe lumineuse posés sur le point exact. Le fil se trace ensuite jusqu'à la broche ou le trou d'arrivée, la caméra suit la pointe, puis s'arrête en gros plan sur l'arrivée (anneau qui pulse, connecteur qui s'illumine) avant de revenir à la vue de l'étape. Rejouable à volonté (**Rejouer le branchement**).
+- **Scène 3D des 13 autres montages** : même expérience animée que la station météo — Arduino Uno et breadboard réels (GLB), pièces détaillées de `parts3d.js` (afficheur 7 segments, circuit 74HC595, relais, servomoteur, moteur, buzzer, DHT11, HC-SR04, joystick, récepteur infrarouge, LED RVB, bouton, photorésistance, résistances), montage progressif pièce par pièce, fils qui se tracent avec une pointe lumineuse, bouton **Voir le branchement** (zoom sur la broche de départ, tracé suivi par la caméra, arrivée en gros plan, retour à la vue d'ensemble), caméras HERO / TOP / SIDE / ISO, filaire, légendes, zoom et « Reset vue ». Les 222 fils des 13 guides sont résolus automatiquement vers les broches, rails et pattes des composants.
 - **Détail de l'étape** : instructions concrètes, tableau de câblage broche par broche avec la couleur de fil recommandée, pièces requises (signalées si elles manquent dans ton inventaire), points à vérifier, astuce et dépannage rapide.
-- **Code Arduino** : le code C++ complet et commenté, les bibliothèques à installer et un bouton pour copier le code.
+- **Code Arduino** : le code C++ complet et commenté du guide actif, les bibliothèques à installer quand il en faut (DHT sensor library, Adafruit Unified Sensor, Servo, LiquidCrystal) et un bouton pour copier le code. Les montages à afficheur 4 chiffres utilisent le circuit 74HC595 du kit ; les autres tiennent dans le cœur d'Arduino, sans bibliothèque.
 
-### Guides pas à pas des 13 montages du catalogue
+### Fiches « Aperçu » des 13 autres montages
 
-- **Un guide complet par montage** : les 13 projets secondaires (feu tricolore, gyrophare, compteur binaire, radar de recul, boîte à musique, bras articulé au joystick, veilleuse, thermomètre d'appoint, lampe d'ambiance télécommandée, compteur de passages, minuteur de cuisine, ventilateur thermo-contrôlé, mini console de réflexe) s'ouvrent dans une fenêtre de guide dédiée, depuis leur carte, le résultat de « Vérifier une idée » ou « Inspire-moi ».
-- **Aperçu** : chaque guide s'ouvre sur un onglet Aperçu avec un petit rendu 3D du montage fini, sa catégorie (Maison, Jeux, Apprentissage, Bureau, Cuisine, Sécurité, Science), « À quoi ça sert », « Ce que tu vas apprendre » (4 notions d'électronique), une fiche (niveau, durée, nombre d'étapes, lignes de code) et la liste des pièces du montage avec leur présence dans ton inventaire.
-- **Montage pas à pas** : de 6 à 12 étapes par projet (114 au total), avec pour chacune les instructions, le tableau de câblage broche par broche et la couleur de fil conseillée, les pièces requises, les points à vérifier, une astuce et le dépannage rapide. Barre de progression, stepper cliquable et boutons Précédent / Suivant ; le panneau « Matériel du montage » rappelle les pièces du projet et signale celles qui manquent dans ton inventaire.
-- **Code Arduino** : un code C++ complet et commenté par projet (de 49 à 190 lignes), les bibliothèques à installer quand il en faut (DHT sensor library, Adafruit Unified Sensor, Servo, LiquidCrystal) et un bouton « Copier le code ». Les montages à afficheur 4 chiffres utilisent le circuit 74HC595 du kit ; les autres tiennent dans le cœur d'Arduino, sans bibliothèque.
+- **Aperçu** : le bouton « Aperçu » d'une carte ouvre la fiche du projet : rendu 3D du montage fini, catégorie (Maison, Jeux, Apprentissage, Bureau, Cuisine, Sécurité, Science), « À quoi ça sert », « Ce que tu vas apprendre » (4 notions d'électronique), fiche (niveau, durée, nombre d'étapes, lignes de code), code Arduino complet et liste des pièces avec leur présence dans ton inventaire.
+- **Lecture pas à pas** : la fiche propose aussi un onglet « Montage pas à pas » (les 114 étapes des 13 projets : instructions, tableau de câblage broche par broche et couleur de fil, pièces requises, points à vérifier, astuce et dépannage rapide). Le bouton « Commencer le montage » sélectionne le guide et ouvre sa scène 3D animée.
 
 ### Aide locale (chat)
 
 - Un bouton **Aide** en bas à droite ouvre l’assistant PinPilot, disponible sur les deux onglets.
-- Il répond sans connexion, à partir des données du guide : détail d’une étape (« Étape 12 »), câblage d’un composant ou d’une broche (« Où brancher le DHT11 ? », « Où va D4 ? »), dépannage (« Mon écran reste vide »), pièces, bibliothèques et progression (« Où en suis-je ? »).
+- Il répond sans connexion, à partir des données du guide actif : détail d’une étape (« Étape 12 »), câblage d’un composant ou d’une broche (« Où brancher la LED rouge ? », « Où va D4 ? »), dépannage, pièces, bibliothèques, utilité, apprentissages et progression (« Où en suis-je ? »).
 - Chaque réponse peut proposer des boutons pour ouvrir l’étape concernée ou la carte du code Arduino.
 - Le moteur est local (`src/chat.js`) : aucun appel réseau. Il pourra être remplacé par une API plus tard.
 
@@ -64,13 +64,14 @@ Le guide de 33 étapes couvre le câblage complet (LCD en mode 4 bits avec poten
 ## Comment ça marche
 
 - Tout se passe dans le navigateur : aucun compte, aucun serveur, aucune clé.
-- L'inventaire, les pièces ajoutées, la pièce sélectionnée, l'étape en cours et les étapes validées sont enregistrés dans le `localStorage` (clé `pinpilot_v1`).
+- L'inventaire, les pièces ajoutées, la pièce sélectionnée, le guide actif et la progression de chaque guide (étape en cours et étapes validées) sont enregistrés dans le `localStorage` (clé `pinpilot_v1`). Les anciennes sauvegardes (étape et validations sans guide) sont reprises pour la station météo.
 - L'interface est entièrement en français et s'adapte au PC, à la tablette et au mobile.
 - La vue 3D ne se redessine que lorsqu'elle change (orbite, zoom, étape) et passe automatiquement en mode allégé si le navigateur utilise un rendu logiciel (WebGL lent).
-- Les liens `?etape=…` ouvrent le guide directement à l'étape demandée. Le partage par QR code est prêt dans le code, mais son bouton est masqué tant que le site n'est pas en ligne.
+- Les liens `?etape=…` ouvrent le guide actif directement à l'étape demandée ; `?guide=…&etape=…` ouvrent un guide précis. Le partage par QR code est prêt dans le code, mais son bouton est masqué tant que le site n'est pas en ligne.
 - L'aide locale répond avec les données embarquées du guide (`src/chat.js`) : aucun appel réseau.
 - Les 13 guides pas à pas du catalogue (étapes, câblage, code Arduino, catégorie, utilité, apprentissages) sont embarqués dans le site (`src/guides-*.js`) : ils s'affichent sans requête et sans WebGL.
-- Les aperçus 3D des 13 montages sont des images WebP pré-rendues (`public/previews/`, 580 Ko au total) à partir des modèles 3D du site : elles s'affichent même sans WebGL et ne se chargent qu'à l'ouverture d'un guide.
+- Les aperçus 3D des 14 montages sont des images WebP pré-rendues (`public/previews/`, 580 Ko au total) à partir des modèles 3D du site : ils s'affichent sur les cartes du catalogue et dans les fiches Aperçu, même sans WebGL, en chargement différé.
+- Les 13 scènes 3D des guides du catalogue sont produites par un moteur générique (`src/scene3d-generic.js`) piloté par les mises en page et le résolveur de fils de `src/guide-scenes.js`, chargé uniquement à l'ouverture d'un de ces guides. La scène d'origine de la station météo (`src/scene3d.js`) reste inchangée.
 - Les modèles 3D réels sont servis avec le site (dossier `public/models/`, 1 Mo au total) : rien à télécharger. Ils sont chargés à l'ouverture du guide ou au premier clic dans l'inventaire, gardés dans le cache du navigateur (Cache Storage `pinpilot-models-v1` et cache HTTP), puis réutilisés hors ligne.
 - Les vignettes 3D de l'inventaire sont des images WebP pré-rendues (`public/thumbs/`, 604 Ko pour les 38 pièces : 27 du kit + 11 bonus) : l'inventaire reste immédiat à afficher, même sans WebGL.
 - Si WebGL est bloqué ou si la première image n'arrive pas, la vue 3D bascule sur une illustration de secours et le tableau de câblage reste complet.
@@ -126,13 +127,15 @@ Passer `shareStepEnabled` à `true` dans `src/data.js` pour afficher le bouton �
 - Structure du projet :
   - `index.html` — en-tête, onglets coulissants, vues et pied de page.
   - `src/style.css` — design system « banc d'atelier » (papier clair tramé, encre sapin, cuivre, jaune signal), composants, HUD 3D, adaptatif et animations.
-  - `src/main.js` — état, sauvegarde locale, onglets, inventaire, analyseur d'idées, guide, branchement de la scène 3D, partage QR et interface du chat.
-  - `src/chat.js` — moteur de l'aide locale : recherche dans les étapes, broches, pièces et pannes du guide.
+  - `src/main.js` — état (guide actif et progression par guide), sauvegarde locale, onglets, inventaire, analyseur d'idées, sélection du guide, branchement de la scène 3D (station ou générique), partage QR et interface du chat.
+  - `src/chat.js` — moteur de l'aide locale : recherche dans les étapes, broches, pièces et pannes du guide actif.
   - `src/qr.js` — génération des QR codes de partage en SVG (`qrcode-generator`, MIT) ; bouton masqué tant que le site n'est pas hébergé en ligne.
   - `src/templates.js` — gabarits HTML des deux onglets, de la fenêtre de guide pas à pas et coloration du code Arduino.
   - `src/data.js` — pièces du kit et pièces bonus hors kit, kits, catalogue de projets (avec leur catégorie), analyse de texte et projet de démonstration.
-  - `src/guides.js` — assemble les 13 guides pas à pas des projets du catalogue à partir de `src/guides-bases.js` (feu, gyrophare, compteur binaire, boîte à musique), `src/guides-capteurs.js` (radar, servo-joystick, veilleuse, thermo-appoint, lampe RGB) et `src/guides-intermediaire.js` (compteur, minuteur, ventilateur, console LCD). Chaque guide contient son utilité, ses apprentissages, ses étapes et son code Arduino ; la catégorie est portée par le projet dans `src/data.js`.
-  - `public/previews/` — aperçus 3D WebP 960 × 640 des 13 montages (un par projet, ~43 Ko chacun).
+  - `src/guides.js` — assemble les 13 guides pas à pas des projets du catalogue à partir de `src/guides-bases.js` (feu, gyrophare, compteur binaire, boîte à musique), `src/guides-capteurs.js` (radar, servo-joystick, veilleuse, thermo-appoint, lampe RGB) et `src/guides-intermediaire.js` (compteur, minuteur, ventilateur, console LCD), et expose `getGuide(id)` / `catalogGuides` : un objet guide unifié pour la station météo et les 13 autres montages. Chaque guide contient son utilité, ses apprentissages, ses étapes et son code Arduino ; la catégorie est portée par le projet dans `src/data.js`.
+  - `src/guide-scenes.js` — mises en page 3D des 13 montages du catalogue et résolveur des libellés de fils (222 fils) en points 3D (broches Arduino, rails et colonnes de la breadboard, pattes des composants).
+  - `src/scene3d-generic.js` — scène Three.js générique des 13 guides : mêmes pièces réelles (Arduino, breadboard), pièces de `parts3d.js`, fils par étape, montage progressif, animation de branchement, caméras, filaire, légendes et rendu à la demande. Même API que `src/scene3d.js`.
+  - `public/previews/` — aperçus 3D WebP 960 × 640 des 14 montages (un par projet, dont `station-meteo.webp`, ~43 Ko chacun).
   - `src/art.js` — illustrations SVG des pièces (repli des vignettes 3D).
   - `src/ui-art.js` — logo, icônes et illustration de secours de la vue 3D.
   - `src/scene3d.js` — scène Three.js du guide : pièces réelles (Arduino, breadboard, LCD, LED) et pièces de `parts3d.js`, fils par étape, textures dessinées, éclairage et ombres, caméras, filaire, légendes, rendu à la demande et mode allégé.
@@ -171,20 +174,23 @@ Les résistances, fils, potentiomètre, DHT11, HC-SR04, les autres pièces de l'
 - [x] Réalisme 3D : circuits imprimés dessinés (pistes, pastilles dorées, sérigraphie), plastiques vernis, métaux brossés, LED à collerette et armature visible, composants traversants détaillés, tapis de travail quadrillé et ombres de contact.
 - [x] Guides pas à pas des 13 montages du catalogue : 114 étapes avec câblage broche à broche, points à vérifier, dépannage et 13 codes Arduino complets, ouverts depuis les cartes, « Vérifier une idée » et « Inspire-moi ».
 - [x] Aperçu de chaque guide : rendu 3D du montage fini, catégorie (Maison, Jeux, Apprentissage, Bureau, Cuisine, Sécurité, Science), « À quoi ça sert », « Ce que tu vas apprendre » et fiche du projet.
-- [x] Aide locale : chat hors ligne branché sur les données du guide.
+- [x] Aide locale : chat hors ligne branché sur les données du guide actif.
+- [x] Guides 3D pas à pas des 13 montages du catalogue : scène générique animée (montage progressif, fils tracés, « Voir le branchement », caméras, filaire, légendes), 222 fils résolus vers les broches et les composants.
+- [x] Guide actif : sélection depuis les cartes, « Vérifier une idée », « Inspire-moi » ou « Commencer le montage » ; carte vedette avec aperçu animé (écran, afficheur 7 segments, LED, servo, ventilateur), aperçus 3D sur toutes les cartes, progression conservée par guide et onglet Guide 3D basculé sur le guide choisi.
 - [x] Refonte visuelle v3 « banc d'atelier » : héros sombre avec schéma de câblage, titres Bricolage Grotesque, palette encre sapin / cuivre / signal, HUD 3D et panneau de code revisités, lien d'évitement clavier.
 - [x] Fils plus visibles (plus épais, halo lumineux, embouts de connecteur), branchement animé automatiquement à chaque changement d'étape et animation « Voir le branchement » rejouable avec zooms sur les broches.
 - [x] Fils qui contournent les composants : potentiomètre planté par la rangée f (colonnes 1, 2 et 3), DHT11 contourné par l'avant de la carte, LED contournées par le dessous de la lentille ; aucun fil ne traverse une pièce.
 - [ ] Partage : QR code et lien direct prêts (`?etape=…`), bouton masqué tant que le site n'est pas hébergé en ligne (passer `shareStepEnabled` à `true` dans `src/data.js` une fois le site publié).
-- [ ] Finitions : scènes 3D des projets du catalogue (radar, feu, veilleuse…, aujourd'hui en guides écrits), contrôle tablette, textes.
+- [ ] Finitions : contrôle tablette, textes.
 
 ## Captures d'écran
 
 | Écran | Capture |
 | --- | --- |
 | Inventaire et générateur de projets | ![Inventaire](docs/screenshots/inventaire.png) |
-| Catalogue de montages (projet vedette et 13 idées) | ![Catalogue de montages](docs/screenshots/projets.png) |
+| Catalogue de montages (guide actif en carte vedette et 13 aperçus 3D) | ![Catalogue de montages](docs/screenshots/projets.png) |
 | Guide 3D — étape 1 | ![Guide 3D](docs/screenshots/guide-3d.png) |
+| Guide 3D — feu tricolore, câblage animé | ![Guide 3D du feu tricolore](docs/screenshots/guide-feu-3d.png) |
 | Guide 3D — pose de la LED verte | ![LED verte](docs/screenshots/guide-etape.png) |
 | Guide pas à pas — aperçu (thermomètre d'appoint) | ![Aperçu du guide](docs/screenshots/guide-apercu.png) |
 | Guide pas à pas — thermomètre d'appoint, étape 6 | ![Guide pas à pas](docs/screenshots/guide-ecrit.png) |
