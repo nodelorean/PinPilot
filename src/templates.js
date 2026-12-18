@@ -1,5 +1,5 @@
 // Gabarits HTML des deux onglets (Inventaire et Guide 3D).
-import { parts, categories, kits, projects, project, wireColors } from './data.js'
+import { parts, categories, kits, projects, project, wireColors, shareStepEnabled } from './data.js'
 import { partArt } from './art.js'
 import { icons, stageArt } from './ui-art.js'
 
@@ -399,7 +399,11 @@ export function guideShellTemplate() {
             <h1>${project.title}</h1>
           </div>
           <div class="guide-head__actions">
-            <button class="btn btn--ghost" type="button" data-action="share-step">${icons.qr}<span>Partager l’étape</span></button>
+            ${
+              shareStepEnabled
+                ? `<button class="btn btn--ghost" type="button" data-action="share-step">${icons.qr}<span>Partager l’étape</span></button>`
+                : ''
+            }
             <button class="btn btn--ghost" type="button" data-action="go-inventaire">${icons.arrowLeft}<span>Retour à l'inventaire</span></button>
           </div>
         </div>
@@ -607,7 +611,11 @@ export function codeCardTemplate() {
 
 /* ---------- Partage QR ---------- */
 
-export function shareModalTemplate({ stepNumber, stepTitle, url, qrSvg, local }) {
+export function shareModalTemplate({ stepNumber, stepTitle, url, qrSvg, mode }) {
+  const netNote =
+    mode === 'local'
+      ? `<p class="share-modal__warn">${icons.info}<span>Adresse locale : ce lien ne fonctionne que sur cet ordinateur. En ligne, le QR code s’ouvre sur n’importe quel téléphone.</span></p>`
+      : ''
   return `
     <div class="share-modal__card">
       <header class="share-modal__head">
@@ -625,11 +633,7 @@ export function shareModalTemplate({ stepNumber, stepTitle, url, qrSvg, local })
         <div class="share-modal__copy">
           <p>Scanne ce code avec l’appareil photo de ton téléphone : le guide s’ouvre directement à cette étape.</p>
           <p class="share-modal__note">La progression validée reste enregistrée sur chaque appareil.</p>
-          ${
-            local
-              ? `<p class="share-modal__warn">${icons.info}<span>Adresse locale : ce lien ne fonctionne que sur cet ordinateur. En ligne, le QR code s’ouvre sur n’importe quel téléphone.</span></p>`
-              : ''
-          }
+          ${netNote}
           <div class="share-link">
             <label class="sr-only" for="share-url">Lien de l’étape</label>
             <input id="share-url" type="text" readonly value="${escapeHtml(url)}" />
