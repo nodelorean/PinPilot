@@ -1331,7 +1331,7 @@ export const projects = [
     time: '15 min',
     desc: "Un feu tricolore qui passe au vert, à l'orange puis au rouge ; un appui sur le bouton piéton déclenche la traversée. Idéal pour comprendre les sorties digitales et les résistances.",
     required: ['uno', 'breadboard', 'wires-mm', 'led-red', 'led-yellow', 'led-green', 'resistor', 'button'],
-    guide: false,
+    guide: true,
     keywords: ['feu', 'tricolore', 'pieton', 'bouton', 'circulation', 'led', 'couleur', 'traversee', 'route'],
   },
   {
@@ -1341,7 +1341,7 @@ export const projects = [
     time: '15 min',
     desc: "Un bouton déclenche un gyrophare : les LED rouges et jaunes clignotent en alternance pendant que le buzzer sonne. Un montage simple qui marche aussi avec le kit Découverte Minimal.",
     required: ['uno', 'breadboard', 'wires-mm', 'led-red', 'led-yellow', 'buzzer-on', 'button', 'resistor'],
-    guide: false,
+    guide: true,
     keywords: ['gyrophare', 'alarme', 'sirene', 'urgence', 'clignotant', 'bouton', 'lumiere', 'son', 'secours', 'detresse', 'feu de detresse'],
   },
   {
@@ -1351,7 +1351,7 @@ export const projects = [
     time: '15 min',
     desc: "Chaque appui sur le bouton incrémente un compteur affiché en binaire sur les trois LED : un montage ludique pour comprendre les nombres binaires et les boucles. Compatible avec le kit Découverte Minimal.",
     required: ['uno', 'breadboard', 'wires-mm', 'led-red', 'led-green', 'led-yellow', 'button', 'resistor'],
-    guide: false,
+    guide: true,
     keywords: ['binaire', 'compteur', 'clics', 'bouton', 'led', 'compter', 'logique', 'apprendre', 'bits', 'nombre'],
   },
   {
@@ -1361,7 +1361,7 @@ export const projects = [
     time: '20 min',
     desc: "Mesure la distance avec le capteur HC-SR04 et fais biper le buzzer plus vite quand la main s'approche.",
     required: ['uno', 'breadboard', 'wires-mm', 'hcsr', 'buzzer-on', 'led-red', 'resistor'],
-    guide: false,
+    guide: true,
     keywords: ['radar', 'recul', 'distance', 'ultrason', 'buzzer', 'bip', 'alarme', 'proximite', 'approche', 'son'],
   },
   {
@@ -1371,7 +1371,7 @@ export const projects = [
     time: '20 min',
     desc: "Un appui sur le bouton lance une petite mélodie sur le buzzer passif, avec un chenillard de LED qui suit le rythme. Les notes sont écrites directement dans le code.",
     required: ['uno', 'breadboard', 'wires-mm', 'buzzer-passive', 'button', 'led-red', 'led-green', 'led-blue', 'resistor'],
-    guide: false,
+    guide: true,
     keywords: ['musique', 'melodie', 'carillon', 'chanson', 'boite a musique', 'buzzer', 'son', 'note', 'piano', 'chenillard', 'rythme'],
   },
   {
@@ -1381,7 +1381,7 @@ export const projects = [
     time: '20 min',
     desc: "Le joystick fait pivoter le servomoteur de 0 à 180° dans un sens ou dans l'autre : idéal pour comprendre les entrées analogiques, les angles et la commande d'un axe.",
     required: ['uno', 'breadboard', 'wires-mm', 'joystick', 'servo'],
-    guide: false,
+    guide: true,
     keywords: ['servo', 'servomoteur', 'joystick', 'manette', 'bras', 'angle', 'pivoter', 'orienter', 'vanne', 'porte', 'articule', 'mecanique'],
   },
   {
@@ -1391,7 +1391,7 @@ export const projects = [
     time: '20 min',
     desc: "La photorésistance mesure la lumière de la pièce et le module relais allume une petite lampe (ou une LED) dès qu'il fait sombre. Pratique pour un couloir ou une table de chevet.",
     required: ['uno', 'breadboard', 'wires-mm', 'ldr', 'relay', 'led-blue', 'resistor'],
-    guide: false,
+    guide: true,
     keywords: ['veilleuse', 'lampe', 'nuit', 'lumiere', 'obscurite', 'sombre', 'photoresistance', 'ldr', 'relais', 'chevet', 'allumer', 'eclairer', 'couloir'],
   },
   {
@@ -1399,9 +1399,9 @@ export const projects = [
     title: "Thermomètre d'appoint",
     difficulty: 'Débutant',
     time: '25 min',
-    desc: "Le DHT11 mesure la température et l'affiche en direct sur l'afficheur 4 chiffres ; une LED bleue ou rouge indique s'il fait frais ou chaud. Une version simple de la station météo, sans écran LCD.",
-    required: ['uno', 'breadboard', 'wires-mm', 'dht', 'seg4', 'led-blue', 'led-red', 'resistor'],
-    guide: false,
+    desc: "Le DHT11 mesure la température et l'affiche en direct sur l'afficheur 4 chiffres (piloté par le 74HC595) ; une LED bleue ou rouge indique s'il fait frais ou chaud. Une version simple de la station météo, sans écran LCD.",
+    required: ['uno', 'breadboard', 'wires-mm', 'dht', 'seg4', 'chip', 'led-blue', 'led-red', 'resistor'],
+    guide: true,
     keywords: ['thermometre', 'temperature', 'degres', 'chambre', 'dht11', 'afficheur', 'chiffres', 'froid', 'chaud', 'interieur', 'appoint'],
   },
   {
@@ -1411,7 +1411,7 @@ export const projects = [
     time: '25 min',
     desc: "La télécommande infrarouge du kit change la couleur de la LED RVB : rouge, vert, bleu, blanc ou un fondu arc-en-ciel. Une petite lampe d'ambiance pilotée à distance.",
     required: ['uno', 'breadboard', 'wires-mm', 'ir', 'led-rgb', 'resistor'],
-    guide: false,
+    guide: true,
     keywords: ['telecommande', 'infrarouge', 'ir', 'rgb', 'couleur', 'ambiance', 'lampe', 'lumiere', 'led', 'distance', 'arc en ciel', 'fondu'],
   },
   {
@@ -1420,8 +1420,8 @@ export const projects = [
     difficulty: 'Intermédiaire',
     time: '30 min',
     desc: "Le HC-SR04 détecte chaque personne qui passe devant et incrémente le compteur à 4 chiffres ; un bouton remet le total à zéro. Pratique pour une boutique, un atelier ou une salle de classe.",
-    required: ['uno', 'breadboard', 'wires-mm', 'hcsr', 'seg4', 'button', 'buzzer-on', 'resistor'],
-    guide: false,
+    required: ['uno', 'breadboard', 'wires-mm', 'hcsr', 'seg4', 'chip', 'button', 'buzzer-on', 'resistor'],
+    guide: true,
     keywords: ['compteur', 'passage', 'passages', 'visiteurs', 'personnes', 'afficheur', 'chiffres', 'compter', 'entree', 'boutique', 'atelier', 'frequentation', '7 segments'],
   },
   {
@@ -1430,8 +1430,8 @@ export const projects = [
     difficulty: 'Intermédiaire',
     time: '30 min',
     desc: "Un compte à rebours réglable au bouton, affiché sur l'afficheur 4 chiffres, avec une sonnerie quand le temps est écoulé. Parfait pour les pâtes ou la pause thé.",
-    required: ['uno', 'breadboard', 'wires-mm', 'seg4', 'button', 'buzzer-on', 'resistor'],
-    guide: false,
+    required: ['uno', 'breadboard', 'wires-mm', 'seg4', 'chip', 'button', 'buzzer-on', 'resistor'],
+    guide: true,
     keywords: ['minuteur', 'compte a rebours', 'chronometre', 'cuisine', 'timer', 'temps', 'sonnerie', 'oeuf', 'pates', 'pause', 'minuterie'],
   },
   {
@@ -1441,7 +1441,7 @@ export const projects = [
     time: '35 min',
     desc: "Le DHT11 surveille la température : au-dessus du seuil, le module relais lance le petit moteur en ventilateur et la LED rouge s'allume ; en dessous, tout s'arrête.",
     required: ['uno', 'breadboard', 'wires-mm', 'dht', 'relay', 'motor', 'led-green', 'led-red', 'resistor'],
-    guide: false,
+    guide: true,
     keywords: ['ventilateur', 'moteur', 'chaleur', 'temperature', 'dht11', 'relais', 'refroidir', 'ventilation', 'climat', 'automatique', 'chaud'],
   },
   {
@@ -1451,7 +1451,7 @@ export const projects = [
     time: '45 min',
     desc: "Un petit jeu de réflexe sur l'écran LCD 1602 : le joystick déplace un curseur pour attraper une cible avant qu'elle ne change de place, et le buzzer valide les points.",
     required: ['uno', 'breadboard', 'wires-mm', 'lcd', 'pot', 'joystick', 'buzzer-on', 'led-green', 'resistor'],
-    guide: false,
+    guide: true,
     keywords: ['jeu', 'console', 'reflexe', 'joystick', 'ecran', 'lcd', 'score', 'arcade', 'jouer', 'divertissement'],
   },
 ]
