@@ -1046,6 +1046,7 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   let calloutsVisible = true
   let camAnim = null
   let wiring = null
+  let wireIn = null
   let visible = true
   let raf = 0
   let dirty = true
@@ -1315,6 +1316,96 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
     return wires.some((w) => w.userData.step === currentStep)
   }
 
+  /* ---------- Arrivée des fils de l'étape : le fil sort du départ puis vient se brancher ---------- */
+  const WIRE_IN = { lead: 0.16, stagger: 0.26, pop: 0.32 }
+
+  function wireInDuration(w) {
+    return Math.min(0.95, Math.max(0.55, 0.4 + w.userData.curve.getLength() * 0.065))
+  }
+
+  function cancelWireIn() {
+    if (!wireIn) return
+    wireIn = null
+    tip.visible = false
+  }
+
+  // Chaque fil de l'étape est tracé progressivement, l'un après l'autre : on voit d'où il part et où il arrive.
+  function startWireIn(list) {
+    if (!list.length) return
+    cancelWireIn()
+    const items = []
+    let at = WIRE_IN.lead
+    for (const w of list) {
+      items.push({ w, delay: at, dur: wireInDuration(w) })
+      at += WIRE_IN.stagger
+    }
+    let total = 0
+    for (const it of items) {
+      total = Math.max(total, it.delay + it.dur + WIRE_IN.pop)
+      const w = it.w
+      w.visible = false
+      resetWireAnimState(w)
+      setWireGlow(w, true)
+      setWiringProgress(w, 0)
+    }
+    wireIn = { items, t: 0, total }
+    dirty = true
+    schedule()
+  }
+
+  function updateWireIn(dt) {
+    const a = wireIn
+    if (!a) return
+    a.t += dt
+    let tipAt = null
+    for (const it of a.items) {
+      const w = it.w
+      const local = a.t - it.delay
+      if (local < 0) {
+        w.visible = false
+        continue
+      }
+      w.visible = true
+      const ud = w.userData
+      const k = Math.min(1, local / it.dur)
+      const e = easeInOut(k)
+      setWiringProgress(w, e)
+      // Le connecteur de départ éclot puis pulse brièvement ; celui d'arrivée se pose quand le fil arrive.
+      const born = Math.min(1, local / 0.1)
+      const startPulse = 1 + 0.22 * Math.sin(Math.min(1, local / 0.36) * Math.PI)
+      const startScale = Math.max(0.001, born) * startPulse
+      for (const m of ud.startParts) m.scale.setScalar(startScale)
+      const after = local - it.dur
+      if (after >= 0) {
+        const p = Math.min(1, after / WIRE_IN.pop)
+        const endScale = after >= WIRE_IN.pop ? 1 : 0.55 + 0.45 * easeOutBack(p)
+        for (const m of ud.endParts) m.scale.setScalar(endScale)
+        setWireGlow(w, true, 0.34 * (1 - p))
+      } else {
+        for (const m of ud.endParts) m.scale.setScalar(1)
+        setWireGlow(w, true, 0.14 * Math.sin(k * Math.PI))
+      }
+      if (k < 1) tipAt = ud.curve.getPointAt(Math.max(0.001, Math.min(0.999, e)))
+    }
+    if (tipAt) {
+      tip.position.copy(tipAt)
+      tip.visible = true
+    } else {
+      tip.visible = false
+    }
+    if (a.t >= a.total) {
+      for (const it of a.items) {
+        const w = it.w
+        w.visible = true
+        resetWireAnimState(w)
+        setWiringProgress(w, 1)
+        setWireGlow(w, true)
+      }
+      wireIn = null
+      tip.visible = false
+    }
+  }
+
   // Arrête l'animation en cours et remet les fils dans l'état de l'étape.
   function cancelWiring() {
     if (!wiring) return
@@ -1348,6 +1439,7 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   function playWiring() {
     const list = wires.filter((w) => w.userData.step === currentStep)
     if (!list.length) return false
+    cancelWireIn()
     if (wiring) cancelWiring()
     camAnim = null
     motionStart()
@@ -1496,6 +1588,7 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
     const next = Math.max(0, Math.min(steps.length - 1, index))
     const prev = currentStep
     const forward = stepInit && next > prev
+    cancelWireIn()
     if (wiring) cancelWiring()
     currentStep = next
     stepInit = true
@@ -1509,6 +1602,8 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
     for (const c of callouts) c.el.classList.toggle('is-visible', calloutsVisible && c.step === stepId)
     setInstalled(currentStep, forward ? prev : -1)
     animateCamera(STEP_VIEWS[stepId] || VIEWS.hero)
+    const incoming = wires.filter((w) => w.userData.step === currentStep)
+    if (incoming.length) startWireIn(incoming)
     dirty = true
     schedule()
   }
@@ -1550,6 +1645,12 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
     if (wiring) {
       // L'animation de branchement suit le temps réel, même si l'image est lente (rendu logiciel).
       updateWiring(Math.min(0.25, rawDt))
+      needsRender = true
+      animating = true
+    }
+    if (wireIn) {
+      // Les fils de la nouvelle étape se branchent tout seuls à l'arrivée sur l'étape.
+      updateWireIn(Math.min(0.25, rawDt))
       needsRender = true
       animating = true
     }
