@@ -19,6 +19,7 @@ import {
 import { icons, logoMark } from './ui-art.js'
 import { answerQuestion, CHAT_SUGGESTIONS } from './chat.js'
 import { makeQrSvg } from './qr.js'
+import { writtenGuides } from './guides.js'
 import {
   inventoryTemplate,
   partViewerTemplate,
@@ -28,6 +29,7 @@ import {
   guideShellTemplate,
   progressTemplate,
   stepPanelTemplate,
+  writtenGuideTemplate,
   shareModalTemplate,
   chatBotTemplate,
 } from './templates.js'
@@ -58,6 +60,7 @@ let guideReady = false
 let partViewer = null
 let viewerLoading = false
 let viewerRequested = false
+const wgState = { projectId: null, stepIndex: 0, tab: 'etapes' }
 
 /* ---------- Sauvegarde locale ---------- */
 
@@ -600,10 +603,10 @@ async function copyText(text) {
   }
 }
 
-async function copyCode(button) {
+async function copyCode(button, text = project.code) {
   const label = button.querySelector('span')
   const original = label ? label.textContent : ''
-  const ok = await copyText(project.code)
+  const ok = await copyText(text)
 
   if (!label) return
   button.classList.toggle('is-done', ok)
@@ -700,6 +703,58 @@ function openCodeCard() {
   }
   if (state.tab === 'guide') scroll()
   else switchTab('guide', () => window.setTimeout(scroll, 80))
+}
+
+/* ---------- Guides pas à pas des projets du catalogue ---------- */
+
+const wgDialog = $('#written-guide-modal')
+
+function renderWrittenGuide(scrollTop = true) {
+  if (!wgDialog || !wgState.projectId) return
+  const projectItem = projects.find((p) => p.id === wgState.projectId)
+  const guide = writtenGuides[wgState.projectId]
+  if (!projectItem || !guide) return
+  wgState.stepIndex = Math.max(0, Math.min(guide.steps.length - 1, wgState.stepIndex))
+  wgDialog.innerHTML = writtenGuideTemplate(projectItem, guide, {
+    stepIndex: wgState.stepIndex,
+    tab: wgState.tab,
+    view: getView(),
+  })
+  const card = $('.wg-card', wgDialog)
+  if (card && scrollTop) card.scrollTop = 0
+}
+
+function openProjectGuide(id) {
+  const projectItem = projects.find((p) => p.id === id)
+  const guide = writtenGuides[id]
+  if (!projectItem || !guide || !wgDialog) return
+  wgState.projectId = id
+  wgState.stepIndex = 0
+  wgState.tab = 'etapes'
+  renderWrittenGuide(false)
+  if (typeof wgDialog.showModal === 'function') {
+    if (!wgDialog.open) wgDialog.showModal()
+  } else {
+    wgDialog.setAttribute('open', '')
+  }
+  const closeBtn = $('[data-action="close-project-guide"]', wgDialog)
+  if (closeBtn) closeBtn.focus()
+}
+
+function closeProjectGuide() {
+  if (!wgDialog) return
+  if (typeof wgDialog.close === 'function' && wgDialog.open) wgDialog.close()
+  else wgDialog.removeAttribute('open')
+  wgState.projectId = null
+}
+
+if (wgDialog) {
+  wgDialog.addEventListener('click', (event) => {
+    if (event.target === wgDialog) closeProjectGuide()
+  })
+  wgDialog.addEventListener('close', () => {
+    wgState.projectId = null
+  })
 }
 
 /* ---------- Chat d'aide local ---------- */
@@ -835,6 +890,21 @@ document.addEventListener('click', (event) => {
     else if (action === 'analyze-idea') analyzeIdea()
     else if (action === 'inspire-me') inspireMe()
     else if (action === 'launch-guide' || action === 'resume-guide') switchTab('guide')
+    else if (action === 'open-project-guide') openProjectGuide(actionEl.dataset.project)
+    else if (action === 'close-project-guide') closeProjectGuide()
+    else if (action === 'wg-tab') {
+      wgState.tab = actionEl.dataset.tab === 'code' ? 'code' : 'etapes'
+      renderWrittenGuide()
+    } else if (action === 'wg-prev') {
+      wgState.stepIndex -= 1
+      renderWrittenGuide()
+    } else if (action === 'wg-next') {
+      wgState.stepIndex += 1
+      renderWrittenGuide()
+    } else if (action === 'wg-jump') {
+      wgState.stepIndex = Number(actionEl.dataset.step) || 0
+      renderWrittenGuide()
+    } else if (action === 'wg-copy') copyCode(actionEl, writtenGuides[wgState.projectId]?.code || '')
     else if (action === 'go-inventaire') switchTab('inventaire')
     else if (action === 'prev') goToStep(state.stepIndex - 1)
     else if (action === 'next') goToStep(state.stepIndex + 1)

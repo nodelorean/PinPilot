@@ -1,5 +1,5 @@
 // Gabarits HTML des deux onglets (Inventaire et Guide 3D).
-import { parts, categories, kits, projects, project, wireColors, shareStepEnabled } from './data.js'
+import { parts, partsById, categories, kits, projects, project, wireColors, shareStepEnabled } from './data.js'
 import { partArt } from './art.js'
 import { icons, stageArt } from './ui-art.js'
 
@@ -207,7 +207,11 @@ function projectCardTemplate(p, view) {
       </details>
       <div class="project-card__footer">
         <span class="project-card__time">${icons.clock}<span>${p.time}</span></span>
-        <span class="soon-pill">Guide bientôt</span>
+        ${
+          p.guide
+            ? `<button class="btn btn--dark btn--sm" type="button" data-action="open-project-guide" data-project="${p.id}">${icons.steps}<span>Ouvrir le guide</span></button>`
+            : '<span class="soon-pill">Guide bientôt</span>'
+        }
       </div>
     </article>`
 }
@@ -240,7 +244,9 @@ export function ideaResultTemplate(result, view) {
       <p class="idea-result__note">${ok ? 'Tu as toutes les pièces nécessaires pour ce montage.' : `Il manque : ${missing.map(partName).join(', ')}.`}</p>
       ${
         p.guide
-          ? `<button class="btn btn--dark btn--sm" type="button" data-action="launch-guide">${icons.cube}<span>Ouvrir le guide 3D</span></button>`
+          ? p.featured
+            ? `<button class="btn btn--dark btn--sm" type="button" data-action="launch-guide">${icons.cube}<span>Ouvrir le guide 3D</span></button>`
+            : `<button class="btn btn--dark btn--sm" type="button" data-action="open-project-guide" data-project="${p.id}">${icons.steps}<span>Ouvrir le guide pas à pas</span></button>`
           : '<span class="soon-pill">Guide en préparation</span>'
       }`
   }
@@ -278,7 +284,9 @@ export function ideaResultTemplate(result, view) {
           </div>
           ${
             p.guide
-              ? `<button class="btn btn--dark btn--sm" type="button" data-action="launch-guide" aria-label="Ouvrir le guide : ${p.title}">${icons.arrowRight}</button>`
+              ? p.featured
+                ? `<button class="btn btn--dark btn--sm" type="button" data-action="launch-guide" aria-label="Ouvrir le guide : ${p.title}">${icons.arrowRight}</button>`
+                : `<button class="btn btn--dark btn--sm" type="button" data-action="open-project-guide" data-project="${p.id}" aria-label="Ouvrir le guide : ${p.title}">${icons.arrowRight}</button>`
               : '<span class="soon-pill">Bientôt</span>'
           }
         </li>`
@@ -419,7 +427,7 @@ export function inventoryTemplate(view) {
           <div class="section-head__title">
             <div>
               <h2 id="projects-title">Montages compatibles</h2>
-              <p>Le projet vedette et ${projects.length - 1} autres idées de montages, avec leur compatibilité avec tes pièces. Ouvre « Voir le matériel » pour comparer.</p>
+              <p>Le projet vedette en 3D et ${projects.length - 1} autres montages, chacun avec son guide pas à pas et sa compatibilité avec tes pièces. Ouvre « Voir le matériel » pour comparer.</p>
             </div>
           </div>
         </header>
@@ -651,6 +659,178 @@ export function codeCardTemplate() {
       </div>
       <pre class="code" tabindex="0" aria-label="Code Arduino complet"><code>${highlightCode(project.code)}</code></pre>
     </section>`
+}
+
+/* ---------- Guides pas à pas des projets du catalogue ---------- */
+
+function writtenStepPanelTemplate(step, stepIndex, view) {
+  const partsHtml = step.parts
+    .map(({ id, qty }) => {
+      const p = view.partsMap[id]
+      if (!p) return ''
+      const has = view.owned.has(id)
+      return `<li class="step-part${has ? '' : ' is-missing'}">
+        <span class="step-part__art">${partArt(p)}</span>
+        <span class="step-part__name">${escapeHtml(p.name)}</span>
+        <span class="step-part__qty">${has ? `× ${qty}` : 'manquant'}</span>
+      </li>`
+    })
+    .join('')
+
+  const wiresHtml = step.wires.length
+    ? `<div class="table-wrap"><table class="wiring">
+        <thead><tr><th scope="col">#</th><th scope="col">De</th><th scope="col">Vers</th><th scope="col">Fil</th></tr></thead>
+        <tbody>${step.wires
+          .map((w, i) => {
+            const c = wireColors[w.color] || wireColors.yellow
+            return `<tr>
+              <td class="wiring__num">${String(i + 1).padStart(2, '0')}</td>
+              <td><span class="pin">${escapeHtml(w.from)}</span></td>
+              <td><span class="pin">${escapeHtml(w.to)}</span></td>
+              <td><span class="wire"><span class="wire__dot" style="--c:${c.hex}"></span>${c.label}</span></td>
+            </tr>`
+          })
+          .join('')}</tbody>
+      </table></div>`
+    : `<p class="no-wires">${icons.info}<span>Aucune connexion à faire dans cette étape.</span></p>`
+
+  const checksHtml = step.checks
+    .map((c) => `<li><label class="check-row"><input type="checkbox" /><span class="validate__box">${icons.check}</span><span>${escapeHtml(c)}</span></label></li>`)
+    .join('')
+
+  const troublesHtml = step.troubles
+    .map((t) => `<li><p class="trouble__q">${escapeHtml(t.q)}</p><p class="trouble__a">${escapeHtml(t.a)}</p></li>`)
+    .join('')
+
+  return `
+    <article class="panel step-panel">
+      <header class="step-panel__head">
+        <span class="step-badge">Étape ${String(stepIndex + 1).padStart(2, '0')}</span>
+        <h2>${escapeHtml(step.title)}</h2>
+        <p class="step-panel__intro">${escapeHtml(step.intro)}</p>
+      </header>
+
+      <section class="block">
+        <h3 class="block__title">${icons.wire}<span>Câblage broche à broche</span></h3>
+        ${wiresHtml}
+      </section>
+
+      <section class="block">
+        <h3 class="block__title">${icons.box}<span>Pièces requises pour cette étape</span></h3>
+        <ul class="step-parts">${partsHtml}</ul>
+      </section>
+
+      <section class="block">
+        <h3 class="block__title">${icons.listCheck}<span>À vérifier</span></h3>
+        <ul class="checks">${checksHtml}</ul>
+      </section>
+
+      ${step.tip ? `<p class="tip">${icons.bulb}<span>${escapeHtml(step.tip)}</span></p>` : ''}
+
+      <section class="trouble-box">
+        <h3 class="trouble-box__title">${icons.tool}<span>Dépannage rapide</span></h3>
+        <ul class="troubles">${troublesHtml}</ul>
+      </section>
+    </article>`
+}
+
+function writtenCodeCardTemplate(guide) {
+  const libs = guide.libraries || []
+  const libsHtml = libs.length
+    ? `<div class="libs">
+        <p class="libs__title">Bibliothèques à installer</p>
+        <ul>${libs
+          .map(
+            (l) =>
+              `<li><span class="lib__name">${escapeHtml(l.name)}</span><span class="lib__by">${escapeHtml(l.by)}</span>${l.builtin ? '<span class="chip chip--green">Incluse</span>' : ''}</li>`,
+          )
+          .join('')}</ul>
+      </div>`
+    : `<p class="wg-code__note">${icons.info}<span>Aucune bibliothèque à installer : le code utilise uniquement le cœur d'Arduino.</span></p>`
+
+  return `
+    <section class="panel code-card wg-code" aria-labelledby="wg-code-title">
+      <header class="panel-head">
+        <div>
+          <h3 id="wg-code-title">Code Arduino complet <span>(C++)</span></h3>
+          <p class="code-card__sub">${
+            libs.length
+              ? 'Installe les bibliothèques ci-dessous avant de téléverser.'
+              : 'Copie le code dans l’IDE Arduino, puis téléverse-le sur l’Arduino Uno.'
+          }</p>
+        </div>
+        <button class="btn btn--accent btn--sm" type="button" data-action="wg-copy">${icons.copy}<span>Copier le code</span></button>
+      </header>
+      ${libsHtml}
+      <pre class="code" tabindex="0" aria-label="Code Arduino complet"><code>${highlightCode(guide.code)}</code></pre>
+    </section>`
+}
+
+export function writtenGuideTemplate(projectItem, guide, { stepIndex = 0, tab = 'etapes', view }) {
+  const total = guide.steps.length
+  const index = Math.max(0, Math.min(total - 1, stepIndex))
+  const step = guide.steps[index]
+  const pct = Math.round(((index + 1) / total) * 100)
+
+  const material = projectItem.required
+    .map((id) => {
+      const part = view.partsMap[id]
+      if (!part) return ''
+      const has = view.owned.has(id)
+      return `<li class="${has ? 'is-ok' : 'is-missing'}">${has ? icons.check : icons.x}<span>${escapeHtml(part.name)}</span></li>`
+    })
+    .join('')
+
+  const dots = guide.steps
+    .map((s, i) => {
+      const isCurrent = i === index
+      const cls = ['step-dot', isCurrent ? 'is-current' : ''].filter(Boolean).join(' ')
+      return `<li><button type="button" class="${cls}" data-action="wg-jump" data-step="${i}" aria-label="Étape ${i + 1} : ${escapeHtml(s.title)}"${isCurrent ? ' aria-current="step"' : ''}>${i + 1}</button></li>`
+    })
+    .join('')
+
+  const body =
+    tab === 'code'
+      ? writtenCodeCardTemplate(guide)
+      : `
+        <div class="wg-progress">
+          <div class="wg-progress__row">
+            <p class="wg-progress__label">Étape <strong>${index + 1}</strong> sur ${total} <span>· ${pct} %</span></p>
+            <div class="wg-progress__controls">
+              <button class="btn btn--ghost btn--sm" type="button" data-action="wg-prev"${index === 0 ? ' disabled' : ''}>${icons.arrowLeft}<span>Précédent</span></button>
+              <button class="btn btn--dark btn--sm" type="button" data-action="wg-next"${index === total - 1 ? ' disabled' : ''}><span>Suivant</span>${icons.arrowRight}</button>
+            </div>
+          </div>
+          <div class="wg-bar" role="progressbar" aria-valuemin="1" aria-valuemax="${total}" aria-valuenow="${index + 1}" aria-label="Étape ${index + 1} sur ${total}"><span style="width:${pct}%"></span></div>
+          <ol class="stepper" aria-label="Aller à une étape">${dots}</ol>
+        </div>
+        <div class="wg-grid">
+          <div class="wg-main">${writtenStepPanelTemplate(step, index, view)}</div>
+          <aside class="wg-side" aria-label="Matériel du montage">
+            <section class="panel">
+              <h3 class="wg-side__title">${icons.box}<span>Matériel du montage</span></h3>
+              <ul class="wg-parts">${material}</ul>
+              <p class="wg-side__note">Les pièces en rouge manquent dans ton inventaire. Coche-les dans l'onglet Inventaire pour suivre ta progression.</p>
+            </section>
+          </aside>
+        </div>`
+
+  return `
+    <div class="wg-card">
+      <header class="wg-head">
+        <div>
+          <p class="eyebrow"><span class="eyebrow__dash"></span>Guide de montage · ${escapeHtml(projectItem.difficulty)} · ${escapeHtml(projectItem.time)}</p>
+          <h2 id="wg-title">${escapeHtml(projectItem.title)}</h2>
+          <p class="wg-head__intro">${escapeHtml(guide.intro)}</p>
+        </div>
+        <button class="share-modal__close" type="button" data-action="close-project-guide" aria-label="Fermer le guide">${icons.x}</button>
+      </header>
+      <div class="wg-tabs" role="tablist" aria-label="Contenu du guide">
+        <button class="wg-tab${tab === 'etapes' ? ' is-active' : ''}" type="button" role="tab" aria-selected="${tab === 'etapes'}" data-action="wg-tab" data-tab="etapes">Montage pas à pas <span>${total} étapes</span></button>
+        <button class="wg-tab${tab === 'code' ? ' is-active' : ''}" type="button" role="tab" aria-selected="${tab === 'code'}" data-action="wg-tab" data-tab="code">Code Arduino</button>
+      </div>
+      <div class="wg-body" role="tabpanel">${body}</div>
+    </div>`
 }
 
 /* ---------- Partage QR ---------- */

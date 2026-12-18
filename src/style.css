@@ -3188,6 +3188,309 @@ svg {
   gap: 8px;
 }
 
+/* ---------- Guide pas à pas (modale) ---------- */
+
+.written-guide {
+  width: min(1040px, calc(100vw - 24px));
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 24px;
+  background: transparent;
+  color: var(--text);
+  overflow: visible;
+}
+
+.written-guide::backdrop {
+  background: rgba(20, 32, 27, 0.6);
+}
+
+.written-guide[open] {
+  animation: modalIn 0.3s var(--ease) both;
+}
+
+.wg-card {
+  display: flex;
+  flex-direction: column;
+  max-height: min(90vh, 960px);
+  overflow-y: auto;
+  border-radius: 24px;
+  background: var(--surface);
+  box-shadow: 0 40px 90px -28px rgba(20, 32, 27, 0.55);
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+.wg-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 20px clamp(16px, 2.4vw, 28px) 14px;
+}
+
+.wg-head .eyebrow {
+  margin-bottom: 8px;
+}
+
+.wg-head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.45rem, 2.8vw, 1.9rem);
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.wg-head__intro {
+  max-width: 74ch;
+  margin-top: 8px;
+  font-size: 0.84rem;
+  line-height: 1.58;
+  color: var(--muted);
+}
+
+.wg-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 clamp(16px, 2.4vw, 28px) 12px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.wg-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 13px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.wg-tab span {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.wg-tab:hover {
+  border-color: var(--copper);
+}
+
+.wg-tab.is-active {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #fffaf3;
+}
+
+.wg-tab.is-active span {
+  color: #b9c8bf;
+}
+
+.wg-body {
+  padding: 14px clamp(16px, 2.4vw, 28px) 26px;
+}
+
+.wg-progress {
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  border: 1px solid var(--line-soft);
+  border-radius: 16px;
+  background: var(--surface-2);
+}
+
+.wg-progress__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wg-progress__label {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.wg-progress__label strong {
+  color: var(--ink);
+  font-family: var(--font-mono);
+}
+
+.wg-progress__label span {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--copper-dark);
+}
+
+.wg-progress__controls {
+  display: flex;
+  gap: 6px;
+}
+
+.wg-bar {
+  height: 6px;
+  margin: 10px 0;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--line-soft);
+}
+
+.wg-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--copper);
+}
+
+.wg-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 250px;
+  gap: 16px;
+  align-items: start;
+}
+
+.wg-main {
+  min-width: 0;
+}
+
+.wg-side {
+  display: grid;
+  gap: 12px;
+}
+
+.wg-side .panel {
+  padding: 14px 16px;
+}
+
+.wg-side__title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 10px;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.wg-side__title svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--copper);
+}
+
+.wg-parts {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.76rem;
+}
+
+.wg-parts li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  line-height: 1.35;
+}
+
+.wg-parts li svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+.wg-parts li.is-ok {
+  color: var(--green-dark);
+}
+
+.wg-parts li.is-missing {
+  color: var(--copper-dark);
+}
+
+.wg-side__note {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+  font-size: 0.7rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.wg-code {
+  border-radius: 18px;
+}
+
+.wg-code__note {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 253, 248, 0.12);
+  border-radius: 12px;
+  background: rgba(255, 253, 248, 0.05);
+  font-size: 0.76rem;
+  color: #cfdcd3;
+}
+
+.wg-code__note svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: #f2a37d;
+}
+
+.wg-code .code {
+  max-height: 60vh;
+}
+
+@media (max-width: 860px) {
+  .wg-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .written-guide {
+    width: calc(100vw - 10px);
+  }
+
+  .wg-card {
+    max-height: 94vh;
+    border-radius: 18px;
+  }
+
+  .wg-head {
+    padding-top: 16px;
+  }
+
+  .wg-progress__controls {
+    width: 100%;
+  }
+
+  .wg-progress__controls .btn {
+    flex: 1;
+    justify-content: center;
+  }
+}
+
 .share-modal {
   width: min(660px, calc(100vw - 32px));
   max-width: none;
