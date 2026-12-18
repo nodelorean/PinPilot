@@ -28,6 +28,7 @@ Le projet de démonstration est prévu pour le kit **ELEGOO UNO R3 Super Starter
   - Caméras **HERO**, **TOP**, **SIDE**, **ISO**, vue conseillée à chaque étape et bouton **Reset vue**.
   - Mode **Filaire** (style CAO) et **Légendes** projetées sur les composants.
   - Les fils de l'étape courante sont plus épais et colorés, entourés d'un halo lumineux, avec un embout de connecteur à chaque bout ; ceux des étapes précédentes restent visibles en transparence, les suivants sont masqués.
+  - À chaque changement d'étape, les nouveaux fils se branchent sous les yeux : le fil sort de son point de départ, avance jusqu'à la broche ou au trou d'arrivée avec une pointe lumineuse en tête, puis le connecteur d'arrivée se pose.
   - Bouton **Voir le branchement** : la caméra zoome de très près sur la broche de départ, marquée par un anneau orange et une pointe lumineuse posés sur le point exact. Le fil se trace ensuite jusqu'à la broche ou le trou d'arrivée, la caméra suit la pointe, puis s'arrête en gros plan sur l'arrivée (anneau qui pulse, connecteur qui s'illumine) avant de revenir à la vue de l'étape. Rejouable à volonté (**Rejouer le branchement**).
 - **Détail de l'étape** : instructions concrètes, tableau de câblage broche par broche avec la couleur de fil recommandée, pièces requises (signalées si elles manquent dans ton inventaire), points à vérifier, astuce et dépannage rapide.
 - **Code Arduino** : le code C++ complet et commenté, les bibliothèques à installer et un bouton pour copier le code.
@@ -156,7 +157,7 @@ Les résistances, fils, potentiomètre, DHT11, HC-SR04, les autres pièces de l'
 - [x] Bibliothèque 3D enrichie : pièces du kit plus réalistes (barrettes, broches dorées, étiquettes VCC/DATA/GND, vis, ouïes, marquages) et 11 pièces bonus hors kit dont une carte type Raspberry Pi en GLB réel.
 - [x] Aide locale : chat hors ligne branché sur les données du guide.
 - [x] Refonte visuelle v3 « banc d'atelier » : héros sombre avec schéma de câblage, titres Bricolage Grotesque, palette encre sapin / cuivre / signal, HUD 3D et panneau de code revisités, lien d'évitement clavier.
-- [x] Fils plus visibles (plus épais, halo lumineux, embouts de connecteur) et animation de branchement rejouable avec zooms sur les broches.
+- [x] Fils plus visibles (plus épais, halo lumineux, embouts de connecteur), branchement animé automatiquement à chaque changement d'étape et animation « Voir le branchement » rejouable avec zooms sur les broches.
 - [ ] Partage : QR code et lien direct prêts (`?etape=…`), bouton masqué tant que le site n'est pas hébergé en ligne (passer `shareStepEnabled` à `true` dans `src/data.js` une fois le site publié).
 - [ ] Finitions : guides des projets secondaires (radar, feu tricolore), contrôle tablette, textes.
 
