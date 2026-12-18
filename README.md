@@ -23,7 +23,7 @@ Le projet de démonstration est prévu pour le kit **ELEGOO UNO R3 Super Starter
 ### Onglet 2 — Guide de montage 3D
 
 - **Progression** : barre de progression, pourcentage, stepper cliquable et badge dans l'onglet. Les boutons Précédent / Suivant et « Valider l'étape » enregistrent ton avancement.
-- **Vue 3D interactive** : l'Arduino Uno, la breadboard 830 points, l'écran LCD 1602 et les LED sont de vrais modèles 3D (GLB) intégrés au site et chargés automatiquement à l'ouverture du guide. Le potentiomètre, le DHT11, le HC-SR04, les résistances et les fils colorés de chaque étape sont modélisés par le code (les mêmes pièces servent aux vignettes de l'inventaire). Éclairage avec reflets d'environnement, ombres 2048 px, textures haute résolution et fils plus ronds. Si un modèle ne charge pas, une version simplifiée prend le relais.
+- **Vue 3D interactive** : l'Arduino Uno, la breadboard 830 points, l'écran LCD 1602 et les LED sont de vrais modèles 3D (GLB) intégrés au site et chargés automatiquement à l'ouverture du guide. Le potentiomètre, le DHT11, le HC-SR04, les résistances et les fils colorés de chaque étape sont modélisés par le code (les mêmes pièces servent aux vignettes de l'inventaire). Éclairage avec reflets d'environnement, ombres 2048 px, tapis de travail texturé et fils plus ronds. Les pièces procédurales ont des matériaux réalistes : circuits imprimés dessinés (pistes, pastilles dorées, sérigraphie), plastiques vernis, métaux brossés, LED à collerette avec armature interne visible, composants traversants détaillés. Si un modèle ne charge pas, une version simplifiée prend le relais.
   - Orbite au glisser, zoom à la molette ou avec les boutons + / −.
   - Caméras **HERO**, **TOP**, **SIDE**, **ISO**, vue conseillée à chaque étape et bouton **Reset vue**.
   - Mode **Filaire** (style CAO) et **Légendes** projetées sur les composants.
@@ -63,7 +63,7 @@ Le guide couvre le câblage complet (LCD en mode 4 bits avec potentiomètre de c
 - Les liens `?etape=…` ouvrent le guide directement à l'étape demandée. Le partage par QR code est prêt dans le code, mais son bouton est masqué tant que le site n'est pas en ligne.
 - L'aide locale répond avec les données embarquées du guide (`src/chat.js`) : aucun appel réseau.
 - Les modèles 3D réels sont servis avec le site (dossier `public/models/`, 1 Mo au total) : rien à télécharger. Ils sont chargés à l'ouverture du guide ou au premier clic dans l'inventaire, gardés dans le cache du navigateur (Cache Storage `pinpilot-models-v1` et cache HTTP), puis réutilisés hors ligne.
-- Les vignettes 3D de l'inventaire sont des images WebP pré-rendues (`public/thumbs/`, 372 Ko pour les 38 pièces : 27 du kit + 11 bonus) : l'inventaire reste immédiat à afficher, même sans WebGL.
+- Les vignettes 3D de l'inventaire sont des images WebP pré-rendues (`public/thumbs/`, 604 Ko pour les 38 pièces : 27 du kit + 11 bonus) : l'inventaire reste immédiat à afficher, même sans WebGL.
 - Si WebGL est bloqué ou si la première image n'arrive pas, la vue 3D bascule sur une illustration de secours et le tableau de câblage reste complet.
 
 ## Lancer le site
@@ -125,6 +125,7 @@ Passer `shareStepEnabled` à `true` dans `src/data.js` pour afficher le bouton �
   - `src/art.js` — illustrations SVG des pièces (repli des vignettes 3D).
   - `src/ui-art.js` — logo, icônes et illustration de secours de la vue 3D.
   - `src/scene3d.js` — scène Three.js du guide : pièces réelles (Arduino, breadboard, LCD, LED) et pièces de `parts3d.js`, fils par étape, textures dessinées, éclairage et ombres, caméras, filaire, légendes, rendu à la demande et mode allégé.
+  - `src/parts3d-common.js` — socle commun des modèles procéduraux : matériaux (plastiques vernis, métaux brossés, céramique), textures dessinées (circuits imprimés, grain, métal brossé), formes utiles (tours, extrudés, barrettes, composants miniatures).
   - `src/parts3d.js` — pièces 3D détaillées générées par le code (DHT11, HC-SR04, potentiomètre, résistances, bouton, buzzer, servomoteur, relais, moteur, LED, etc.), avec barrettes, étiquettes de broches et repères de câblage, et replis procéduraux des cartes.
   - `src/parts3d-bonus.js` — pièces 3D des 11 composants bonus hors kit (OLED, PIR, DHT22, encodeur, capteur de sol, pas-à-pas, ULN2003, transistor, condensateur, diode, repli de la carte type Raspberry Pi).
   - `src/modelcache.js` — chargement et cache partagé des modèles GLB (Cache Storage `pinpilot-models-v1`).
@@ -155,6 +156,7 @@ Les résistances, fils, potentiomètre, DHT11, HC-SR04, les autres pièces de l'
 - [x] Modèles 3D réels : Arduino, breadboard et LCD (CC BY 4.0), chargés automatiquement et mis en cache.
 - [x] Inventaire 3D : vignettes WebP des 27 pièces, visionneuse interactive, LED et capteurs détaillés dans le guide, éclairage, ombres et textures améliorés.
 - [x] Bibliothèque 3D enrichie : pièces du kit plus réalistes (barrettes, broches dorées, étiquettes VCC/DATA/GND, vis, ouïes, marquages) et 11 pièces bonus hors kit dont une carte type Raspberry Pi en GLB réel.
+- [x] Réalisme 3D : circuits imprimés dessinés (pistes, pastilles dorées, sérigraphie), plastiques vernis, métaux brossés, LED à collerette et armature visible, composants traversants détaillés, tapis de travail quadrillé et ombres de contact.
 - [x] Aide locale : chat hors ligne branché sur les données du guide.
 - [x] Refonte visuelle v3 « banc d'atelier » : héros sombre avec schéma de câblage, titres Bricolage Grotesque, palette encre sapin / cuivre / signal, HUD 3D et panneau de code revisités, lien d'évitement clavier.
 - [x] Fils plus visibles (plus épais, halo lumineux, embouts de connecteur), branchement animé automatiquement à chaque changement d'étape et animation « Voir le branchement » rejouable avec zooms sur les broches.
