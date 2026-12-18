@@ -175,12 +175,20 @@ function projectCardTemplate(p, view) {
   }
 
   const partsHtml = p.required
-    .slice(0, 8)
     .map((id) => {
       const part = view.partsMap[id]
       if (!part) return ''
       const has = view.owned.has(id)
       return `<li class="mini-part${has ? '' : ' is-missing'}" title="${part.name}${has ? '' : ' (manquant)'}">${partArt(part)}</li>`
+    })
+    .join('')
+
+  const partsList = p.required
+    .map((id) => {
+      const part = view.partsMap[id]
+      if (!part) return ''
+      const has = view.owned.has(id)
+      return `<li class="${has ? 'is-ok' : 'is-missing'}">${has ? icons.check : icons.x}<span>${part.name}</span></li>`
     })
     .join('')
 
@@ -193,9 +201,13 @@ function projectCardTemplate(p, view) {
       <h3>${p.title}</h3>
       <p class="project-card__desc">${p.desc}</p>
       <ul class="project-card__parts" aria-label="Pièces nécessaires">${partsHtml}</ul>
+      <details class="project-card__more">
+        <summary>Voir le matériel (${p.required.length} pièces)</summary>
+        <ul class="project-card__parts-list">${partsList}</ul>
+      </details>
       <div class="project-card__footer">
         <span class="project-card__time">${icons.clock}<span>${p.time}</span></span>
-        <button class="btn btn--ghost btn--sm" type="button" disabled title="Le guide de ce montage arrive bientôt">${icons.cube}<span>Guide bientôt</span></button>
+        <span class="soon-pill">Guide bientôt</span>
       </div>
     </article>`
 }
@@ -407,7 +419,7 @@ export function inventoryTemplate(view) {
           <div class="section-head__title">
             <div>
               <h2 id="projects-title">Montages compatibles</h2>
-              <p>Les projets du catalogue et leur compatibilité avec tes pièces.</p>
+              <p>Le projet vedette et ${projects.length - 1} autres idées de montages, avec leur compatibilité avec tes pièces. Ouvre « Voir le matériel » pour comparer.</p>
             </div>
           </div>
         </header>

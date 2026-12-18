@@ -1325,6 +1325,36 @@ export const projects = [
     keywords: ['meteo', 'temperature', 'humidite', 'station', 'ecran', 'lcd', 'afficheur', 'presence', 'mouvement', 'ultrason', 'mural', 'led', 'diagnostic'],
   },
   {
+    id: 'feu',
+    title: 'Feu tricolore & bouton piéton',
+    difficulty: 'Débutant',
+    time: '15 min',
+    desc: "Un feu tricolore qui passe au vert, à l'orange puis au rouge ; un appui sur le bouton piéton déclenche la traversée. Idéal pour comprendre les sorties digitales et les résistances.",
+    required: ['uno', 'breadboard', 'wires-mm', 'led-red', 'led-yellow', 'led-green', 'resistor', 'button'],
+    guide: false,
+    keywords: ['feu', 'tricolore', 'pieton', 'bouton', 'circulation', 'led', 'couleur', 'traversee', 'route'],
+  },
+  {
+    id: 'gyrophare',
+    title: 'Gyrophare de secours',
+    difficulty: 'Débutant',
+    time: '15 min',
+    desc: "Un bouton déclenche un gyrophare : les LED rouges et jaunes clignotent en alternance pendant que le buzzer sonne. Un montage simple qui marche aussi avec le kit Découverte Minimal.",
+    required: ['uno', 'breadboard', 'wires-mm', 'led-red', 'led-yellow', 'buzzer-on', 'button', 'resistor'],
+    guide: false,
+    keywords: ['gyrophare', 'alarme', 'sirene', 'urgence', 'clignotant', 'bouton', 'lumiere', 'son', 'secours', 'detresse', 'feu de detresse'],
+  },
+  {
+    id: 'compteur-binaire',
+    title: 'Compteur binaire à 3 LED',
+    difficulty: 'Débutant',
+    time: '15 min',
+    desc: "Chaque appui sur le bouton incrémente un compteur affiché en binaire sur les trois LED : un montage ludique pour comprendre les nombres binaires et les boucles. Compatible avec le kit Découverte Minimal.",
+    required: ['uno', 'breadboard', 'wires-mm', 'led-red', 'led-green', 'led-yellow', 'button', 'resistor'],
+    guide: false,
+    keywords: ['binaire', 'compteur', 'clics', 'bouton', 'led', 'compter', 'logique', 'apprendre', 'bits', 'nombre'],
+  },
+  {
     id: 'radar',
     title: 'Radar de recul de bureau',
     difficulty: 'Débutant',
@@ -1335,14 +1365,94 @@ export const projects = [
     keywords: ['radar', 'recul', 'distance', 'ultrason', 'buzzer', 'bip', 'alarme', 'proximite', 'approche', 'son'],
   },
   {
-    id: 'feu',
-    title: 'Feu tricolore & bouton piéton',
+    id: 'boite-musique',
+    title: 'Boîte à musique à bouton',
     difficulty: 'Débutant',
-    time: '15 min',
-    desc: "Un premier montage idéal pour comprendre les sorties digitales et les résistances de protection.",
-    required: ['uno', 'breadboard', 'wires-mm', 'led-red', 'led-yellow', 'led-green', 'resistor', 'button'],
+    time: '20 min',
+    desc: "Un appui sur le bouton lance une petite mélodie sur le buzzer passif, avec un chenillard de LED qui suit le rythme. Les notes sont écrites directement dans le code.",
+    required: ['uno', 'breadboard', 'wires-mm', 'buzzer-passive', 'button', 'led-red', 'led-green', 'led-blue', 'resistor'],
     guide: false,
-    keywords: ['feu', 'tricolore', 'pieton', 'bouton', 'circulation', 'led', 'couleur'],
+    keywords: ['musique', 'melodie', 'carillon', 'chanson', 'boite a musique', 'buzzer', 'son', 'note', 'piano', 'chenillard', 'rythme'],
+  },
+  {
+    id: 'servo-joystick',
+    title: 'Bras articulé au joystick',
+    difficulty: 'Débutant',
+    time: '20 min',
+    desc: "Le joystick fait pivoter le servomoteur de 0 à 180° dans un sens ou dans l'autre : idéal pour comprendre les entrées analogiques, les angles et la commande d'un axe.",
+    required: ['uno', 'breadboard', 'wires-mm', 'joystick', 'servo'],
+    guide: false,
+    keywords: ['servo', 'servomoteur', 'joystick', 'manette', 'bras', 'angle', 'pivoter', 'orienter', 'vanne', 'porte', 'articule', 'mecanique'],
+  },
+  {
+    id: 'veilleuse',
+    title: 'Veilleuse automatique',
+    difficulty: 'Débutant',
+    time: '20 min',
+    desc: "La photorésistance mesure la lumière de la pièce et le module relais allume une petite lampe (ou une LED) dès qu'il fait sombre. Pratique pour un couloir ou une table de chevet.",
+    required: ['uno', 'breadboard', 'wires-mm', 'ldr', 'relay', 'led-blue', 'resistor'],
+    guide: false,
+    keywords: ['veilleuse', 'lampe', 'nuit', 'lumiere', 'obscurite', 'sombre', 'photoresistance', 'ldr', 'relais', 'chevet', 'allumer', 'eclairer', 'couloir'],
+  },
+  {
+    id: 'thermo-appoint',
+    title: "Thermomètre d'appoint",
+    difficulty: 'Débutant',
+    time: '25 min',
+    desc: "Le DHT11 mesure la température et l'affiche en direct sur l'afficheur 4 chiffres ; une LED bleue ou rouge indique s'il fait frais ou chaud. Une version simple de la station météo, sans écran LCD.",
+    required: ['uno', 'breadboard', 'wires-mm', 'dht', 'seg4', 'led-blue', 'led-red', 'resistor'],
+    guide: false,
+    keywords: ['thermometre', 'temperature', 'degres', 'chambre', 'dht11', 'afficheur', 'chiffres', 'froid', 'chaud', 'interieur', 'appoint'],
+  },
+  {
+    id: 'lampe-rgb',
+    title: "Lampe d'ambiance télécommandée",
+    difficulty: 'Débutant',
+    time: '25 min',
+    desc: "La télécommande infrarouge du kit change la couleur de la LED RVB : rouge, vert, bleu, blanc ou un fondu arc-en-ciel. Une petite lampe d'ambiance pilotée à distance.",
+    required: ['uno', 'breadboard', 'wires-mm', 'ir', 'led-rgb', 'resistor'],
+    guide: false,
+    keywords: ['telecommande', 'infrarouge', 'ir', 'rgb', 'couleur', 'ambiance', 'lampe', 'lumiere', 'led', 'distance', 'arc en ciel', 'fondu'],
+  },
+  {
+    id: 'compteur',
+    title: 'Compteur de passages',
+    difficulty: 'Intermédiaire',
+    time: '30 min',
+    desc: "Le HC-SR04 détecte chaque personne qui passe devant et incrémente le compteur à 4 chiffres ; un bouton remet le total à zéro. Pratique pour une boutique, un atelier ou une salle de classe.",
+    required: ['uno', 'breadboard', 'wires-mm', 'hcsr', 'seg4', 'button', 'buzzer-on', 'resistor'],
+    guide: false,
+    keywords: ['compteur', 'passage', 'passages', 'visiteurs', 'personnes', 'afficheur', 'chiffres', 'compter', 'entree', 'boutique', 'atelier', 'frequentation', '7 segments'],
+  },
+  {
+    id: 'minuteur',
+    title: 'Minuteur de cuisine',
+    difficulty: 'Intermédiaire',
+    time: '30 min',
+    desc: "Un compte à rebours réglable au bouton, affiché sur l'afficheur 4 chiffres, avec une sonnerie quand le temps est écoulé. Parfait pour les pâtes ou la pause thé.",
+    required: ['uno', 'breadboard', 'wires-mm', 'seg4', 'button', 'buzzer-on', 'resistor'],
+    guide: false,
+    keywords: ['minuteur', 'compte a rebours', 'chronometre', 'cuisine', 'timer', 'temps', 'sonnerie', 'oeuf', 'pates', 'pause', 'minuterie'],
+  },
+  {
+    id: 'ventilateur',
+    title: 'Ventilateur thermo-contrôlé',
+    difficulty: 'Intermédiaire',
+    time: '35 min',
+    desc: "Le DHT11 surveille la température : au-dessus du seuil, le module relais lance le petit moteur en ventilateur et la LED rouge s'allume ; en dessous, tout s'arrête.",
+    required: ['uno', 'breadboard', 'wires-mm', 'dht', 'relay', 'motor', 'led-green', 'led-red', 'resistor'],
+    guide: false,
+    keywords: ['ventilateur', 'moteur', 'chaleur', 'temperature', 'dht11', 'relais', 'refroidir', 'ventilation', 'climat', 'automatique', 'chaud'],
+  },
+  {
+    id: 'console-lcd',
+    title: 'Mini console de réflexe',
+    difficulty: 'Intermédiaire',
+    time: '45 min',
+    desc: "Un petit jeu de réflexe sur l'écran LCD 1602 : le joystick déplace un curseur pour attraper une cible avant qu'elle ne change de place, et le buzzer valide les points.",
+    required: ['uno', 'breadboard', 'wires-mm', 'lcd', 'pot', 'joystick', 'buzzer-on', 'led-green', 'resistor'],
+    guide: false,
+    keywords: ['jeu', 'console', 'reflexe', 'joystick', 'ecran', 'lcd', 'score', 'arcade', 'jouer', 'divertissement'],
   },
 ]
 
@@ -1391,6 +1501,15 @@ export function analyzeIdeaText(text, owned) {
     { kw: ['led', 'lumiere', 'couleur', 'voyant'], ids: ['led-green', 'resistor'] },
     { kw: ['son', 'bip', 'buzzer', 'alarme', 'melodie'], ids: ['buzzer-on'] },
     { kw: ['bouton', 'appui', 'poussoir'], ids: ['button'] },
+    { kw: ['photoresistance', 'ldr', 'luminosite', 'obscurite', 'sombre', 'nuit'], ids: ['ldr'] },
+    { kw: ['relais', 'relay'], ids: ['relay'] },
+    { kw: ['moteur', 'ventilateur', 'ventilation'], ids: ['motor'] },
+    { kw: ['servo', 'servomoteur'], ids: ['servo'] },
+    { kw: ['joystick', 'manette'], ids: ['joystick'] },
+    { kw: ['afficheur', 'chiffres', 'segment', '7 segments'], ids: ['seg4'] },
+    { kw: ['infrarouge', 'telecommande'], ids: ['ir'] },
+    { kw: ['rgb'], ids: ['led-rgb'] },
+    { kw: ['musique', 'melodie', 'notes'], ids: ['buzzer-passive'] },
   ]
   const needs = new Set(['uno', 'breadboard', 'wires-mm'])
   let detected = false
@@ -1405,10 +1524,15 @@ export function analyzeIdeaText(text, owned) {
   return { type: 'custom', needs: list, missing: list.filter((id) => !owned.has(id)) }
 }
 
-// Trois idées réalisables uniquement avec les pièces cochées, de la plus simple à la plus complète.
+// Quatre idées réalisables uniquement avec les pièces cochées, de la plus simple à la plus complète.
 export function inspireProjects(owned) {
   const order = { 'Débutant': 0, 'Intermédiaire': 1, 'Avancé': 2 }
   const feasible = projects.filter((p) => missingParts(p, owned).length === 0)
-  feasible.sort((a, b) => (order[a.difficulty] ?? 9) - (order[b.difficulty] ?? 9) || a.title.localeCompare(b.title))
-  return feasible.slice(0, 3)
+  feasible.sort(
+    (a, b) =>
+      (order[a.difficulty] ?? 9) - (order[b.difficulty] ?? 9) ||
+      a.required.length - b.required.length ||
+      a.title.localeCompare(b.title),
+  )
+  return feasible.slice(0, 4)
 }
