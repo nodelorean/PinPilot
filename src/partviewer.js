@@ -195,18 +195,33 @@ export async function buildDisplayPart(part, maxAniso = 8) {
   return group
 }
 
+// Ombre de contact douce (halo sombre) sous la pièce, en plus de l'ombre portée.
+function contactShadowTexture() {
+  const c = document.createElement('canvas')
+  c.width = 256
+  c.height = 256
+  const ctx = c.getContext('2d')
+  const g = ctx.createRadialGradient(128, 128, 8, 128, 128, 126)
+  g.addColorStop(0, 'rgba(0,0,0,0.62)')
+  g.addColorStop(0.45, 'rgba(0,0,0,0.3)')
+  g.addColorStop(1, 'rgba(0,0,0,0)')
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, 256, 256)
+  return new THREE.CanvasTexture(c)
+}
+
 function setupScene(renderer) {
   const scene = new THREE.Scene()
   try {
     const pmrem = new THREE.PMREMGenerator(renderer)
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
-    scene.environmentIntensity = 0.8
+    scene.environmentIntensity = 0.95
     pmrem.dispose()
   } catch {
     /* environnement facultatif */
   }
-  scene.add(new THREE.HemisphereLight(0xfff6e8, 0x8a7a66, 1.0))
-  const key = new THREE.DirectionalLight(0xfff1dd, 2.5)
+  scene.add(new THREE.HemisphereLight(0xfff6e8, 0x8a7a66, 0.85))
+  const key = new THREE.DirectionalLight(0xfff1dd, 2.6)
   key.position.set(3.4, 5.6, 4.4)
   key.castShadow = true
   key.shadow.mapSize.set(1024, 1024)
@@ -219,17 +234,25 @@ function setupScene(renderer) {
   key.shadow.bias = -0.0004
   key.shadow.normalBias = 0.02
   scene.add(key)
-  const fill = new THREE.DirectionalLight(0xd6e4ff, 0.7)
+  const fill = new THREE.DirectionalLight(0xd6e4ff, 0.8)
   fill.position.set(-4.5, 2.6, 3.2)
   scene.add(fill)
-  const rim = new THREE.DirectionalLight(0xffffff, 0.85)
+  const rim = new THREE.DirectionalLight(0xffffff, 1.0)
   rim.position.set(-1.6, 3.6, -4.2)
   scene.add(rim)
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), new THREE.ShadowMaterial({ opacity: 0.17 }))
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), new THREE.ShadowMaterial({ opacity: 0.2 }))
   ground.rotation.x = -Math.PI / 2
   ground.receiveShadow = true
   scene.add(ground)
+  const contact = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.4, 3.4),
+    new THREE.MeshBasicMaterial({ map: contactShadowTexture(), transparent: true, opacity: 0.32, depthWrite: false, toneMapped: false }),
+  )
+  contact.rotation.x = -Math.PI / 2
+  contact.position.y = 0.001
+  scene.add(contact)
   scene.userData.ground = ground
+  scene.userData.contact = contact
   return scene
 }
 
@@ -243,6 +266,7 @@ function normalizePart(group, scene) {
   group.position.copy(sphere.center).multiplyScalar(-s)
   root.add(group)
   scene.userData.ground.position.y = (box.min.y - sphere.center.y) * s - 0.004
+  if (scene.userData.contact) scene.userData.contact.position.y = scene.userData.ground.position.y + 0.002
   return root
 }
 
@@ -270,7 +294,7 @@ export async function createPartViewer() {
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFShadowMap
   renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.05
+  renderer.toneMappingExposure = 1.08
   const canvas = renderer.domElement
   canvas.className = 'part-viewer__canvas'
   canvas.setAttribute('aria-hidden', 'true')
@@ -421,7 +445,7 @@ async function getThumbStudio(size) {
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFShadowMap
   renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.05
+  renderer.toneMappingExposure = 1.08
   const scene = setupScene(renderer)
   const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 40)
   camera.position.copy(CAM_DIR).multiplyScalar(CAM_DIST)

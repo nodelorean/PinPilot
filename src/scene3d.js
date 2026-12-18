@@ -7,6 +7,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { loadModel } from './modelcache.js'
 import { buildDht, buildHcsr, buildLed, buildPot, buildResistor } from './parts3d.js'
+import { rng } from './parts3d-common.js'
 
 const BB = { x: 1.4, z: 0.2 }
 const ARDUINO = { x: -4.55, z: 0.2 }
@@ -28,7 +29,7 @@ const MAT = {
   hole: new THREE.MeshStandardMaterial({ color: 0x0f3a66, roughness: 0.6 }),
   lcdBezel: new THREE.MeshStandardMaterial({ color: 0x141d28, roughness: 0.42 }),
   breadboardBase: new THREE.MeshStandardMaterial({ color: 0xefe9dd, roughness: 0.72 }),
-  table: new THREE.MeshStandardMaterial({ color: 0xe8dccb, roughness: 0.95 }),
+  table: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92 }),
   ledOn: new THREE.MeshStandardMaterial({ color: 0xffb347, emissive: 0xff9a1f, emissiveIntensity: 1.2 }),
   ledL: new THREE.MeshStandardMaterial({ color: 0xffd76a, emissive: 0xffc233, emissiveIntensity: 0.9 }),
 }
@@ -88,15 +89,22 @@ function breadboardTexture() {
     // Les trous dessinés coïncident ainsi avec les points d'arrivée des fils (colX, RAIL, ROWS).
     const X = (wx) => ((wx - BB.x + 4.13) / 8.26) * W
     const Y = (wz) => ((1.37 - (wz - BB.z)) / 2.74) * H
-    ctx.fillStyle = '#f7f3eb'
+    ctx.fillStyle = '#f4efe4'
     ctx.fillRect(0, 0, W, H)
+    // grain du plastique ABS
+    const rnd = rng(17)
+    for (let i = 0; i < 9000; i++) {
+      const light = rnd() > 0.5
+      ctx.fillStyle = light ? `rgba(255,255,255,${0.02 + rnd() * 0.03})` : `rgba(90,75,55,${0.015 + rnd() * 0.025})`
+      ctx.fillRect(rnd() * W, rnd() * H, 1 + rnd() * 2.5, 1 + rnd() * 2.5)
+    }
 
     // Gorge centrale
     const gy0 = Math.min(Y(0.06), Y(0.34))
     const gy1 = Math.max(Y(0.06), Y(0.34))
-    ctx.fillStyle = '#e7e1d4'
+    ctx.fillStyle = '#e2dbcd'
     ctx.fillRect(0, gy0, W, gy1 - gy0)
-    ctx.strokeStyle = '#cbc3b2'
+    ctx.strokeStyle = '#c4bbaa'
     ctx.lineWidth = 2 * K
     ctx.beginPath()
     ctx.moveTo(0, gy0)
@@ -104,7 +112,7 @@ function breadboardTexture() {
     ctx.moveTo(0, gy1)
     ctx.lineTo(W, gy1)
     ctx.stroke()
-    ctx.strokeStyle = '#d8d1c2'
+    ctx.strokeStyle = '#cfc7b7'
     ctx.lineWidth = K
     ctx.beginPath()
     ctx.moveTo(0, (gy0 + gy1) / 2)
@@ -124,16 +132,16 @@ function breadboardTexture() {
     }
     // Rails d'alimentation
     const rails = [
-      [RAIL.topPlus, '#d9534a', '+'],
-      [RAIL.topMinus, '#3f7fd0', '−'],
-      [RAIL.botPlus, '#d9534a', '+'],
-      [RAIL.botMinus, '#3f7fd0', '−'],
+      [RAIL.topPlus, '#d24a40', '+'],
+      [RAIL.topMinus, '#3a78c8', '−'],
+      [RAIL.botPlus, '#d24a40', '+'],
+      [RAIL.botMinus, '#3a78c8', '−'],
     ]
     for (const [z, color, sign] of rails) {
       const y = Y(z)
       ctx.strokeStyle = color
-      ctx.globalAlpha = 0.8
-      ctx.lineWidth = 3.5 * K
+      ctx.globalAlpha = 0.9
+      ctx.lineWidth = 4.2 * K
       ctx.beginPath()
       ctx.moveTo(X(-2.42), y)
       ctx.lineTo(X(5.28), y)
@@ -144,16 +152,26 @@ function breadboardTexture() {
       text(sign, 5.34, z, `bold ${14 * K}px monospace`)
     }
 
-    // Trous
+    // Trous : cuvette sombre, rebord clair et léger reflet (effet de profondeur)
     const hole = (x, y, r) => {
-      ctx.fillStyle = '#b9b09d'
+      const R = r * K
+      ctx.fillStyle = '#b5aa95'
       ctx.beginPath()
-      ctx.arc(x, y, r * K, 0, Math.PI * 2)
+      ctx.arc(x, y, R, 0, Math.PI * 2)
       ctx.fill()
-      ctx.fillStyle = '#8b8271'
+      const g = ctx.createRadialGradient(x - R * 0.28, y - R * 0.28, R * 0.08, x, y, R * 0.72)
+      g.addColorStop(0, '#4a4337')
+      g.addColorStop(0.65, '#6b6252')
+      g.addColorStop(1, '#8d8370')
+      ctx.fillStyle = g
       ctx.beginPath()
-      ctx.arc(x, y, r * K * 0.52, 0, Math.PI * 2)
+      ctx.arc(x, y, R * 0.66, 0, Math.PI * 2)
       ctx.fill()
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)'
+      ctx.lineWidth = 1.2 * K
+      ctx.beginPath()
+      ctx.arc(x, y, R * 0.82, Math.PI * 0.1, Math.PI * 0.55)
+      ctx.stroke()
     }
     for (let c = 0; c < 30; c++) {
       const x = X(colX(c))
@@ -173,6 +191,21 @@ function breadboardTexture() {
       text(letters[i], -2.44, z, `bold ${9 * K}px monospace`)
       text(letters[i], 5.24, z, `bold ${9 * K}px monospace`)
     })
+    // Bords légèrement assombris pour donner du volume à la plaque
+    const edge = ctx.createLinearGradient(0, 0, 0, H)
+    edge.addColorStop(0, 'rgba(60,45,25,0.16)')
+    edge.addColorStop(0.04, 'rgba(60,45,25,0)')
+    edge.addColorStop(0.96, 'rgba(60,45,25,0)')
+    edge.addColorStop(1, 'rgba(60,45,25,0.16)')
+    ctx.fillStyle = edge
+    ctx.fillRect(0, 0, W, H)
+    const edgeX = ctx.createLinearGradient(0, 0, W, 0)
+    edgeX.addColorStop(0, 'rgba(60,45,25,0.12)')
+    edgeX.addColorStop(0.015, 'rgba(60,45,25,0)')
+    edgeX.addColorStop(0.985, 'rgba(60,45,25,0)')
+    edgeX.addColorStop(1, 'rgba(60,45,25,0.12)')
+    ctx.fillStyle = edgeX
+    ctx.fillRect(0, 0, W, H)
   })
 }
 
@@ -368,20 +401,63 @@ function arduinoPcbTexture() {
 function lcdTexture() {
   return canvasTexture(1024, 288, (ctx, W, H) => {
     const g = ctx.createLinearGradient(0, 0, 0, H)
-    g.addColorStop(0, '#2f6cb0')
-    g.addColorStop(1, '#2a62a3')
+    g.addColorStop(0, '#2a66ad')
+    g.addColorStop(0.55, '#2f6cb0')
+    g.addColorStop(1, '#245a9b')
     ctx.fillStyle = g
     ctx.fillRect(0, 0, W, H)
-    ctx.fillStyle = 'rgba(255,255,255,0.05)'
+    // grille de pixels discrète
+    ctx.fillStyle = 'rgba(255,255,255,0.045)'
     for (let y = 0; y < H; y += 6) ctx.fillRect(0, y, W, 1.3)
-    ctx.fillStyle = '#f4faff'
-    ctx.shadowColor = 'rgba(190,225,255,0.65)'
-    ctx.shadowBlur = 8
+    for (let x = 0; x < W; x += 6) ctx.fillRect(x, 0, 1.2, H)
+    // reflet de vitre en diagonale
+    const glare = ctx.createLinearGradient(0, 0, W, H)
+    glare.addColorStop(0, 'rgba(255,255,255,0.16)')
+    glare.addColorStop(0.22, 'rgba(255,255,255,0.03)')
+    glare.addColorStop(0.5, 'rgba(255,255,255,0)')
+    glare.addColorStop(1, 'rgba(0,0,0,0.08)')
+    ctx.fillStyle = glare
+    ctx.fillRect(0, 0, W, H)
+    // texte rétroéclairé
+    ctx.fillStyle = '#f6fbff'
+    ctx.shadowColor = 'rgba(190,225,255,0.75)'
+    ctx.shadowBlur = 9
     ctx.font = 'bold 66px monospace'
     ctx.textBaseline = 'middle'
     ctx.fillText('T:22.5C H:48%', 42, 92)
     ctx.fillText('Presence detectee', 42, 198)
+    ctx.shadowBlur = 0
   })
+}
+
+// Tapis de travail : papier texturé et quadrillage très discret (1 unité = 2 cm).
+function tableTexture() {
+  const tex = canvasTexture(512, 512, (ctx, W, H) => {
+    ctx.fillStyle = '#e9dfcf'
+    ctx.fillRect(0, 0, W, H)
+    const rnd = rng(5)
+    for (let i = 0; i < 9000; i++) {
+      const light = rnd() > 0.5
+      ctx.fillStyle = light ? `rgba(255,255,255,${0.02 + rnd() * 0.03})` : `rgba(90,70,45,${0.015 + rnd() * 0.03})`
+      ctx.fillRect(rnd() * W, rnd() * H, 1 + rnd() * 2.5, 1 + rnd() * 2.5)
+    }
+    ctx.strokeStyle = 'rgba(120,100,75,0.08)'
+    ctx.lineWidth = 1.5
+    for (let i = 0; i <= 4; i++) {
+      const p = (i / 4) * W
+      ctx.beginPath()
+      ctx.moveTo(p, 0)
+      ctx.lineTo(p, H)
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.moveTo(0, p)
+      ctx.lineTo(W, p)
+      ctx.stroke()
+    }
+  })
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping
+  tex.repeat.set(11, 7.5)
+  return tex
 }
 
 /* ---------- Pièces ---------- */
@@ -390,7 +466,7 @@ function buildBreadboard(tex) {
   const g = new THREE.Group()
   g.position.set(BB.x, 0, BB.z)
   g.add(mesh(new RoundedBoxGeometry(8.3, 0.22, 2.8, 3, 0.07), MAT.breadboardBase, 0, 0.11, 0))
-  const top = new THREE.Mesh(new THREE.PlaneGeometry(8.14, 2.64), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.86 }))
+  const top = new THREE.Mesh(new THREE.PlaneGeometry(8.14, 2.64), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 }))
   top.rotation.x = -Math.PI / 2
   top.position.y = 0.222
   top.receiveShadow = true
@@ -538,7 +614,7 @@ async function buildRealBreadboard(bbTex, maxAniso) {
     const mat = m.material
     mat.map = bbTex // texture dessinée pour la grille de câblage du guide
     mat.color.set(0xffffff)
-    mat.roughness = 0.86
+    mat.roughness = 0.8
     mat.metalness = 0
     mat.needsUpdate = true
     g.add(m)
@@ -934,7 +1010,11 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   rim.position.set(-4, 5, -10)
   scene.add(rim)
 
-  // Table
+  // Tapis de travail : papier texturé et quadrillage discret
+  const tableTex = tableTexture()
+  tableTex.anisotropy = Math.min(software ? 4 : 8, renderer.capabilities.getMaxAnisotropy())
+  MAT.table.map = tableTex
+  MAT.table.needsUpdate = true
   const table = new THREE.Mesh(new THREE.PlaneGeometry(44, 30), MAT.table)
   table.rotation.x = -Math.PI / 2
   table.receiveShadow = true
@@ -965,14 +1045,21 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   }
   for (const p of Object.values(parts)) scene.add(p)
 
-  // Écran LCD dynamique, posé devant le module (procédural ou réel).
+  // Écran LCD dynamique, posé devant le module (procédural ou réel), avec vitre brillante.
   const lcdScreen = new THREE.Mesh(
     new THREE.PlaneGeometry(3.2, 0.9),
-    new THREE.MeshStandardMaterial({ map: lcdTex, emissive: 0xffffff, emissiveMap: lcdTex, emissiveIntensity: 0.38, roughness: 0.35 }),
+    new THREE.MeshPhysicalMaterial({ map: lcdTex, emissive: 0xffffff, emissiveMap: lcdTex, emissiveIntensity: 0.32, roughness: 0.14, clearcoat: 1, clearcoatRoughness: 0.05 }),
   )
   lcdScreen.position.set(LCD_CENTER.x, LCD_CENTER.y, LCD_SCREEN_Z)
   lcdScreen.userData.noWireframe = true
   scene.add(lcdScreen)
+  const lcdGlass = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.24, 0.94),
+    new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.04, metalness: 0, clearcoat: 1, transparent: true, opacity: 0.07, depthWrite: false }),
+  )
+  lcdGlass.position.set(LCD_CENTER.x, LCD_CENTER.y, LCD_SCREEN_Z + 0.006)
+  lcdGlass.userData.noWireframe = true
+  scene.add(lcdGlass)
 
   const pot = buildPot()
   pot.position.set(-1.95, 0, 0.74)
@@ -1073,6 +1160,7 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
     ['breadboard', parts.breadboard, stepOf('breadboard'), [BB.x, 0, BB.z], 0],
     ['lcd', parts.lcd, lcdStep, [LCD_CENTER.x, LCD_CENTER.y, LCD_CENTER.z], 0.9],
     ['lcdScreen', lcdScreen, lcdStep, [LCD_CENTER.x, LCD_CENTER.y, LCD_SCREEN_Z], 0.9],
+    ['lcdGlass', lcdGlass, lcdStep, [LCD_CENTER.x, LCD_CENTER.y, LCD_SCREEN_Z + 0.006], 0.9],
     ['pot', pot, potStep, [-1.95, 0.12, 0.74], 0.7],
     ['rLcd', rLcd, resStep, [1.55, 0.3, -0.25], 0.5],
     ['dht', dht, dhtStep, [2.55, 0.18, -0.35], 0.8],
