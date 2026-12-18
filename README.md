@@ -17,8 +17,8 @@ Le projet de démonstration est prévu pour le kit **ELEGOO UNO R3 Super Starter
 - **Bibliothèque 3D — Bonus hors kit** : 11 pièces supplémentaires qui ne sont pas dans le kit ELEGOO (écran OLED I2C, capteur PIR HC-SR501, DHT22, encodeur rotatif, capteur d'humidité du sol, moteur pas-à-pas 28BYJ-48, module ULN2003, transistor 2N2222, condensateur, diode, carte type Raspberry Pi) pour découvrir d'autres composants et leur brochage. Elles ne comptent pas dans l'inventaire du kit ; un clic les ouvre en 3D.
 - **Fiche pièce** : un clic sur une carte affiche la pièce en grand dans une visionneuse 3D interactive (on la fait tourner en la faisant glisser), la description, la quantité dans le kit et la présence dans ton inventaire. La visionneuse n'est chargée qu'au premier clic pour ne pas ralentir l'inventaire.
 - **Vérifier une idée** : tu décris ton projet en une phrase. PinPilot cherche le projet le plus proche dans son catalogue local et indique les pièces nécessaires, celles que tu as et celles qui manquent.
-- **Inspire-moi** : un clic propose les projets réalisables uniquement avec les pièces cochées.
-- **Montages compatibles** : la carte du projet vedette (avec aperçu de l'écran LCD et code couleur des LED) et deux projets secondaires (« Radar de recul de bureau » et « Feu tricolore & bouton piéton »), avec un badge « Compatible » ou « Manque N pièce(s) » calculé en direct.
+- **Inspire-moi** : un clic propose jusqu'à quatre projets réalisables uniquement avec les pièces cochées.
+- **Montages compatibles** : le projet vedette (avec aperçu de l'écran LCD et code couleur des LED) et 13 autres idées de montages — feu tricolore, gyrophare, compteur binaire à 3 LED, radar de recul, boîte à musique, bras articulé au joystick, veilleuse automatique, thermomètre d'appoint, lampe d'ambiance télécommandée, compteur de passages, minuteur de cuisine, ventilateur thermo-contrôlé et mini console de réflexe. Chaque carte affiche son niveau, sa durée, les pièces nécessaires avec « Voir le matériel » et un badge « Compatible » ou « Manque N pièce(s) » calculé en direct. Trois idées simples (feu tricolore, gyrophare, compteur binaire) marchent aussi avec le kit Découverte Minimal.
 
 ### Onglet 2 — Guide de montage 3D
 
@@ -151,6 +151,7 @@ Les résistances, fils, potentiomètre, DHT11, HC-SR04, les autres pièces de l'
 - [x] Refonte v2 : palette lin / terre cuite / sauge, typographies, onglets à pastille coulissante, sections numérotées.
 - [x] Inventaire : kits de démarrage, ajout libre, fiche pièce, sauvegarde dans le navigateur.
 - [x] Projets : « Vérifier une idée », « Inspire-moi », compatibilité en direct, lancement du guide.
+- [x] Catalogue de projets élargi : 13 idées de montages hors projet vedette (maison, bureau, jeux, apprentissage) avec matériel détaillé, compatibilité en direct et trois idées compatibles avec le kit Découverte Minimal ; « Inspire-moi » propose jusqu'à quatre idées.
 - [x] Guide 33 étapes : progression sauvegardée, contenu complet, code Arduino et copie.
 - [x] Vue 3D : scène Three.js, pièces, fils par étape, caméras, filaire, légendes.
 - [x] Modèles 3D réels : Arduino, breadboard et LCD (CC BY 4.0), chargés automatiquement et mis en cache.
@@ -162,13 +163,14 @@ Les résistances, fils, potentiomètre, DHT11, HC-SR04, les autres pièces de l'
 - [x] Fils plus visibles (plus épais, halo lumineux, embouts de connecteur), branchement animé automatiquement à chaque changement d'étape et animation « Voir le branchement » rejouable avec zooms sur les broches.
 - [x] Fils qui contournent les composants : potentiomètre planté par la rangée f (colonnes 1, 2 et 3), DHT11 contourné par l'avant de la carte, LED contournées par le dessous de la lentille ; aucun fil ne traverse une pièce.
 - [ ] Partage : QR code et lien direct prêts (`?etape=…`), bouton masqué tant que le site n'est pas hébergé en ligne (passer `shareStepEnabled` à `true` dans `src/data.js` une fois le site publié).
-- [ ] Finitions : guides des projets secondaires (radar, feu tricolore), contrôle tablette, textes.
+- [ ] Finitions : guides 3D des projets du catalogue (radar, feu, veilleuse…), contrôle tablette, textes.
 
 ## Captures d'écran
 
 | Écran | Capture |
 | --- | --- |
 | Inventaire et générateur de projets | ![Inventaire](docs/screenshots/inventaire.png) |
+| Catalogue de montages (projet vedette et 13 idées) | ![Catalogue de montages](docs/screenshots/projets.png) |
 | Guide 3D — étape 1 | ![Guide 3D](docs/screenshots/guide-3d.png) |
 | Guide 3D — pose de la LED verte | ![LED verte](docs/screenshots/guide-etape.png) |
 | Version mobile | ![Mobile](docs/screenshots/mobile.png) |
