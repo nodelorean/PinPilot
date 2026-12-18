@@ -671,12 +671,12 @@ export const project = {
       hud: 'Écran : contraste V0',
       title: 'Relier V0 (broche 3) au potentiomètre (fil jaune)',
       intro:
-        "Prends un fil jaune. Il relie la broche 3 (V0) de l'écran à la patte du milieu du potentiomètre (colonne 2, rangée h). C'est ce fil qui règle le contraste : sans lui, l'écran s'allume mais reste vide.",
+        "Prends un fil jaune. Il relie la broche 3 (V0) de l'écran à la patte du milieu du potentiomètre : pique-le dans la colonne 2, rangée f, juste devant le boîtier (la patte du milieu occupe la rangée h de la même colonne). C'est ce fil qui règle le contraste : sans lui, l'écran s'allume mais reste vide.",
       parts: [{ id: 'wires-mm', qty: 1 }],
-      wires: [{ from: 'LCD · broche 3 (V0)', to: 'Potentiomètre · patte du milieu (colonne 2)', color: 'yellow' }],
+      wires: [{ from: 'LCD · broche 3 (V0)', to: 'Potentiomètre · colonne 2 (rangée f)', color: 'yellow' }],
       checks: [
         'Le fil jaune part de la broche 3 (V0), juste à côté de VDD (broche 2).',
-        'Il arrive sur la patte du milieu du potentiomètre, pas sur une patte extérieure.',
+        'Il arrive dans la colonne 2 (patte du milieu), pas dans une colonne extérieure.',
       ],
       tip: 'Le contraste se règle avec la petite vis du potentiomètre. On y reviendra à l’étape de test.',
       troubles: [
@@ -691,15 +691,15 @@ export const project = {
       hud: 'Potentiomètre : rails',
       title: 'Relier les pattes du potentiomètre au 5 V et à la masse',
       intro:
-        'Les deux pattes extérieures du potentiomètre vont aux rails. Fil rouge : de la patte gauche (colonne 1, rangée h) au rail + du haut (ligne rouge), colonne 1. Fil noir : de la patte droite (colonne 3, rangée h) au rail − du haut (ligne bleue), colonne 3.',
+        'Les deux pattes extérieures du potentiomètre vont aux rails. Pique les deux fils dans la même colonne que les pattes, rangée f juste devant le boîtier. Fil rouge : de la colonne 1 (patte gauche) au rail + du haut (ligne rouge), colonne 1. Fil noir : de la colonne 3 (patte droite) au rail − du haut (ligne bleue), colonne 3.',
       parts: [{ id: 'wires-mm', qty: 2 }],
       wires: [
-        { from: 'Potentiomètre · patte gauche (colonne 1)', to: 'Rail + du haut (ligne rouge) · colonne 1', color: 'red' },
-        { from: 'Potentiomètre · patte droite (colonne 3)', to: 'Rail − du haut (ligne bleue) · colonne 3', color: 'black' },
+        { from: 'Potentiomètre · colonne 1 (rangée f)', to: 'Rail + du haut (ligne rouge) · colonne 1', color: 'red' },
+        { from: 'Potentiomètre · colonne 3 (rangée f)', to: 'Rail − du haut (ligne bleue) · colonne 3', color: 'black' },
       ],
       checks: [
-        'La patte gauche part sur la ligne rouge, la patte droite sur la ligne bleue.',
-        'La patte du milieu reste branchée sur le fil jaune de V0.',
+        'La colonne 1 (patte gauche) part sur la ligne rouge, la colonne 3 (patte droite) sur la ligne bleue.',
+        'La colonne 2 (patte du milieu) reste branchée sur le fil jaune de V0.',
       ],
       tip: 'Les deux pattes extérieures encadrent la patte du milieu : ne les inverse pas, le contraste ne varierait pas.',
       troubles: [

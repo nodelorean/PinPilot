@@ -781,11 +781,15 @@ function buildWires(software, si) {
   // Écran LCD : alimentation, contraste et rétroéclairage
   add('lcd-alim', 'black', under(lcdPin(1), colX(14), RAIL.topMinus))
   add('lcd-alim', 'red', under(lcdPin(2), colX(13), RAIL.topPlus))
-  add('lcd-v0', 'yellow', route(lcdPin(3), [[lcdPin(3)[0], 0.3, -0.1], [0.3, 0.3, 0.25], [-1.5, 0.45, 0.62]], [-1.95, 0.68, 0.74]))
-  add('lcd-pot-rails', 'red', arc([-2.2, 0.5, 0.74], [colX(0), 0.24, RAIL.topPlus]))
-  add('lcd-pot-rails', 'black', arc([-1.7, 0.5, 0.74], [colX(2), 0.24, RAIL.topMinus]))
+  // Potentiomètre : les fils se plantent dans la même colonne, rangée f, juste devant le boîtier
+  // (les trous f à j d'une colonne sont reliés à la patte en rangée h), puis contournent le boîtier
+  // et passent sous l'écran sans jamais le toucher.
+  const POT_ROW = 0.42 // rangée f, devant le potentiomètre (rangée h)
+  add('lcd-v0', 'yellow', route(lcdPin(3), [[lcdPin(3)[0], 0.3, -0.1], [0.3, 0.3, 0.25], [-1.5, 0.42, 0.3]], [colX(1), 0.24, POT_ROW]))
+  add('lcd-pot-rails', 'red', route([colX(0), 0.24, POT_ROW], [[colX(0), 0.5, 0.3], [colX(0), 0.55, -0.4]], [colX(0), 0.24, RAIL.topPlus]))
+  add('lcd-pot-rails', 'black', route([colX(2), 0.24, POT_ROW], [[colX(2), 0.32, 0.2], [colX(2), 0.27, -0.45], [colX(2), 0.27, -0.8]], [colX(2), 0.24, RAIL.topMinus]))
   add('lcd-rw', 'black', under(lcdPin(5), colX(12), RAIL.topMinus))
-  add('lcd-a', 'red', route(lcdPin(15), [[lcdPin(15)[0], 0.3, -0.1], [0.5, 0.3, -0.2], [1.35, 0.3, -0.42]], [1.55, 0.3, -0.48]))
+  add('lcd-a', 'red', route(lcdPin(15), [[lcdPin(15)[0], 0.3, -0.1], [0.5, 0.3, -0.2], [1.35, 0.3, -0.56]], [1.55, 0.3, -0.48]))
   add('lcd-a', 'red', arc([1.55, 0.3, 0.04], [1.55, 0.24, RAIL.botPlus]))
   add('lcd-k', 'black', under(lcdPin(16), colX(7), RAIL.topMinus))
 
@@ -798,10 +802,10 @@ function buildWires(software, si) {
     add(stepId, color, route(p0, [[p0[0], 0.3, -0.1], [p0[0], 0.3, -0.82], [p0[0], 0.3, zBack], [(p0[0] + p1[0]) / 2, 0.34 + i * 0.012, zBack - 0.1], [p1[0], 0.3, zBack], ...overPin(p1)], p1))
   })
 
-  // DHT11
-  add('dht-alim', 'red', route([2.3, 0.3, -0.02], [[2.05, 0.34, -0.14], [2.05, 0.4, -0.86]], [colX(18), 0.24, RAIL.topPlus]))
-  add('dht-data', 'yellow', route([2.55, 0.3, -0.02], [[2.05, 0.3, -0.16], [1.9, 0.32, -1.46], [-1.4, 0.38, -1.64], [-4.3, 0.36, -1.5], ...overPin(dPin(2))], dPin(2)))
-  add('dht-alim', 'black', route([2.8, 0.3, -0.02], [[3.08, 0.34, -0.14], [3.08, 0.4, -0.8]], [colX(20), 0.24, RAIL.topMinus]))
+  // DHT11 : les fils sortent vers l'avant de la carte, puis contournent son bord sans le toucher.
+  add('dht-alim', 'red', route([2.3, 0.3, -0.02], [[2.3, 0.3, 0.14], [1.85, 0.3, 0.14], [1.85, 0.34, -0.86]], [colX(18), 0.24, RAIL.topPlus]))
+  add('dht-data', 'yellow', route([2.55, 0.3, -0.02], [[2.55, 0.3, 0.14], [1.98, 0.3, 0.14], [1.98, 0.32, -1.46], [-1.4, 0.38, -1.64], [-4.3, 0.36, -1.5], ...overPin(dPin(2))], dPin(2)))
+  add('dht-alim', 'black', route([2.8, 0.3, -0.02], [[2.8, 0.3, 0.14], [3.2, 0.3, 0.14], [3.2, 0.34, -0.8]], [colX(20), 0.24, RAIL.topMinus]))
 
   // HC-SR04
   add('hcsr-alim', 'red', route([3.8, 0.3, 0.34], [[3.5, 0.4, 0.28], [3.5, 0.52, -0.6], [3.8, 0.36, -0.98]], [colX(24), 0.24, RAIL.topPlus]))
@@ -818,8 +822,10 @@ function buildWires(software, si) {
     const anode = [x - 0.0635, 0.3, 0.82]
     const cathode = [x + 0.0635, 0.3, 0.82]
     add(stepId, color, route(dPin(d), [[dPin(d)[0], 0.88, dPin(d)[2]], [dPin(d)[0], 0.96, -1.22], [rLeft[0], 0.34, -1.5 - i * 0.05], [rLeft[0], 0.3, -0.9], [rLeft[0], 0.3, 0.1]], rLeft))
-    add(stepId, color, arc(rRight, anode, 0.26))
-    add(stepId, 'black', arc(cathode, [cathode[0], 0.24, RAIL.botMinus]))
+    // Résistance → anode : le fil reste bas sous la LED, puis remonte sur la patte (la lentille commence à y = 0,34).
+    add(stepId, color, route(rRight, [[x + 0.27, 0.27, 0.62], [x + 0.12, 0.26, 0.73], [x - 0.0635, 0.27, 0.79]], anode))
+    // Cathode → rail : le fil part vers l'avant sous la lentille, puis remonte une fois dégagé.
+    add(stepId, 'black', route(cathode, [[x + 0.0635, 0.28, 0.99], [x + 0.0635, 0.42, 1.16]], [cathode[0], 0.24, RAIL.botMinus]))
   })
 
   return wires
