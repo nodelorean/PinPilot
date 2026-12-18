@@ -18,11 +18,11 @@ Le projet de démonstration est prévu pour le kit **ELEGOO UNO R3 Super Starter
 - **Fiche pièce** : un clic sur une carte affiche la pièce en grand dans une visionneuse 3D interactive (on la fait tourner en la faisant glisser), la description, la quantité dans le kit et la présence dans ton inventaire. La visionneuse n'est chargée qu'au premier clic pour ne pas ralentir l'inventaire.
 - **Vérifier une idée** : tu décris ton projet en une phrase. PinPilot cherche le projet le plus proche dans son catalogue local et indique les pièces nécessaires, celles que tu as et celles qui manquent.
 - **Inspire-moi** : un clic propose les projets réalisables uniquement avec les pièces cochées.
-- **Montages compatibles** : la carte du projet vedette (avec aperçu de l'écran LCD et code couleur des LED) et deux projets secondaires, avec un badge « Compatible » ou « Manque N pièce(s) » calculé en direct.
+- **Montages compatibles** : la carte du projet vedette (avec aperçu de l'écran LCD et code couleur des LED) et deux projets secondaires (« Radar de recul de bureau » et « Feu tricolore & bouton piéton »), avec un badge « Compatible » ou « Manque N pièce(s) » calculé en direct.
 
 ### Onglet 2 — Guide de montage 3D
 
-- **Progression** : barre de progression, pourcentage, stepper cliquable et badge dans l'onglet. Les boutons Précédent / Suivant et « Valider l'étape » enregistrent ton avancement.
+- **Progression sur 33 étapes** : barre de progression, pourcentage, stepper cliquable et badge dans l'onglet. Les boutons Précédent / Suivant et « Valider l'étape » enregistrent ton avancement.
 - **Vue 3D interactive** : l'Arduino Uno, la breadboard 830 points, l'écran LCD 1602 et les LED sont de vrais modèles 3D (GLB) intégrés au site et chargés automatiquement à l'ouverture du guide. Le potentiomètre, le DHT11, le HC-SR04, les résistances et les fils colorés de chaque étape sont modélisés par le code (les mêmes pièces servent aux vignettes de l'inventaire). Éclairage avec reflets d'environnement, ombres 2048 px, tapis de travail texturé et fils plus ronds. Les pièces procédurales ont des matériaux réalistes : circuits imprimés dessinés (pistes, pastilles dorées, sérigraphie), plastiques vernis, métaux brossés, LED à collerette avec armature interne visible, composants traversants détaillés. Si un modèle ne charge pas, une version simplifiée prend le relais.
   - Orbite au glisser, zoom à la molette ou avec les boutons + / −.
   - Caméras **HERO**, **TOP**, **SIDE**, **ISO**, vue conseillée à chaque étape et bouton **Reset vue**.
@@ -42,7 +42,7 @@ Le projet de démonstration est prévu pour le kit **ELEGOO UNO R3 Super Starter
 
 ## Le projet de démonstration
 
-**Station météo murale déclenchée par présence** — durée estimée : 45 minutes, niveau intermédiaire, 9 étapes.
+**Station météo murale déclenchée par présence** — durée estimée : environ 1 heure, niveau intermédiaire, 33 étapes.
 
 Un afficheur mural qui s'allume quand quelqu'un approche :
 
@@ -52,7 +52,7 @@ Un afficheur mural qui s'allume quand quelqu'un approche :
 - trois **LED** donnent l'état en un coup d'œil : verte si tout va bien, jaune si la température sort de la plage de confort, rouge si le capteur ne répond pas ;
 - sans présence, l'écran reste sur « En veille ».
 
-Le guide couvre le câblage complet (LCD en mode 4 bits avec potentiomètre de contraste, DHT11, HC-SR04, LED et résistances), les bibliothèques à installer et le code Arduino commenté.
+Le guide de 33 étapes couvre le câblage complet (LCD en mode 4 bits avec potentiomètre de contraste, DHT11, HC-SR04, LED et résistances), les 3 bibliothèques à installer (LiquidCrystal, DHT sensor library, Adafruit Unified Sensor) et le code Arduino commenté. Les étapes se suivent dans cet ordre : préparation du poste (1), alimentation (2), écran LCD (15), DHT11 (3), HC-SR04 (4), les trois LED avec leurs résistances (6), puis installation des bibliothèques et test (2).
 
 ## Comment ça marche
 
@@ -151,10 +151,10 @@ Les résistances, fils, potentiomètre, DHT11, HC-SR04, les autres pièces de l'
 - [x] Refonte v2 : palette lin / terre cuite / sauge, typographies, onglets à pastille coulissante, sections numérotées.
 - [x] Inventaire : kits de démarrage, ajout libre, fiche pièce, sauvegarde dans le navigateur.
 - [x] Projets : « Vérifier une idée », « Inspire-moi », compatibilité en direct, lancement du guide.
-- [x] Guide : progression sauvegardée, contenu complet, code Arduino et copie.
+- [x] Guide 33 étapes : progression sauvegardée, contenu complet, code Arduino et copie.
 - [x] Vue 3D : scène Three.js, pièces, fils par étape, caméras, filaire, légendes.
 - [x] Modèles 3D réels : Arduino, breadboard et LCD (CC BY 4.0), chargés automatiquement et mis en cache.
-- [x] Inventaire 3D : vignettes WebP des 27 pièces, visionneuse interactive, LED et capteurs détaillés dans le guide, éclairage, ombres et textures améliorés.
+- [x] Inventaire 3D : vignettes WebP des 38 pièces (27 du kit + 11 bonus), visionneuse interactive, LED et capteurs détaillés dans le guide, éclairage, ombres et textures améliorés.
 - [x] Bibliothèque 3D enrichie : pièces du kit plus réalistes (barrettes, broches dorées, étiquettes VCC/DATA/GND, vis, ouïes, marquages) et 11 pièces bonus hors kit dont une carte type Raspberry Pi en GLB réel.
 - [x] Réalisme 3D : circuits imprimés dessinés (pistes, pastilles dorées, sérigraphie), plastiques vernis, métaux brossés, LED à collerette et armature visible, composants traversants détaillés, tapis de travail quadrillé et ombres de contact.
 - [x] Aide locale : chat hors ligne branché sur les données du guide.
