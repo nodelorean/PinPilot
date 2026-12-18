@@ -13,6 +13,8 @@ import {
   inspireProjects,
 } from './data.js'
 import { icons, logoMark } from './ui-art.js'
+import { answerQuestion, CHAT_SUGGESTIONS } from './chat.js'
+import { makeQrSvg } from './qr.js'
 import {
   inventoryTemplate,
   partViewerTemplate,
@@ -22,6 +24,8 @@ import {
   guideShellTemplate,
   progressTemplate,
   stepPanelTemplate,
+  shareModalTemplate,
+  chatBotTemplate,
 } from './templates.js'
 
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -151,8 +155,13 @@ function updateTabs() {
   updatePillIndicator()
 }
 
-function switchTab(name) {
-  if (!views[name] || name === state.tab || tabBusy) return
+function switchTab(name, after, instant = false) {
+  if (!views[name]) return
+  if (name === state.tab) {
+    if (typeof after === 'function') after()
+    return
+  }
+  if (tabBusy) return
   const from = views[state.tab]
   const to = views[name]
 
@@ -169,13 +178,14 @@ function switchTab(name) {
       })
     }
     window.scrollTo(0, 0)
+    if (typeof after === 'function') after()
     if (!reduceMotion.matches) {
       to.classList.add('is-entering')
       window.setTimeout(() => to.classList.remove('is-entering'), 480)
     }
   }
 
-  if (reduceMotion.matches) {
+  if (reduceMotion.matches || instant) {
     finish()
     return
   }
@@ -494,18 +504,22 @@ function scrollToGuideTop() {
   }
 }
 
-function goToStep(index) {
+function goToStep(index, force = false) {
   const total = project.steps.length
   const next = Math.max(0, Math.min(total - 1, index))
-  if (next === state.stepIndex || state.tab !== 'guide') return
-  state.stepIndex = next
-  saveState()
-  $$('[data-action="cam"]').forEach((b) => b.classList.remove('is-active'))
-  renderProgress()
-  updateHud()
-  syncScene()
+  if (state.tab !== 'guide') return
+  if (next === state.stepIndex && !force) return
+  const changed = next !== state.stepIndex
+  if (changed) {
+    state.stepIndex = next
+    saveState()
+    $$('[data-action="cam"]').forEach((b) => b.classList.remove('is-active'))
+    renderProgress()
+    updateHud()
+    syncScene()
+    renderStepPanel(true)
+  }
   scrollToGuideTop()
-  renderStepPanel(true)
 }
 
 function toggleValidated() {
@@ -521,34 +535,37 @@ function toggleValidated() {
   renderProgress()
 }
 
-/* ---------- Copie du code ---------- */
+/* ---------- Copie, partage QR et aide locale ---------- */
+
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch {
+    /* presse-papiers refusé : repli ci-dessous */
+  }
+  try {
+    const area = document.createElement('textarea')
+    area.value = text
+    area.setAttribute('readonly', '')
+    area.style.position = 'fixed'
+    area.style.opacity = '0'
+    document.body.appendChild(area)
+    area.select()
+    const ok = document.execCommand('copy')
+    area.remove()
+    return ok
+  } catch {
+    return false
+  }
+}
 
 async function copyCode(button) {
   const label = button.querySelector('span')
   const original = label ? label.textContent : ''
-  let ok = true
-
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(project.code)
-    } else {
-      throw new Error('presse-papiers indisponible')
-    }
-  } catch {
-    try {
-      const area = document.createElement('textarea')
-      area.value = project.code
-      area.setAttribute('readonly', '')
-      area.style.position = 'fixed'
-      area.style.opacity = '0'
-      document.body.appendChild(area)
-      area.select()
-      ok = document.execCommand('copy')
-      area.remove()
-    } catch {
-      ok = false
-    }
-  }
+  const ok = await copyText(project.code)
 
   if (!label) return
   button.classList.toggle('is-done', ok)
@@ -558,6 +575,215 @@ async function copyCode(button) {
     button.classList.remove('is-done')
     label.textContent = original
   }, 2200)
+}
+
+async function copyLink(button) {
+  const dialog = $('#share-modal')
+  const ok = await copyText(dialog ? dialog.dataset.url || '' : '')
+  const label = button.querySelector('span')
+  if (!label) return
+  const original = 'Copier le lien'
+  button.classList.toggle('is-done', ok)
+  label.textContent = ok ? 'Lien copié' : 'Copie impossible'
+  clearTimeout(button._copyTimer)
+  button._copyTimer = window.setTimeout(() => {
+    button.classList.remove('is-done')
+    label.textContent = original
+  }, 2200)
+}
+
+// Lien profond : ?etape=<id ou numéro> ouvre le guide directement à cette étape.
+function shareUrlForStep(step) {
+  const url = new URL(window.location.href)
+  url.hash = ''
+  url.search = ''
+  url.searchParams.set('etape', step.id)
+  return url.toString()
+}
+
+function isLocalHost() {
+  const host = window.location.hostname
+  return window.location.protocol === 'file:' || host === 'localhost' || host === '127.0.0.1' || host === '0.0.0.0' || host === ''
+}
+
+function openShareModal() {
+  const dialog = $('#share-modal')
+  const step = project.steps[state.stepIndex]
+  if (!dialog || !step) return
+  const url = shareUrlForStep(step)
+  dialog.dataset.url = url
+  dialog.innerHTML = shareModalTemplate({
+    stepNumber: state.stepIndex + 1,
+    stepTitle: step.title,
+    url,
+    qrSvg: makeQrSvg(url, { label: `QR code de l’étape ${state.stepIndex + 1} : ${step.title}` }),
+    local: isLocalHost(),
+  })
+  if (typeof dialog.showModal === 'function') {
+    if (!dialog.open) dialog.showModal()
+  } else {
+    dialog.setAttribute('open', '')
+  }
+  const closeBtn = $('.share-modal__close', dialog)
+  if (closeBtn) closeBtn.focus()
+}
+
+function closeShareModal() {
+  const dialog = $('#share-modal')
+  if (!dialog) return
+  if (typeof dialog.close === 'function' && dialog.open) dialog.close()
+  else dialog.removeAttribute('open')
+}
+
+function applyStepFromUrl() {
+  const raw = new URLSearchParams(window.location.search).get('etape')
+  if (!raw) return
+  let idx = project.steps.findIndex((s) => s.id === raw)
+  if (idx < 0 && /^\d{1,2}$/.test(raw)) {
+    const n = Number(raw)
+    if (n >= 1 && n <= project.steps.length) idx = n - 1
+  }
+  if (idx < 0) return
+  state.stepIndex = idx
+  saveState()
+  if (state.tab !== 'guide') switchTab('guide', null, true)
+}
+
+function openGuideStep(stepId) {
+  const idx = project.steps.findIndex((s) => s.id === stepId)
+  if (idx < 0) return
+  if (state.tab === 'guide') goToStep(idx, true)
+  else switchTab('guide', () => goToStep(idx, true))
+}
+
+function openCodeCard() {
+  const scroll = () => {
+    const card = $('.code-card')
+    if (card) card.scrollIntoView({ behavior: reduceMotion.matches ? 'auto' : 'smooth', block: 'start' })
+  }
+  if (state.tab === 'guide') scroll()
+  else switchTab('guide', () => window.setTimeout(scroll, 80))
+}
+
+/* ---------- Chat d'aide local ---------- */
+
+let chatStarted = false
+let chatBusy = false
+let chatTimer = 0
+
+function chatContext() {
+  return { stepIndex: state.stepIndex, validated: state.validated, owned: state.owned }
+}
+
+function scrollChatToEnd() {
+  const log = $('#chat-log')
+  if (log) log.scrollTop = log.scrollHeight
+}
+
+function appendUserMessage(text) {
+  const log = $('#chat-log')
+  if (!log) return
+  const row = document.createElement('div')
+  row.className = 'chat-msg chat-msg--user'
+  const bubble = document.createElement('div')
+  bubble.className = 'chat-msg__bubble'
+  bubble.textContent = text
+  row.appendChild(bubble)
+  log.appendChild(row)
+  scrollChatToEnd()
+}
+
+function appendBotReply(reply) {
+  const log = $('#chat-log')
+  if (!log) return
+  log.insertAdjacentHTML('beforeend', chatBotTemplate(reply))
+  scrollChatToEnd()
+}
+
+function showTyping(on) {
+  const log = $('#chat-log')
+  if (!log) return
+  const existing = $('.chat-typing', log)
+  if (on && !existing) {
+    log.insertAdjacentHTML(
+      'beforeend',
+      '<div class="chat-msg chat-msg--bot chat-typing" aria-label="L’assistant écrit"><div class="chat-msg__bubble"><span></span><span></span><span></span></div></div>',
+    )
+    scrollChatToEnd()
+  } else if (!on && existing) {
+    existing.remove()
+  }
+}
+
+function askChat(raw) {
+  const text = String(raw || '').trim()
+  if (!text || chatBusy) return
+  const input = $('#chat-input')
+  appendUserMessage(text)
+  if (input) input.value = ''
+  chatBusy = true
+  const answer = () => {
+    // Réponse locale : aucun appel réseau. Pour passer à une API, remplacer answerQuestion() par un appel distant.
+    const reply = answerQuestion(text, chatContext())
+    showTyping(false)
+    appendBotReply(reply)
+    chatBusy = false
+    const panel = $('#chat-panel')
+    if (input && panel && !panel.hidden) input.focus()
+  }
+  if (reduceMotion.matches) {
+    answer()
+    return
+  }
+  showTyping(true)
+  window.clearTimeout(chatTimer)
+  chatTimer = window.setTimeout(answer, 260)
+}
+
+function openChat() {
+  const panel = $('#chat-panel')
+  const launcher = $('#chat-launcher')
+  if (!panel) return
+  panel.hidden = false
+  if (launcher) {
+    launcher.setAttribute('aria-expanded', 'true')
+    launcher.classList.add('is-open')
+  }
+  if (!chatStarted) {
+    chatStarted = true
+    appendBotReply({
+      blocks: [
+        {
+          type: 'p',
+          text: 'Bonjour ! Je suis l’aide locale de PinPilot. Pose-moi une question sur le guide : une étape, une broche, un composant ou une panne.',
+        },
+      ],
+      actions: [],
+      chips: CHAT_SUGGESTIONS,
+    })
+  }
+  const input = $('#chat-input')
+  if (input) input.focus()
+  scrollChatToEnd()
+}
+
+function closeChat(restoreFocus = false) {
+  const panel = $('#chat-panel')
+  const launcher = $('#chat-launcher')
+  if (!panel || panel.hidden) return
+  panel.hidden = true
+  if (launcher) {
+    launcher.setAttribute('aria-expanded', 'false')
+    launcher.classList.remove('is-open')
+    if (restoreFocus) launcher.focus()
+  }
+}
+
+function toggleChat() {
+  const panel = $('#chat-panel')
+  if (!panel) return
+  if (panel.hidden) openChat()
+  else closeChat(true)
 }
 
 /* ---------- Événements ---------- */
@@ -578,7 +804,20 @@ document.addEventListener('click', (event) => {
     else if (action === 'jump') goToStep(Number(actionEl.dataset.step))
     else if (action === 'validate') toggleValidated()
     else if (action === 'copy') copyCode(actionEl)
-    else if (action === 'cam') {
+    else if (action === 'share-step') openShareModal()
+    else if (action === 'close-share') closeShareModal()
+    else if (action === 'copy-link') copyLink(actionEl)
+    else if (action === 'chat-toggle') toggleChat()
+    else if (action === 'chat-close') closeChat(true)
+    else if (action === 'chat-chip') askChat(actionEl.textContent)
+    else if (action === 'chat-action') {
+      const stepId = actionEl.dataset.step
+      const target = actionEl.dataset.target
+      closeChat()
+      if (stepId) openGuideStep(stepId)
+      else if (target === 'code') openCodeCard()
+      else if (target === 'inventaire') switchTab('inventaire')
+    } else if (action === 'cam') {
       $$('[data-action="cam"]').forEach((b) => b.classList.toggle('is-active', b === actionEl))
       if (scene && scene.setCamera) scene.setCamera(actionEl.dataset.cam)
     } else if (action === 'toggle-wireframe') {
@@ -609,6 +848,13 @@ document.addEventListener('change', (event) => {
 })
 
 document.addEventListener('submit', (event) => {
+  const chatForm = event.target.closest('#chat-form')
+  if (chatForm) {
+    event.preventDefault()
+    const input = chatForm.querySelector('input[name="question"]')
+    askChat(input ? input.value : '')
+    return
+  }
   const form = event.target.closest('[data-form="add-part"]')
   if (!form) return
   event.preventDefault()
@@ -635,10 +881,36 @@ $('.brand').addEventListener('click', (event) => {
 
 window.addEventListener('resize', updatePillIndicator)
 
+const shareDialog = $('#share-modal')
+if (shareDialog) {
+  shareDialog.addEventListener('click', (event) => {
+    if (event.target === shareDialog) closeShareModal()
+  })
+  shareDialog.addEventListener('close', () => {
+    const shareBtn = $('[data-action="share-step"]')
+    if (shareBtn) shareBtn.focus()
+  })
+}
+
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return
+  if (shareDialog && shareDialog.open) return
+  const panel = $('#chat-panel')
+  if (panel && !panel.hidden) closeChat(true)
+})
+
 /* ---------- Démarrage ---------- */
 
 loadState()
 $('#brand-mark').innerHTML = logoMark
+const setIcon = (sel, icon) => {
+  const el = $(sel)
+  if (el) el.innerHTML = icons[icon] || ''
+}
+setIcon('#chat-launcher-icon', 'chat')
+setIcon('#chat-avatar', 'chat')
+setIcon('#chat-close-icon', 'x')
+setIcon('#chat-send-icon', 'send')
 $$('.tab__icon').forEach((el) => {
   el.innerHTML = icons[el.dataset.icon] || ''
 })
@@ -650,3 +922,4 @@ window.requestAnimationFrame(updatePillIndicator)
 if (document.fonts && document.fonts.ready) {
   document.fonts.ready.then(updatePillIndicator)
 }
+applyStepFromUrl()

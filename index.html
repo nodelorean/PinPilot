@@ -81,6 +81,34 @@
       </div>
     </footer>
 
+    <button class="chat-launcher" id="chat-launcher" type="button" data-action="chat-toggle" aria-controls="chat-panel" aria-expanded="false">
+      <span class="chat-launcher__icon" id="chat-launcher-icon" aria-hidden="true"></span>
+      <span class="chat-launcher__label">Aide</span>
+    </button>
+
+    <aside class="chat-panel" id="chat-panel" role="dialog" aria-modal="false" aria-labelledby="chat-title" hidden>
+      <header class="chat-panel__head">
+        <span class="chat-panel__avatar" id="chat-avatar" aria-hidden="true"></span>
+        <div class="chat-panel__title">
+          <h2 id="chat-title">Assistant PinPilot</h2>
+          <p><span class="chat-panel__pulse" aria-hidden="true"></span>Aide locale · sans connexion</p>
+        </div>
+        <button class="chat-panel__close" id="chat-close" type="button" data-action="chat-close" aria-label="Fermer l’aide">
+          <span id="chat-close-icon" aria-hidden="true"></span>
+        </button>
+      </header>
+      <div class="chat-panel__log" id="chat-log" role="log" aria-live="polite" aria-relevant="additions"></div>
+      <form class="chat-panel__form" id="chat-form" autocomplete="off">
+        <label class="sr-only" for="chat-input">Ta question</label>
+        <input id="chat-input" name="question" type="text" placeholder="Ex. : où brancher le DHT11 ?" maxlength="240" />
+        <button class="chat-send" type="submit" aria-label="Envoyer la question">
+          <span id="chat-send-icon" aria-hidden="true"></span>
+        </button>
+      </form>
+    </aside>
+
+    <dialog class="share-modal" id="share-modal" aria-labelledby="share-title"></dialog>
+
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

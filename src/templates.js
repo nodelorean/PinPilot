@@ -4,7 +4,7 @@ import { partArt } from './art.js'
 import { icons, stageArt } from './ui-art.js'
 
 export function escapeHtml(str) {
-  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 }
 
 // Coloration simple du code Arduino (commentaires, chaînes, mots-clés, nombres).
@@ -398,7 +398,10 @@ export function guideShellTemplate() {
             <p class="eyebrow"><span class="eyebrow__dash"></span>Guide de montage 3D</p>
             <h1>${project.title}</h1>
           </div>
-          <button class="btn btn--ghost" type="button" data-action="go-inventaire">${icons.arrowLeft}<span>Retour à l'inventaire</span></button>
+          <div class="guide-head__actions">
+            <button class="btn btn--ghost" type="button" data-action="share-step">${icons.qr}<span>Partager l’étape</span></button>
+            <button class="btn btn--ghost" type="button" data-action="go-inventaire">${icons.arrowLeft}<span>Retour à l'inventaire</span></button>
+          </div>
         </div>
         <ul class="meta-row">
           <li class="meta-chip">${icons.gauge}<span>${project.difficulty}</span></li>
@@ -600,4 +603,67 @@ export function codeCardTemplate() {
       </div>
       <pre class="code" tabindex="0" aria-label="Code Arduino complet"><code>${highlightCode(project.code)}</code></pre>
     </section>`
+}
+
+/* ---------- Partage QR ---------- */
+
+export function shareModalTemplate({ stepNumber, stepTitle, url, qrSvg, local }) {
+  return `
+    <div class="share-modal__card">
+      <header class="share-modal__head">
+        <div>
+          <p class="eyebrow"><span class="eyebrow__dash"></span>Partager l’étape</p>
+          <h2 id="share-title">Continuer sur ton téléphone</h2>
+        </div>
+        <button class="share-modal__close" type="button" data-action="close-share" aria-label="Fermer">${icons.x}</button>
+      </header>
+      <div class="share-modal__body">
+        <figure class="share-qr">
+          ${qrSvg}
+          <figcaption><span class="share-qr__step">Étape ${stepNumber}</span>${escapeHtml(stepTitle)}</figcaption>
+        </figure>
+        <div class="share-modal__copy">
+          <p>Scanne ce code avec l’appareil photo de ton téléphone : le guide s’ouvre directement à cette étape.</p>
+          <p class="share-modal__note">La progression validée reste enregistrée sur chaque appareil.</p>
+          ${
+            local
+              ? `<p class="share-modal__warn">${icons.info}<span>Adresse locale : ce lien ne fonctionne que sur cet ordinateur. En ligne, le QR code s’ouvre sur n’importe quel téléphone.</span></p>`
+              : ''
+          }
+          <div class="share-link">
+            <label class="sr-only" for="share-url">Lien de l’étape</label>
+            <input id="share-url" type="text" readonly value="${escapeHtml(url)}" />
+            <button class="btn btn--dark btn--sm" type="button" data-action="copy-link">${icons.copy}<span>Copier le lien</span></button>
+          </div>
+        </div>
+      </div>
+    </div>`
+}
+
+/* ---------- Assistant d’aide local ---------- */
+
+export function chatBotTemplate({ blocks = [], actions = [], chips = [] }) {
+  const body = blocks
+    .map((b) => {
+      if (b.type === 'ul') {
+        return `<ul class="chat-msg__list">${b.items.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul>`
+      }
+      return `<p>${escapeHtml(b.text)}</p>`
+    })
+    .join('')
+
+  const actionsHtml = actions.length
+    ? `<div class="chat-msg__actions">${actions
+        .map((a) => {
+          const attrs = `${a.step ? ` data-step="${escapeHtml(a.step)}"` : ''}${a.target ? ` data-target="${escapeHtml(a.target)}"` : ''}`
+          return `<button class="btn btn--dark btn--sm" type="button" data-action="chat-action"${attrs}><span>${escapeHtml(a.label)}</span>${icons.arrowRight}</button>`
+        })
+        .join('')}</div>`
+    : ''
+
+  const chipsHtml = chips.length
+    ? `<div class="chat-msg__chips">${chips.map((c) => `<button class="chat-chip" type="button" data-action="chat-chip">${escapeHtml(c)}</button>`).join('')}</div>`
+    : ''
+
+  return `<div class="chat-msg chat-msg--bot"><div class="chat-msg__bubble">${body}${actionsHtml}${chipsHtml}</div></div>`
 }
