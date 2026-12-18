@@ -441,7 +441,10 @@ export function viewportTemplate() {
           <p class="hud-step" id="hud-step-num">01</p>
           <p class="hud-legend" id="hud-legend">Préparer le poste</p>
         </div>
-        <button class="hud-btn viewport__reset" type="button" data-action="reset-camera">${icons.reset}<span>Reset vue</span></button>
+        <div class="viewport__actions">
+          <button class="hud-btn hud-btn--play viewport__play" type="button" data-action="play-wiring" title="Animer le branchement de cette étape">${icons.play}<span>Voir le branchement</span></button>
+          <button class="hud-btn viewport__reset" type="button" data-action="reset-camera">${icons.reset}<span>Reset vue</span></button>
+        </div>
         <div class="viewport__canvas" id="scene-container">
           <div class="callout-layer" id="callout-layer"></div>
           <div class="viewport__fallback" id="viewport-fallback" hidden>

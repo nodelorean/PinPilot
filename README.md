@@ -27,7 +27,8 @@ Le projet de démonstration est prévu pour le kit **ELEGOO UNO R3 Super Starter
   - Orbite au glisser, zoom à la molette ou avec les boutons + / −.
   - Caméras **HERO**, **TOP**, **SIDE**, **ISO**, vue conseillée à chaque étape et bouton **Reset vue**.
   - Mode **Filaire** (style CAO) et **Légendes** projetées sur les composants.
-  - Les fils de l'étape courante brillent, ceux des étapes précédentes restent visibles en transparence, les suivants sont masqués.
+  - Les fils de l'étape courante sont plus épais et colorés, entourés d'un halo lumineux, avec un embout de connecteur à chaque bout ; ceux des étapes précédentes restent visibles en transparence, les suivants sont masqués.
+  - Bouton **Voir le branchement** : la caméra zoome sur la broche de départ, trace le fil avec une pointe lumineuse jusqu'à son arrivée (pulsation sur le connecteur d'arrivée), puis revient à la vue de l'étape. Rejouable à volonté (**Rejouer le branchement**). Si le navigateur demande moins d'animations, le fil se trace sans mouvement de caméra.
 - **Détail de l'étape** : instructions concrètes, tableau de câblage broche par broche avec la couleur de fil recommandée, pièces requises (signalées si elles manquent dans ton inventaire), points à vérifier, astuce et dépannage rapide.
 - **Code Arduino** : le code C++ complet et commenté, les bibliothèques à installer et un bouton pour copier le code.
 
@@ -128,6 +129,7 @@ Les résistances, fils, potentiomètre, DHT11, HC-SR04, les autres pièces de l'
 - [x] Inventaire 3D : vignettes WebP des 27 pièces, visionneuse interactive, LED et capteurs détaillés dans le guide, éclairage, ombres et textures améliorés.
 - [x] Bibliothèque 3D enrichie : pièces du kit plus réalistes (barrettes, broches dorées, étiquettes VCC/DATA/GND, vis, ouïes, marquages) et 11 pièces bonus hors kit dont une carte type Raspberry Pi en GLB réel.
 - [x] Aide locale : chat hors ligne branché sur les données du guide.
+- [x] Fils plus visibles (plus épais, halo lumineux, embouts de connecteur) et animation de branchement rejouable avec zooms sur les broches.
 - [ ] Partage : QR code et lien direct prêts (`?etape=…`), bouton masqué tant que le site n'est pas hébergé en ligne (passer `shareStepEnabled` à `true` dans `src/data.js` une fois le site publié).
 - [ ] Finitions : guides des projets secondaires (radar, feu tricolore), contrôle tablette, textes.
 

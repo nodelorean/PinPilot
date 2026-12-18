@@ -51,6 +51,8 @@ const views = {
 }
 
 let scene = null
+let wiringPlaying = false
+let wiringPlayed = false
 let guideReady = false
 let partViewer = null
 let viewerLoading = false
@@ -443,6 +445,24 @@ function updateHud() {
   const legend = $('#hud-legend')
   const step = project.steps[state.stepIndex]
   if (legend) legend.textContent = (step && (step.hud || step.title)) || ''
+  updateWiringButton()
+}
+
+function updateWiringButton() {
+  const btn = $('.viewport__play')
+  if (!btn) return
+  const panel = $('.viewport-panel')
+  const fallback = Boolean(panel && panel.classList.contains('is-fallback'))
+  const can = Boolean(scene && scene.canPlayWiring && scene.canPlayWiring() && !fallback)
+  btn.disabled = !can
+  btn.classList.toggle('is-playing', wiringPlaying)
+  btn.title = wiringPlaying
+    ? 'Animation de branchement en cours'
+    : can
+      ? 'Animer le branchement de cette étape, broche par broche'
+      : 'Aucun fil à brancher dans cette étape'
+  const label = btn.querySelector('span')
+  if (label) label.textContent = wiringPlaying ? 'Lecture…' : wiringPlayed && can ? 'Rejouer le branchement' : 'Voir le branchement'
 }
 
 function initScene() {
@@ -456,9 +476,10 @@ function initScene() {
     if (fallback) fallback.hidden = !on
     const panel = $('.viewport-panel')
     if (panel) panel.classList.toggle('is-fallback', on)
-    $$('.viewport__controls button, .viewport__reset').forEach((b) => {
+    $$('.viewport__controls button, .viewport__reset, .viewport__play').forEach((b) => {
       b.disabled = on
     })
+    if (!on) updateWiringButton()
   }
 
   // Si la première image n'arrive pas (WebGL bloqué ou trop lent), on montre l'illustration de secours.
@@ -479,10 +500,16 @@ function initScene() {
             window.clearTimeout(watchdog)
             setFallback(true)
           },
+          onWiringState: (playing, completed) => {
+            wiringPlaying = playing
+            if (completed) wiringPlayed = true
+            updateWiringButton()
+          },
         })
         if (scene) {
           scene.setStep(state.stepIndex)
           scene.resize()
+          updateWiringButton()
         } else {
           window.clearTimeout(watchdog)
           setFallback(true)
@@ -501,7 +528,9 @@ function initScene() {
 }
 
 function syncScene() {
+  wiringPlayed = false
   if (scene && typeof scene.setStep === 'function') scene.setStep(state.stepIndex)
+  updateWiringButton()
 }
 
 function scrollToGuideTop() {
@@ -833,6 +862,9 @@ document.addEventListener('click', (event) => {
     } else if (action === 'toggle-callouts') {
       const on = scene && scene.toggleCallouts ? scene.toggleCallouts() : false
       actionEl.classList.toggle('is-active', Boolean(on))
+    } else if (action === 'play-wiring') {
+      $$('[data-action="cam"]').forEach((b) => b.classList.remove('is-active'))
+      if (scene && scene.playWiring) scene.playWiring()
     } else if (action === 'zoom-in') {
       if (scene && scene.zoomBy) scene.zoomBy(-1.6)
     } else if (action === 'zoom-out') {

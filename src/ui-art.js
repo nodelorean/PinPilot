@@ -32,6 +32,7 @@ export const icons = {
   listCheck: ic('<path d="M5 7l1.8 1.8L10.5 5M5 13l1.8 1.8 3.7-3.8M5 19l1.8 1.8 3.7-3.8"/><path d="M13 7h6M13 13h6M13 19h6"/>'),
   info: ic('<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><circle cx="12" cy="7.8" r="1" fill="currentColor" stroke="none"/>'),
   reset: ic('<path d="M4 4v6h6"/><path d="M4.6 15a8 8 0 1 0 2-8.4L4 10"/>'),
+  play: ic('<path d="M8 5.4v13.2L19 12 8 5.4Z" fill="currentColor" stroke="none"/>'),
   eye: ic('<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/>'),
   layers: ic('<path d="M12 3l9 5-9 5-9-5 9-5Z"/><path d="M3 13l9 5 9-5"/>'),
   bolt: ic('<path d="M13 2L4 14h6l-1 8 9-12h-6l1-8Z"/>'),
