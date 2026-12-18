@@ -317,12 +317,37 @@ export function inventoryTemplate(view) {
         <button class="btn btn--accent btn--lg banner__cta" type="button" data-action="resume-guide">
           <span>Reprendre Station Météo</span>${icons.arrowRight}
         </button>
+        <div class="banner__art" aria-hidden="true">
+          <svg class="hero-board" viewBox="0 0 420 310" fill="none" focusable="false">
+            <rect x="112" y="58" width="208" height="194" rx="18" class="hb-board" />
+            <rect x="132" y="80" width="46" height="26" rx="5" class="hb-module" />
+            <path d="M132 58V48M148 58V48M164 58V48M180 58V48M196 58V48M212 58V48M228 58V48M244 58V48M260 58V48M276 58V48M292 58V48M132 252V262M148 252V262M164 252V262M180 252V262M196 252V262M212 252V262M228 252V262M244 252V262M260 252V262M276 252V262M292 252V262" class="hb-pins" />
+            <circle cx="206" cy="102" r="3" class="hb-led" />
+            <circle cx="224" cy="102" r="3" class="hb-led hb-led--signal" />
+            <rect x="188" y="120" width="64" height="68" rx="9" class="hb-chip" />
+            <path d="M176 136h12M176 152h12M176 168h12M176 184h12M252 136h12M252 152h12M252 168h12M252 184h12" class="hb-pins" />
+            <path d="M86 116H130V136H176" class="hb-trace hb-trace--copper" />
+            <path d="M264 152H338V98H380" class="hb-trace hb-trace--green" />
+            <path d="M264 168H322V244H356" class="hb-trace hb-trace--signal" />
+            <path d="M220 188V224H146V272H98" class="hb-trace" />
+            <path d="M86 116H130V136H176" class="hb-flow" />
+            <g class="hb-pad"><circle cx="86" cy="116" r="8" /><circle cx="86" cy="116" r="3" class="hb-pad__core" /></g>
+            <g class="hb-pad"><circle cx="380" cy="98" r="8" /><circle cx="380" cy="98" r="3" class="hb-pad__core" /></g>
+            <g class="hb-pad"><circle cx="356" cy="244" r="8" /><circle cx="356" cy="244" r="3" class="hb-pad__core" /></g>
+            <g class="hb-pad"><circle cx="98" cy="272" r="8" /><circle cx="98" cy="272" r="3" class="hb-pad__core" /></g>
+            <text x="68" y="100" class="hb-label">5V</text>
+            <text x="366" y="80" class="hb-label">D7</text>
+            <text x="342" y="270" class="hb-label">D2</text>
+            <text x="66" y="296" class="hb-label">GND</text>
+            <text x="136" y="123" class="hb-note">UNO</text>
+            <text x="136" y="137" class="hb-note hb-note--dim">R3 · 5V</text>
+          </svg>
+        </div>
       </section>
 
       <section class="section" aria-labelledby="kits-title">
         <header class="section-head">
           <div class="section-head__title">
-            <span class="section-num">01.</span>
             <div>
               <h2 id="kits-title">Kit de démarrage</h2>
               <p>Pré-coche automatiquement tes composants en un clic.</p>
@@ -338,7 +363,6 @@ export function inventoryTemplate(view) {
           <div class="panel inventory-panel">
             <header class="panel-heading">
               <div class="section-head__title">
-                <span class="section-num">02.</span>
                 <div>
                   <h2>Inventaire sur le bureau</h2>
                   <p>Coche ou ajoute les pièces que tu as sous la main.</p>
@@ -361,7 +385,6 @@ export function inventoryTemplate(view) {
             <section class="panel idea-panel" aria-labelledby="idea-title">
               <header class="panel-heading">
                 <div class="section-head__title">
-                  <span class="section-num">03.</span>
                   <div>
                     <h2 id="idea-title">Vérifier une idée</h2>
                     <p>Décris ce que tu veux créer, PinPilot vérifie les pièces.</p>
@@ -382,7 +405,6 @@ export function inventoryTemplate(view) {
       <section class="section" aria-labelledby="projects-title">
         <header class="section-head">
           <div class="section-head__title">
-            <span class="section-num">04.</span>
             <div>
               <h2 id="projects-title">Montages compatibles</h2>
               <p>Les projets du catalogue et leur compatibilité avec tes pièces.</p>
@@ -604,7 +626,7 @@ export function codeCardTemplate() {
           <h3 id="code-title">Code Arduino complet <span>(C++)</span></h3>
           <p class="code-card__sub">Bibliothèques requises : <span class="mono">DHT sensor library</span> et <span class="mono">LiquidCrystal</span>.</p>
         </div>
-        <button class="btn btn--dark btn--sm" type="button" data-action="copy">${icons.copy}<span>Copier le code</span></button>
+        <button class="btn btn--accent btn--sm" type="button" data-action="copy">${icons.copy}<span>Copier le code</span></button>
       </header>
       <div class="libs">
         <p class="libs__title">Bibliothèques à installer</p>

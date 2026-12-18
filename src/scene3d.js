@@ -885,8 +885,8 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   })
 
   const scene = new THREE.Scene()
-  scene.background = new THREE.Color(0xece9e2)
-  scene.fog = new THREE.Fog(0xece9e2, 22, 42)
+  scene.background = new THREE.Color(0xefebe4)
+  scene.fog = new THREE.Fog(0xefebe4, 22, 42)
 
   const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100)
   camera.position.set(...VIEWS.hero.pos)
