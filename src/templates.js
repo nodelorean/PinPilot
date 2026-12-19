@@ -304,6 +304,9 @@ function projectCardTemplate(p, view) {
           <button class="btn btn--accent" type="button" data-action="launch-guide">
             <span>${started ? `Reprendre le guide 3D · étape ${stepIndex + 1}` : 'Lancer le guide 3D'}</span>${icons.arrowRight}
           </button>
+          <button class="btn btn--ghost project-card__3d-link" type="button" data-action="open-project-3d" data-project="${p.id}">
+            ${icons.rotate}<span>Voir le montage en 3D</span>
+          </button>
           <p class="project-card__hint">Guide sélectionné : il reste affiché ici et ta progression est conservée à chaque visite.</p>
         </div>
         ${projectPreviewTemplate(p, guide, { stepIndex, total, done })}
@@ -355,10 +358,11 @@ function projectCardTemplate(p, view) {
         </div>
         ${
           guide
-            ? `<div class="project-card__preview project-card__preview--thumb" title="Aperçu 3D : ${escapeHtml(p.title)}">
-                <img src="/previews/${p.id}.webp" alt="Aperçu 3D du montage : ${escapeHtml(p.title)}" width="960" height="640" loading="lazy" decoding="async" onerror="this.closest('.project-card__preview').classList.add('is-missing');this.remove()" />
+            ? `<button class="project-card__preview project-card__preview--thumb" type="button" data-action="open-project-3d" data-project="${p.id}" aria-label="Voir ${escapeHtml(p.title)} en 3D (vue interactive)" title="Voir en 3D">
+                <img src="/previews/${p.id}.webp" alt="" width="960" height="640" loading="lazy" decoding="async" onerror="this.closest('.project-card__preview').classList.add('is-missing');this.remove()" />
                 <span class="project-card__preview-tag" aria-hidden="true">${icons.cube}<span>3D</span></span>
-              </div>`
+                <span class="project-card__preview-cta" aria-hidden="true">${icons.rotate}<span>Voir en 3D</span></span>
+              </button>`
             : ''
         }
       </div>
@@ -1095,6 +1099,59 @@ export function writtenGuideTemplate(projectItem, guide, { stepIndex = 0, tab = 
         <button class="wg-tab${tab === 'code' ? ' is-active' : ''}" type="button" role="tab" aria-selected="${tab === 'code'}" data-action="wg-tab" data-tab="code">Code Arduino</button>
       </div>
       <div class="wg-body" role="tabpanel">${body}</div>
+    </div>`
+}
+
+/* ---------- Visionneuse 3D d'un montage (modale) ---------- */
+
+export function project3dTemplate(projectItem, guide) {
+  const p = projectItem
+  const steps = guide?.steps?.length || 0
+  const pieces = p.required?.length || 0
+  return `
+    <div class="viz-card" role="document" tabindex="-1">
+      <header class="viz-head">
+        <div class="viz-head__text">
+          <p class="viz-eyebrow">${icons.cube}<span>Aperçu 3D · montage fini</span></p>
+          <h2 id="viz-title">${escapeHtml(p.title)}</h2>
+        </div>
+        <div class="viz-head__side">
+          <div class="viz-meta">
+            <span class="tag tag--${p.difficulty === 'Débutant' ? 'sage' : 'amber'}">${escapeHtml(p.difficulty)}</span>
+            <span class="viz-meta__chip">${icons.clock}<span>${escapeHtml(p.time)}</span></span>
+            ${steps ? `<span class="viz-meta__chip">${icons.steps}<span>${steps} étapes</span></span>` : ''}
+          </div>
+          <button class="share-modal__close" type="button" data-action="close-project-3d" aria-label="Fermer l'aperçu 3D">${icons.x}</button>
+        </div>
+      </header>
+      <div class="viz-panel">
+        <div class="viz-viewport">
+          <div class="viz-canvas" id="viz-canvas">
+            <div class="callout-layer" id="viz-callouts"></div>
+          </div>
+          <p class="viz-badge"><span class="viz-badge__led" aria-hidden="true"></span><span>Vue interactive${pieces ? ` · ${pieces} pièces` : ''}</span></p>
+          <p class="viz-hint">${icons.rotate}<span>Glisse pour tourner · Molette pour zoomer</span></p>
+          <div class="viz-loader" id="viz-loader" role="status"><span class="viz-loader__spin" aria-hidden="true"></span><span>Chargement de la vue 3D…</span></div>
+          <div class="viz-fallback" id="viz-fallback" hidden>
+            <img src="/previews/${escapeHtml(p.id)}.webp" alt="Aperçu 3D du montage fini : ${escapeHtml(p.title)}" width="960" height="640" decoding="async" />
+            <p>La vue 3D interactive n'est pas disponible sur ce navigateur. Voici l'aperçu du montage fini.</p>
+          </div>
+        </div>
+        <div class="viz-tools" role="group" aria-label="Commandes de la vue 3D">
+          <button class="viz-chip is-active" type="button" data-action="viz-autorotate" aria-pressed="true" title="Activer ou mettre en pause la rotation automatique">${icons.rotate}<span>Rotation auto</span></button>
+          <span class="viz-tools__sep" aria-hidden="true"></span>
+          <button class="viz-chip viz-chip--icon" type="button" data-action="viz-zoom" data-dir="out" aria-label="Dézoomer" title="Dézoomer">${icons.minus}</button>
+          <button class="viz-chip viz-chip--icon" type="button" data-action="viz-zoom" data-dir="in" aria-label="Zoomer" title="Zoomer">${icons.plus}</button>
+          <button class="viz-chip" type="button" data-action="viz-reset" title="Revenir à la vue d'ensemble">${icons.reset}<span>Recentrer</span></button>
+        </div>
+      </div>
+      <footer class="viz-foot">
+        <p class="viz-foot__note">${icons.info}<span>Fais pivoter le montage complet pour voir chaque pièce et chaque fil sous tous les angles.</span></p>
+        <div class="viz-foot__actions">
+          <button class="btn btn--ghost btn--sm" type="button" data-action="close-project-3d"><span>Fermer</span></button>
+          <button class="btn btn--dark btn--sm" type="button" data-action="viz-guide" data-project="${escapeHtml(p.id)}">${icons.steps}<span>Ouvrir le guide 3D</span></button>
+        </div>
+      </footer>
     </div>`
 }
 

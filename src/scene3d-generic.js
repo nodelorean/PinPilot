@@ -295,6 +295,7 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
   controls.maxPolarAngle = Math.PI * 0.49
   controls.rotateSpeed = 0.8
   controls.zoomSpeed = 0.9
+  controls.autoRotateSpeed = 1.35
   controls.target.set(...VIEWS.hero.target)
 
   // Environnement et lumières : mêmes réglages que la scène station-météo.
@@ -1167,14 +1168,27 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
 
   /* ---------- API publique ---------- */
 
-  function setCamera(mode) {
+  function setCamera(mode, zoom = 1) {
     if (wiring) cancelWiring()
     const v = VIEWS[mode]
-    if (v) animateCamera(v)
+    if (!v) return
+    if (zoom === 1) {
+      animateCamera(v)
+      return
+    }
+    const target = new THREE.Vector3(...v.target)
+    const pos = new THREE.Vector3(...v.pos).sub(target).multiplyScalar(zoom).add(target)
+    animateCamera({ pos: [pos.x, pos.y, pos.z], target: v.target })
   }
   function resetCamera() {
     if (wiring) cancelWiring()
     animateCamera(VIEWS.hero)
+  }
+  function setAutoRotate(on) {
+    controls.autoRotate = Boolean(on)
+    dirty = true
+    schedule()
+    return controls.autoRotate
   }
   function zoomBy(delta) {
     if (wiring) cancelWiring()
@@ -1234,5 +1248,5 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
   renderer.shadowMap.needsUpdate = true
   schedule()
 
-  return { setStep, setCamera, resetCamera, zoomBy, playWiring, canPlayWiring, toggleWireframe, toggleCallouts, resize, dispose, lowPower: software }
+  return { setStep, setCamera, resetCamera, setAutoRotate, zoomBy, playWiring, canPlayWiring, toggleWireframe, toggleCallouts, resize, dispose, lowPower: software }
 }
