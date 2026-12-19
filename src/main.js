@@ -29,6 +29,7 @@ import {
   progressTemplate,
   stepPanelTemplate,
   writtenGuideTemplate,
+  project3dTemplate,
   shareModalTemplate,
   chatBotTemplate,
 } from './templates.js'
@@ -981,6 +982,174 @@ if (wgDialog) {
   )
 }
 
+/* ---------- Visionneuse 3D d'un montage ---------- */
+
+const vizDialog = $('#project-3d-modal')
+const vizState = { projectId: null, scene: null, token: 0, watchdog: 0, autoRotate: true, firstFrame: false }
+
+function vizSetFallback(on) {
+  if (!vizDialog) return
+  const fallback = $('#viz-fallback', vizDialog)
+  const loader = $('#viz-loader', vizDialog)
+  if (loader) loader.hidden = true
+  if (fallback) fallback.hidden = !on
+  $$('.viz-chip', vizDialog).forEach((b) => {
+    b.disabled = Boolean(on)
+  })
+}
+
+function disposeVizScene() {
+  vizState.token += 1
+  if (vizState.watchdog) {
+    window.clearTimeout(vizState.watchdog)
+    vizState.watchdog = 0
+  }
+  if (vizState.scene) {
+    const sceneToDispose = vizState.scene
+    vizState.scene = null
+    try {
+      sceneToDispose.dispose()
+    } catch {
+      /* scène déjà libérée */
+    }
+  }
+}
+
+// Sur un écran large, la caméra se rapproche pour profiter de la largeur disponible.
+function vizHeroZoom() {
+  const container = vizDialog && $('#viz-canvas', vizDialog)
+  if (!container) return 1
+  const aspect = container.clientWidth / Math.max(1, container.clientHeight)
+  if (aspect <= 1.4) return 1
+  return Math.max(0.78, 1 - (aspect - 1.4) * 0.5)
+}
+
+function updateVizAutoRotateBtn() {
+  if (!vizDialog) return
+  const btn = $('[data-action="viz-autorotate"]', vizDialog)
+  if (!btn) return
+  btn.classList.toggle('is-active', vizState.autoRotate)
+  btn.setAttribute('aria-pressed', String(vizState.autoRotate))
+}
+
+function handleVizClosed() {
+  disposeVizScene()
+  vizState.projectId = null
+  vizState.firstFrame = false
+}
+
+function closeProject3d() {
+  if (!vizDialog) return
+  if (typeof vizDialog.close === 'function' && vizDialog.open) vizDialog.close()
+  else {
+    vizDialog.removeAttribute('open')
+    handleVizClosed()
+  }
+}
+
+function initVizScene(id, guide) {
+  if (!vizDialog) return
+  const container = $('#viz-canvas', vizDialog)
+  if (!container) return
+  const token = vizState.token
+  const alive = () => token === vizState.token && vizState.projectId === id
+  vizState.watchdog = window.setTimeout(() => {
+    if (alive() && !vizState.firstFrame) vizSetFallback(true)
+  }, 9000)
+  const loader = id === DEFAULT_GUIDE_ID ? import('./scene3d.js') : import('./scene3d-generic.js')
+  loader
+    .then(({ createScene }) => {
+      if (!alive()) return
+      let scene = null
+      try {
+        scene = createScene({
+          container,
+          calloutLayer: $('#viz-callouts', vizDialog),
+          projectId: id,
+          steps: guide.steps,
+          onFirstFrame: () => {
+            if (!alive()) return
+            vizState.firstFrame = true
+            if (vizState.watchdog) {
+              window.clearTimeout(vizState.watchdog)
+              vizState.watchdog = 0
+            }
+            vizSetFallback(false)
+          },
+          onContextLost: () => {
+            if (alive()) vizSetFallback(true)
+          },
+        })
+      } catch (err) {
+        console.error(err)
+        scene = null
+      }
+      if (!scene) {
+        if (alive()) vizSetFallback(true)
+        return
+      }
+      if (!alive()) {
+        try {
+          scene.dispose()
+        } catch {
+          /* ignoré */
+        }
+        return
+      }
+      vizState.scene = scene
+      try {
+        // Montage complet : tous les fils et toutes les pièces, vue d'ensemble, rotation douce.
+        scene.setStep(guide.steps.length - 1)
+        scene.toggleCallouts()
+        scene.setAutoRotate(vizState.autoRotate)
+        scene.resize()
+        scene.setCamera('hero', vizHeroZoom())
+      } catch (err) {
+        console.error(err)
+      }
+    })
+    .catch((err) => {
+      console.error(err)
+      if (alive()) vizSetFallback(true)
+    })
+}
+
+function openProject3d(id) {
+  if (!vizDialog) return
+  const projectItem = projects.find((p) => p.id === id)
+  const guide = getGuide(id)
+  if (!projectItem || !guide) return
+  if (wgDialog && wgDialog.open) closeProjectGuide()
+  disposeVizScene()
+  vizState.projectId = id
+  vizState.autoRotate = true
+  vizState.firstFrame = false
+  vizDialog.innerHTML = project3dTemplate(projectItem, guide)
+  if (typeof vizDialog.showModal === 'function') {
+    if (!vizDialog.open) vizDialog.showModal()
+  } else {
+    vizDialog.setAttribute('open', '')
+  }
+  const card = $('.viz-card', vizDialog)
+  if (card && typeof card.focus === 'function') card.focus({ preventScroll: true })
+  initVizScene(id, guide)
+}
+
+if (vizDialog) {
+  vizDialog.addEventListener('click', (event) => {
+    if (event.target === vizDialog) closeProject3d()
+  })
+  vizDialog.addEventListener('close', handleVizClosed)
+  vizDialog.addEventListener(
+    'error',
+    (event) => {
+      const img = event.target
+      if (img instanceof HTMLImageElement && img.closest('.viz-fallback')) img.style.display = 'none'
+    },
+    true,
+  )
+}
+
 /* ---------- Chat d'aide local ---------- */
 
 let chatStarted = false
@@ -1131,6 +1300,21 @@ document.addEventListener('click', (event) => {
     else if (action === 'open-project-guide') selectGuide(actionEl.dataset.project)
     else if (action === 'open-project-apercu') openProjectApercu(actionEl.dataset.project)
     else if (action === 'close-project-guide') closeProjectGuide()
+    else if (action === 'open-project-3d') openProject3d(actionEl.dataset.project)
+    else if (action === 'close-project-3d') closeProject3d()
+    else if (action === 'viz-autorotate') {
+      vizState.autoRotate = !vizState.autoRotate
+      if (vizState.scene) vizState.scene.setAutoRotate(vizState.autoRotate)
+      updateVizAutoRotateBtn()
+    } else if (action === 'viz-zoom') {
+      if (vizState.scene) vizState.scene.zoomBy(actionEl.dataset.dir === 'in' ? -0.9 : 0.9)
+    } else if (action === 'viz-reset') {
+      if (vizState.scene) vizState.scene.setCamera('hero', vizHeroZoom())
+    } else if (action === 'viz-guide') {
+      const vizGuideId = actionEl.dataset.project
+      closeProject3d()
+      selectGuide(vizGuideId)
+    }
     else if (action === 'wg-tab') {
       const nextTab = actionEl.dataset.tab
       wgState.tab = nextTab === 'code' || nextTab === 'apercu' ? nextTab : 'etapes'
