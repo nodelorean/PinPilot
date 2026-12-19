@@ -5534,6 +5534,70 @@ svg {
   background: var(--surface);
 }
 
+/* Aperçu 3D en vignette dans le coin bas droit des cartes standard */
+.project-card__footer--with-thumb {
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.project-card__footer-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.project-card__preview--thumb {
+  position: relative;
+  flex: 0 0 auto;
+  width: 122px;
+  aspect-ratio: 4 / 3;
+  margin: 0;
+  overflow: hidden;
+  border-radius: 14px;
+  border-color: rgba(194, 181, 159, 0.75);
+  transform: rotate(-1.2deg);
+  box-shadow: 0 12px 20px -14px rgba(16, 28, 22, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  transition: transform 0.35s var(--ease), border-color 0.35s ease, box-shadow 0.35s ease;
+}
+
+.project-card:hover .project-card__preview--thumb {
+  transform: rotate(0deg) translateY(-2px);
+  border-color: rgba(194, 83, 42, 0.42);
+}
+
+.project-card__preview--thumb::after {
+  box-shadow: inset 0 -16px 20px -18px rgba(16, 28, 22, 0.25);
+}
+
+.project-card__preview--thumb img {
+  object-fit: cover;
+  transform: scale(1.16);
+}
+
+.project-card:hover .project-card__preview--thumb img {
+  transform: scale(1.22) translateY(-2px);
+}
+
+.project-card__preview--thumb .project-card__preview-tag {
+  top: 5px;
+  left: 5px;
+  gap: 3px;
+  padding: 3px 6px;
+  font-size: 0.48rem;
+  letter-spacing: 0.06em;
+  background: rgba(16, 28, 22, 0.78);
+  box-shadow: none;
+}
+
+.project-card__preview--thumb .project-card__preview-tag svg {
+  width: 9px;
+  height: 9px;
+}
+
 /* ---------- Carte vedette : le poste de travail ---------- */
 
 .project-card--featured {
@@ -6587,6 +6651,24 @@ svg {
 
   .project-card__actions .btn--dark {
     flex: 1 1 auto;
+  }
+
+  .project-card__footer--with-thumb {
+    gap: 10px;
+  }
+
+  .project-card__footer-main {
+    gap: 8px;
+  }
+
+  .project-card__preview--thumb {
+    width: 96px;
+    border-radius: 12px;
+  }
+
+  .project-card__actions .btn {
+    padding-left: 10px;
+    padding-right: 10px;
   }
 
   .led-legend--stage {

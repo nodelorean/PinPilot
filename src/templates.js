@@ -334,10 +334,6 @@ function projectCardTemplate(p, view) {
         <span class="tag tag--${p.difficulty === 'Débutant' ? 'sage' : 'amber'}">${p.difficulty}</span>
         ${compatBadge(missing)}
       </div>
-      <div class="project-card__preview">
-        <img src="/previews/${p.id}.webp" alt="Aperçu 3D du montage : ${escapeHtml(p.title)}" width="960" height="640" loading="lazy" decoding="async" onerror="this.closest('.project-card__preview').classList.add('is-missing');this.remove()" />
-        <span class="project-card__preview-tag">${icons.cube}<span>${p.featured ? 'Projet vedette' : 'Guide 3D pas à pas'}</span></span>
-      </div>
       <h3>${p.title}</h3>
       <p class="project-card__desc">${p.desc}</p>
       <ul class="project-card__parts" aria-label="Pièces nécessaires">${partsHtml}</ul>
@@ -345,15 +341,25 @@ function projectCardTemplate(p, view) {
         <summary>Voir le matériel (${p.required.length} pièces)</summary>
         <ul class="project-card__parts-list">${partsList}</ul>
       </details>
-      <div class="project-card__footer">
-        <span class="project-card__time">${icons.clock}<span>${p.time}</span></span>
+      <div class="project-card__footer${guide ? ' project-card__footer--with-thumb' : ''}">
+        <div class="project-card__footer-main">
+          <span class="project-card__time">${icons.clock}<span>${p.time}</span></span>
+          ${
+            guide
+              ? `<div class="project-card__actions">
+                  ${p.id !== 'station-meteo' ? `<button class="btn btn--ghost btn--sm" type="button" data-action="open-project-apercu" data-project="${p.id}">Aperçu</button>` : ''}
+                  <button class="btn btn--dark btn--sm" type="button" data-action="open-project-guide" data-project="${p.id}">${icons.steps}<span>Ouvrir le guide 3D</span></button>
+                </div>`
+              : '<span class="soon-pill">Guide bientôt</span>'
+          }
+        </div>
         ${
           guide
-            ? `<div class="project-card__actions">
-                ${p.id !== 'station-meteo' ? `<button class="btn btn--ghost btn--sm" type="button" data-action="open-project-apercu" data-project="${p.id}">Aperçu</button>` : ''}
-                <button class="btn btn--dark btn--sm" type="button" data-action="open-project-guide" data-project="${p.id}">${icons.steps}<span>Ouvrir le guide 3D</span></button>
+            ? `<div class="project-card__preview project-card__preview--thumb" title="Aperçu 3D : ${escapeHtml(p.title)}">
+                <img src="/previews/${p.id}.webp" alt="Aperçu 3D du montage : ${escapeHtml(p.title)}" width="960" height="640" loading="lazy" decoding="async" onerror="this.closest('.project-card__preview').classList.add('is-missing');this.remove()" />
+                <span class="project-card__preview-tag" aria-hidden="true">${icons.cube}<span>3D</span></span>
               </div>`
-            : '<span class="soon-pill">Guide bientôt</span>'
+            : ''
         }
       </div>
     </article>`
