@@ -8,6 +8,19 @@
       content="PinPilot : l'atelier de montage électronique sans soudure. Ton inventaire, des idées de projets et un guide de câblage 3D étape par étape."
     />
     <meta name="theme-color" content="#F2EEE4" />
+    <script>
+      // Applique le thème avant le premier rendu pour éviter tout flash clair en mode sombre.
+      (function () {
+        try {
+          var saved = localStorage.getItem('pinpilot_theme')
+          var theme = saved === 'light' || saved === 'dark' ? saved : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+          document.documentElement.setAttribute('data-theme', theme)
+          document.documentElement.style.colorScheme = theme
+          var meta = document.querySelector('meta[name="theme-color"]')
+          if (meta) meta.setAttribute('content', theme === 'dark' ? '#0b1310' : '#F2EEE4')
+        } catch (e) {}
+      })()
+    </script>
     <title>PinPilot — Atelier de montage électronique 3D</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Crect x='1' y='1' width='42' height='42' rx='13' fill='%23C2532A'/%3E%3Cpath d='M12 30c0-7 5-7 10-7s10 0 10-8' fill='none' stroke='%23FFFAF3' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='12' cy='31' r='4' fill='%2314201B'/%3E%3Ccircle cx='32' cy='13' r='3.6' fill='%23FFFAF3'/%3E%3C/svg%3E" />
   </head>
@@ -26,6 +39,7 @@
           </span>
         </a>
 
+        <div class="header-tools">
         <nav class="tabs" id="nav-tabs" role="tablist" aria-label="Navigation principale">
           <span class="tabs__indicator" id="tabs-indicator" aria-hidden="true"></span>
           <button
@@ -55,6 +69,10 @@
             <span class="tab__badge" id="nav-progress-badge">0/33</span>
           </button>
         </nav>
+        <button class="theme-toggle" id="theme-toggle" type="button" data-action="toggle-theme" aria-label="Activer le mode sombre" aria-pressed="false" title="Passer en mode sombre">
+          <span class="theme-toggle__icon" id="theme-toggle-icon" aria-hidden="true"></span>
+        </button>
+        </div>
       </div>
     </header>
 

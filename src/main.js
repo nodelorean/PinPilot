@@ -326,6 +326,7 @@ function switchTab(name, after, instant = false) {
       ensureGuide()
       window.requestAnimationFrame(() => {
         if (scene && scene.resize) scene.resize()
+        centerCurrentStepDot()
       })
     } else if (name === 'inventaire') {
       // La carte vedette et la bannière reflètent la progression du guide actif.
@@ -562,12 +563,24 @@ function renderProgress() {
   updatePillIndicator()
 }
 
+// Indice visuel de défilement quand toutes les pastilles d'étape ne tiennent pas à l'écran.
+function updateStepperFade() {
+  const stepper = $('.stepper')
+  if (!stepper || !stepper.clientWidth) return
+  const max = stepper.scrollWidth - stepper.clientWidth
+  stepper.classList.toggle('has-overflow', max > 2)
+  stepper.classList.toggle('at-start', stepper.scrollLeft <= 4)
+  stepper.classList.toggle('at-end', stepper.scrollLeft >= max - 4)
+}
+
 function centerCurrentStepDot() {
   const stepper = $('.stepper')
   const dot = stepper && stepper.querySelector('.step-dot.is-current')
   if (!stepper || !dot) return
   const left = dot.offsetLeft - (stepper.clientWidth - dot.offsetWidth) / 2
   stepper.scrollTo({ left: Math.max(0, left), behavior: reduceMotion.matches ? 'auto' : 'smooth' })
+  updateStepperFade()
+  if (!reduceMotion.matches) window.setTimeout(updateStepperFade, 420)
 }
 
 function renderStepPanel(animate = true) {
@@ -1305,6 +1318,7 @@ function closeChat(restoreFocus = false) {
   if (launcher) {
     launcher.setAttribute('aria-expanded', 'false')
     launcher.classList.remove('is-open')
+    launcher.classList.remove('is-tucked')
     if (restoreFocus) launcher.focus()
   }
 }
@@ -1341,6 +1355,7 @@ document.addEventListener('click', (event) => {
       if (hint) hint.textContent = actionEl.title
       refreshKitsAndProjects()
     }
+    else if (action === 'toggle-theme') toggleTheme()
     else if (action === 'launch-guide' || action === 'resume-guide') switchTab('guide')
     else if (action === 'open-project-guide') selectGuide(actionEl.dataset.project)
     else if (action === 'open-project-apercu') openProjectApercu(actionEl.dataset.project)
@@ -1435,6 +1450,7 @@ document.addEventListener('change', (event) => {
   const input = event.target.closest('[data-action]')
   if (!input) return
   if (input.dataset.action === 'toggle') toggleOwned(input.dataset.id, input.checked)
+  else if (input.dataset.action === 'switch-guide') selectGuide(input.value)
 })
 
 document.addEventListener('submit', (event) => {
@@ -1469,7 +1485,41 @@ $('.brand').addEventListener('click', (event) => {
   switchTab('inventaire')
 })
 
-window.addEventListener('resize', () => updatePillIndicator(true))
+document.addEventListener(
+  'scroll',
+  (event) => {
+    const target = event.target
+    if (target && target.classList && target.classList.contains('stepper')) updateStepperFade()
+  },
+  true,
+)
+
+// La pastille d'aide s'efface quand on descend dans la page et revient quand on remonte.
+const chatLauncherEl = $('#chat-launcher')
+let launcherLastY = window.scrollY
+let launcherFrame = 0
+window.addEventListener(
+  'scroll',
+  () => {
+    if (launcherFrame || !chatLauncherEl) return
+    launcherFrame = window.requestAnimationFrame(() => {
+      launcherFrame = 0
+      const y = Math.max(0, window.scrollY)
+      const delta = y - launcherLastY
+      if (Math.abs(delta) < 5) return
+      launcherLastY = y
+      if (chatLauncherEl.classList.contains('is-open')) return
+      if (y < 140) chatLauncherEl.classList.remove('is-tucked')
+      else chatLauncherEl.classList.toggle('is-tucked', delta > 0)
+    })
+  },
+  { passive: true },
+)
+
+window.addEventListener('resize', () => {
+  updatePillIndicator(true)
+  updateStepperFade()
+})
 if (typeof ResizeObserver !== 'undefined') {
   const tabsTrack = $('#nav-tabs')
   if (tabsTrack) new ResizeObserver(() => updatePillIndicator(true)).observe(tabsTrack)
@@ -1508,6 +1558,61 @@ setIcon('#chat-send-icon', 'send')
 $$('.tab__icon').forEach((el) => {
   el.innerHTML = icons[el.dataset.icon] || ''
 })
+/* ---------- Thème clair / sombre ---------- */
+
+const THEME_KEY = 'pinpilot_theme'
+function currentTheme() {
+  return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light'
+}
+function applyTheme(theme, { persist = true } = {}) {
+  const next = theme === 'dark' ? 'dark' : 'light'
+  const root = document.documentElement
+  const changed = root.getAttribute('data-theme') !== next
+  // Ne réécrit l'attribut que s'il change : au démarrage, le script inline l'a déjà posé.
+  if (changed) {
+    root.setAttribute('data-theme', next)
+    root.style.colorScheme = next
+  }
+  if (persist) {
+    try {
+      localStorage.setItem(THEME_KEY, next)
+    } catch {
+      /* stockage indisponible : le thème reste actif pour la session */
+    }
+  }
+  const meta = document.querySelector('meta[name="theme-color"]')
+  if (meta) meta.setAttribute('content', next === 'dark' ? '#0b1310' : '#F2EEE4')
+  const btn = $('#theme-toggle')
+  if (btn) {
+    const dark = next === 'dark'
+    btn.setAttribute('aria-pressed', String(dark))
+    btn.setAttribute('aria-label', dark ? 'Activer le mode clair' : 'Activer le mode sombre')
+    btn.title = dark ? 'Passer en mode clair' : 'Passer en mode sombre'
+  }
+  setIcon('#theme-toggle-icon', next === 'dark' ? 'sun' : 'moon')
+  // Les scènes 3D écoutent cet événement pour adapter leur fond, leur brouillard et leur tapis.
+  if (changed) window.dispatchEvent(new CustomEvent('pinpilot:themechange', { detail: { theme: next } }))
+}
+function toggleTheme() {
+  applyTheme(currentTheme() === 'dark' ? 'light' : 'dark')
+}
+applyTheme(currentTheme(), { persist: false })
+try {
+  const scheme = window.matchMedia('(prefers-color-scheme: dark)')
+  const onScheme = (event) => {
+    let saved = null
+    try {
+      saved = localStorage.getItem(THEME_KEY)
+    } catch {
+      /* ignoré */
+    }
+    if (saved !== 'light' && saved !== 'dark') applyTheme(event.matches ? 'dark' : 'light', { persist: false })
+  }
+  if (scheme.addEventListener) scheme.addEventListener('change', onScheme)
+} catch {
+  /* matchMedia indisponible */
+}
+
 const progressBadge = $('#nav-progress-badge')
 if (progressBadge) progressBadge.textContent = `${state.validated.size}/${activeGuide().steps.length}`
 renderInventory()

@@ -943,6 +943,14 @@ const easeOutBack = (t) => {
   return 1 + (c + 1) * u * u * u + c * u * u
 }
 
+function themeIsDark() {
+  return typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'dark'
+}
+
+// Fond de scène et tapis de travail selon le thème clair / sombre (atelier de nuit).
+const THEME_BG = { light: 0xefebe4, dark: 0x0e1814 }
+const THEME_TABLE = { light: 0xffffff, dark: 0x0e1714 }
+
 export function createScene({ container, calloutLayer, steps, onFirstFrame, onContextLost, onWiringState, showAll = false }) {
   const gpu = probeGPU()
   if (!gpu.ok) return null
@@ -987,8 +995,9 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   })
 
   const scene = new THREE.Scene()
-  scene.background = new THREE.Color(0xefebe4)
-  scene.fog = new THREE.Fog(0xefebe4, 22, 42)
+  const startDark = themeIsDark()
+  scene.background = new THREE.Color(startDark ? THEME_BG.dark : THEME_BG.light)
+  scene.fog = new THREE.Fog(startDark ? THEME_BG.dark : THEME_BG.light, 22, 42)
 
   const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100)
   camera.position.set(...VIEWS.hero.pos)
@@ -1041,6 +1050,7 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   const tableTex = sharedTexture('table', tableTexture)
   tableTex.anisotropy = Math.min(software ? 4 : 8, renderer.capabilities.getMaxAnisotropy())
   MAT.table.map = tableTex
+  MAT.table.color.setHex(startDark ? THEME_TABLE.dark : THEME_TABLE.light)
   MAT.table.needsUpdate = true
   const table = new THREE.Mesh(new THREE.PlaneGeometry(44, 30), MAT.table)
   table.rotation.x = -Math.PI / 2
@@ -1341,6 +1351,20 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
     if (!raf && !disposed) raf = requestAnimationFrame(loop)
   }
 
+  function applyThemeColors() {
+    const dark = themeIsDark()
+    const bg = dark ? THEME_BG.dark : THEME_BG.light
+    scene.background.setHex(bg)
+    if (scene.fog) scene.fog.color.setHex(bg)
+    MAT.table.color.setHex(dark ? THEME_TABLE.dark : THEME_TABLE.light)
+    renderer.toneMappingExposure = dark ? 0.9 : 1.06
+    dirty = true
+    schedule()
+  }
+  const onThemeChange = () => applyThemeColors()
+  window.addEventListener('pinpilot:themechange', onThemeChange)
+  applyThemeColors()
+
   // En rendu logiciel : résolution 1× pendant un mouvement, pleine résolution une fois la caméra posée.
   let hiTimer = 0
   function setRatio(next) {
@@ -1382,7 +1406,7 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   controls.addEventListener('change', schedule)
 
   /* ---------- Animation de branchement : zoom sur les broches et tracé du fil ---------- */
-  const W_CLOSE = new THREE.Vector3(0.38, 1.18, 0.92)
+  const W_CLOSE = new THREE.Vector3(0.56, 1.46, 1.3)
   const WIRE_MIN_DISTANCE = controls.minDistance
   const tmpPos = new THREE.Vector3()
 
@@ -1903,6 +1927,7 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
     ro.disconnect()
     io.disconnect()
     document.removeEventListener('visibilitychange', onVisibility)
+    window.removeEventListener('pinpilot:themechange', onThemeChange)
     controls.dispose()
     for (const p of Object.values(parts)) disposeObject(p, true)
     disposeObject(lcdScreen, true)

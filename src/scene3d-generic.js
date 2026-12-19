@@ -251,6 +251,14 @@ function computeViews(bounds) {
   }
 }
 
+function themeIsDark() {
+  return typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'dark'
+}
+
+// Fond de scène et tapis de travail selon le thème clair / sombre (atelier de nuit).
+const THEME_BG = { light: 0xefebe4, dark: 0x0e1814 }
+const THEME_TABLE = { light: 0xffffff, dark: 0x0e1714 }
+
 export function createScene({ container, calloutLayer, projectId, steps = [], onFirstFrame, onContextLost, onWiringState, showAll = false }) {
   const plan = buildProjectScene(projectId, steps)
   if (!plan) return null
@@ -296,8 +304,9 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
   })
 
   const scene = new THREE.Scene()
-  scene.background = new THREE.Color(0xefebe4)
-  scene.fog = new THREE.Fog(0xefebe4, 26, 48)
+  const startDark = themeIsDark()
+  scene.background = new THREE.Color(startDark ? THEME_BG.dark : THEME_BG.light)
+  scene.fog = new THREE.Fog(startDark ? THEME_BG.dark : THEME_BG.light, 26, 48)
 
   const VIEWS = computeViews(plan.bounds)
   const radius = 0.5 * Math.hypot(plan.bounds.max[0] - plan.bounds.min[0], plan.bounds.max[1] - plan.bounds.min[1], plan.bounds.max[2] - plan.bounds.min[2])
@@ -352,7 +361,7 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
   scene.add(rim)
 
   // Tapis de travail clair.
-  const tableMat = new THREE.MeshStandardMaterial({ map: sharedTexture('table', tableTexture), roughness: 0.92 })
+  const tableMat = new THREE.MeshStandardMaterial({ map: sharedTexture('table', tableTexture), roughness: 0.92, color: startDark ? THEME_TABLE.dark : THEME_TABLE.light })
   tableMat.userData.local = true
   const table = new THREE.Mesh(new THREE.PlaneGeometry(48, 32), tableMat)
   table.rotation.x = -Math.PI / 2
@@ -696,6 +705,20 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
     if (!raf && !disposed) raf = requestAnimationFrame(loop)
   }
 
+  function applyThemeColors() {
+    const dark = themeIsDark()
+    const bg = dark ? THEME_BG.dark : THEME_BG.light
+    scene.background.setHex(bg)
+    if (scene.fog) scene.fog.color.setHex(bg)
+    tableMat.color.setHex(dark ? THEME_TABLE.dark : THEME_TABLE.light)
+    renderer.toneMappingExposure = dark ? 0.9 : 1.06
+    dirty = true
+    schedule()
+  }
+  const onThemeChange = () => applyThemeColors()
+  window.addEventListener('pinpilot:themechange', onThemeChange)
+  applyThemeColors()
+
   let hiTimer = 0
   function setRatio(next) {
     if (next === ratio) return
@@ -737,7 +760,7 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
 
   /* ---------- Animation de branchement (même chorégraphie que la scène station-météo) ---------- */
 
-  const W_CLOSE = new THREE.Vector3(0.5, 1.3, 1.05)
+  const W_CLOSE = new THREE.Vector3(0.72, 1.58, 1.42)
   const WIRE_MIN_DISTANCE = controls.minDistance
   const tmpPos = new THREE.Vector3()
 
@@ -1254,6 +1277,7 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
     ro.disconnect()
     io.disconnect()
     document.removeEventListener('visibilitychange', onVisibility)
+    window.removeEventListener('pinpilot:themechange', onThemeChange)
     controls.dispose()
     scene.traverse((obj) => {
       if (!obj.isMesh) return

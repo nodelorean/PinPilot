@@ -1,6 +1,6 @@
 // Gabarits HTML des deux onglets (Inventaire et Guide 3D).
 import { parts, partsById, categories, kits, projects, wireColors, shareStepEnabled } from './data.js'
-import { getGuide } from './guides.js'
+import { getGuide, catalogGuides } from './guides.js'
 import { partArt } from './art.js'
 import { icons, stageArt } from './ui-art.js'
 
@@ -513,7 +513,7 @@ export function inventoryTemplate(view) {
     <div class="page">
       <section class="banner">
         <div class="banner__text">
-          <p class="eyebrow"><span class="eyebrow__dash"></span>Atelier v1.4 · Prototypage sans soudure</p>
+          <p class="eyebrow"><span class="eyebrow__dash"></span>Atelier v1.4 · Sans soudure</p>
           <h1>Qu'est-ce qu'on monte <em>aujourd'hui</em> ?</h1>
           <p class="banner__lead">Sélectionne ton kit de démarrage, décris une idée ou choisis un montage. PinPilot vérifie la compatibilité et t'explique chaque branchement, broche par broche.</p>
         </div>
@@ -644,12 +644,20 @@ export function guideShellTemplate(guide) {
             <h1>${escapeHtml(guide.title)}</h1>
           </div>
           <div class="guide-head__actions">
+            <label class="guide-switch">
+              <span class="sr-only">Changer de montage</span>
+              <select class="guide-switch__select" data-action="switch-guide" aria-label="Changer de montage" title="Changer de montage">
+                ${catalogGuides
+                  .map((g) => `<option value="${escapeHtml(g.id)}"${g.id === guide.id ? ' selected' : ''}>${escapeHtml(g.title)}</option>`)
+                  .join('')}
+              </select>
+            </label>
             ${
               shareStepEnabled
                 ? `<button class="btn btn--ghost" type="button" data-action="share-step">${icons.qr}<span>Partager l’étape</span></button>`
                 : ''
             }
-            <button class="btn btn--ghost" type="button" data-action="go-inventaire">${icons.arrowLeft}<span>Retour à l'inventaire</span></button>
+            <button class="btn btn--ghost" type="button" data-action="go-inventaire" aria-label="Retour à l'inventaire" title="Retour à l'inventaire">${icons.arrowLeft}<span>Retour à l'inventaire</span></button>
           </div>
         </div>
         <ul class="meta-row">
@@ -763,8 +771,8 @@ export function progressTemplate({ guide, stepIndex, validated }) {
         </div>
         <div class="progress-card__controls">
           <button class="btn btn--ghost" type="button" data-action="prev"${stepIndex === 0 ? ' disabled' : ''}>${icons.arrowLeft}<span>Précédent</span></button>
-          <button class="btn btn--sage${isDone ? ' is-done' : ''}" type="button" data-action="validate" aria-pressed="${isDone}">
-            <span>${isDone ? 'Étape validée' : "Valider l'étape"}</span>${icons.check}
+          <button class="btn btn--soft${isDone ? ' is-done' : ''}" type="button" data-action="validate" aria-pressed="${isDone}" title="${isDone ? 'Étape validée — retirer la validation' : "Marquer l'étape comme validée"}">
+            ${icons.check}<span>${isDone ? 'Étape validée' : 'Valider'}</span>
           </button>
           <button class="btn btn--dark" type="button" data-action="next"${stepIndex === total - 1 ? ' disabled' : ''}><span>Suivant</span>${icons.arrowRight}</button>
         </div>
@@ -781,8 +789,8 @@ export function stepBarTemplate({ guide, stepIndex, validated }) {
     <nav class="stepbar" aria-label="Navigation entre les étapes">
       <button class="stepbar__btn stepbar__btn--prev" type="button" data-action="prev"${stepIndex === 0 ? ' disabled' : ''} aria-label="Étape précédente" title="Étape précédente">${icons.arrowLeft}</button>
       <span class="stepbar__pos" aria-hidden="true">${stepIndex + 1}/${total}</span>
-      <button class="stepbar__btn stepbar__btn--validate${isDone ? ' is-done' : ''}" type="button" data-action="validate" aria-pressed="${isDone}">${isDone ? icons.check : ''}<span>${isDone ? 'Étape validée' : "Valider l'étape"}</span></button>
-      <button class="stepbar__btn stepbar__btn--next" type="button" data-action="next"${stepIndex === total - 1 ? ' disabled' : ''} aria-label="Étape suivante" title="Étape suivante">${icons.arrowRight}</button>
+      <button class="stepbar__btn stepbar__btn--validate${isDone ? ' is-done' : ''}" type="button" data-action="validate" aria-pressed="${isDone}" title="${isDone ? 'Étape validée — retirer la validation' : "Marquer l'étape comme validée"}" aria-label="${isDone ? 'Étape validée' : "Valider l'étape"}">${icons.check}<span>${isDone ? 'Validée' : 'Valider'}</span></button>
+      <button class="stepbar__btn stepbar__btn--next" type="button" data-action="next"${stepIndex === total - 1 ? ' disabled' : ''} title="Passer à l'étape suivante"><span>Suivant</span>${icons.arrowRight}</button>
     </nav>`
 }
 
@@ -878,10 +886,10 @@ export function stepPanelTemplate({ guide, stepIndex, owned, partsMap, validated
 
       <nav class="step-nav" aria-label="Navigation entre les étapes">
         <button class="btn btn--ghost" type="button" data-action="prev"${stepIndex === 0 ? ' disabled' : ''} aria-label="Étape précédente">${icons.arrowLeft}<span>Précédent</span></button>
-        <button class="btn btn--sage${isDone ? ' is-done' : ''}" type="button" data-action="validate" aria-pressed="${isDone}">
-          <span>${isDone ? 'Étape validée' : "Valider l'étape"}</span>${icons.check}
+        <button class="btn btn--soft step-nav__validate${isDone ? ' is-done' : ''}" type="button" data-action="validate" aria-pressed="${isDone}" title="${isDone ? 'Étape validée — retirer la validation' : "Marquer l'étape comme validée"}">
+          ${icons.check}<span>${isDone ? 'Étape validée' : 'Valider'}</span>
         </button>
-        <button class="btn btn--dark" type="button" data-action="next"${stepIndex === total - 1 ? ' disabled' : ''}><span>${stepIndex === total - 1 ? 'Dernière étape' : 'Étape suivante'}</span>${icons.arrowRight}</button>
+        <button class="btn btn--dark step-nav__next" type="button" data-action="next"${stepIndex === total - 1 ? ' disabled' : ''}><span>${stepIndex === total - 1 ? 'Dernière étape' : 'Suivant'}</span>${icons.arrowRight}</button>
       </nav>
     </article>`
 }
@@ -901,6 +909,11 @@ export function codeCardTemplate(guide) {
     : `<p class="wg-code__note">${icons.info}<span>Aucune bibliothèque à installer : le code utilise uniquement le cœur d'Arduino.</span></p>`
   return `
     <section class="panel code-card" aria-labelledby="code-title">
+      <div class="code-card__bar" aria-hidden="true">
+        <span class="code-card__dots"><i></i><i></i><i></i></span>
+        <span class="code-card__file">${escapeHtml(String(guide.id || 'programme').replace(/-/g, '_'))}.ino</span>
+        <span class="code-card__lang">Arduino · C++</span>
+      </div>
       <header class="panel-head">
         <div>
           <h3 id="code-title">Code Arduino complet <span>(C++)</span></h3>
@@ -989,6 +1002,11 @@ function writtenCodeCardTemplate(guide) {
 
   return `
     <section class="panel code-card wg-code" aria-labelledby="wg-code-title">
+      <div class="code-card__bar" aria-hidden="true">
+        <span class="code-card__dots"><i></i><i></i><i></i></span>
+        <span class="code-card__file">${escapeHtml(String(guide.id || 'programme').replace(/-/g, '_'))}.ino</span>
+        <span class="code-card__lang">Arduino · C++</span>
+      </div>
       <header class="panel-head">
         <div>
           <h3 id="wg-code-title">Code Arduino complet <span>(C++)</span></h3>
