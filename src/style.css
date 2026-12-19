@@ -7769,6 +7769,523 @@ button.project-card__preview--thumb {
   }
 }
 
+/* ==========================================================================
+   Refonte visuelle v4.4 — Guide 3D pas à pas : atelier lisible et scannable
+   HUD d'étape restructuré, vignettage de scène, étiquettes en verre clair,
+   platine en français, câblage en fiches de connexion, progression à états.
+   ========================================================================== */
+
+/* — HUD : carte d'étape compacte — */
+.viewport__hud {
+  max-width: 252px;
+}
+
+.hud-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hud-top .hud-dash {
+  flex-shrink: 0;
+  margin-bottom: 0;
+}
+
+.hud-title {
+  min-width: 0;
+  font-size: 0.98rem;
+  line-height: 1.12;
+}
+
+.hud-sub {
+  margin-top: 4px;
+  font-size: 0.52rem;
+  letter-spacing: 0.07em;
+}
+
+.hud-steprow {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid rgba(20, 32, 27, 0.09);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+.hud-kicker {
+  font-family: var(--font-mono);
+  font-size: 0.54rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(20, 32, 27, 0.56);
+}
+
+.hud-step {
+  margin-top: 0;
+  font-size: 2.4rem;
+  line-height: 0.86;
+}
+
+.hud-total {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: rgba(20, 32, 27, 0.5);
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-legend {
+  position: relative;
+  margin-top: 6px;
+  padding-left: 9px;
+  font-size: 0.6rem;
+  line-height: 1.4;
+  letter-spacing: 0.05em;
+}
+
+.hud-legend::before {
+  content: "";
+  position: absolute;
+  top: 0.22em;
+  left: 0;
+  width: 3px;
+  height: 0.9em;
+  border-radius: 2px;
+  background: var(--copper);
+}
+
+/* — Vitre : vignettage doux pour ramener l'œil sur le montage — */
+.viewport::after,
+.viz-viewport::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(112% 88% at 50% 42%, rgba(20, 32, 27, 0) 56%, rgba(20, 32, 27, 0.09) 100%);
+}
+
+/* — Étiquettes du montage : pastilles de verre clair — */
+.cad-callout__label {
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(255, 252, 244, 0.78) 100%);
+  color: var(--ink);
+  box-shadow:
+    0 12px 22px -14px rgba(20, 32, 27, 0.5),
+    0 1px 3px rgba(20, 32, 27, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98);
+  -webkit-backdrop-filter: blur(14px) saturate(170%);
+  backdrop-filter: blur(14px) saturate(170%);
+  letter-spacing: 0.04em;
+}
+
+.cad-callout__line {
+  width: 1.5px;
+  height: 15px;
+  background: linear-gradient(180deg, rgba(20, 32, 27, 0.28), rgba(20, 32, 27, 0.62));
+}
+
+.cad-callout__dot {
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid #fffdf8;
+  background: var(--copper);
+  box-shadow:
+    0 0 0 3px rgba(194, 83, 42, 0.2),
+    0 2px 5px rgba(20, 32, 27, 0.3);
+}
+
+/* — Platine de commandes : libellés français, séparateurs et focus — */
+.viewport__controls {
+  width: 224px;
+}
+
+.viewport__controls .hud-group + .hud-group {
+  padding-top: 11px;
+  border-top: 1px solid rgba(20, 32, 27, 0.08);
+}
+
+.hud-chip {
+  min-height: 30px;
+}
+
+.hud-chip:focus-visible,
+.hud-btn:focus-visible {
+  outline: 2px solid var(--copper);
+  outline-offset: 2px;
+}
+
+.hud-chip--icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* — Carte de progression : verre clair et pastille de validées — */
+.progress-card {
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  background:
+    radial-gradient(120% 100% at 6% 0%, rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0) 52%),
+    linear-gradient(160deg, rgba(255, 253, 248, 0.78) 0%, rgba(247, 242, 232, 0.56) 100%);
+  box-shadow:
+    0 28px 54px -38px rgba(20, 32, 27, 0.42),
+    0 2px 8px -3px rgba(20, 32, 27, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98);
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
+  backdrop-filter: blur(20px) saturate(170%);
+}
+
+.progress-card__labelrow {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.progress-card__stats {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.progress-card__done {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px 3px 7px;
+  border: 1px solid rgba(44, 110, 82, 0.22);
+  border-radius: 999px;
+  background: rgba(226, 238, 231, 0.72);
+  color: var(--green-dark);
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.progress-card__done svg {
+  width: 11px;
+  height: 11px;
+}
+
+.progress-card__bar {
+  height: 10px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #e7ddcb, #eee6d7);
+  box-shadow: inset 0 1px 2px rgba(16, 28, 22, 0.12), 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+.progress-card__bar span {
+  background: linear-gradient(90deg, var(--copper-dark), var(--copper) 52%, var(--signal));
+  box-shadow: 0 0 12px rgba(240, 183, 60, 0.45);
+}
+
+/* — Puce d'étape : états lisibles (validée / en cours / à venir) — */
+.step-dot {
+  border-radius: 12px;
+  transition: transform 0.2s var(--ease), background 0.2s ease, color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.step-dot:focus-visible {
+  outline: 2px solid var(--copper);
+  outline-offset: 2px;
+}
+
+.step-dot.is-done {
+  background: linear-gradient(180deg, #eef7f1, var(--green-soft));
+  border-color: rgba(44, 110, 82, 0.42);
+  color: var(--green-dark);
+}
+
+.step-dot.is-current {
+  background: linear-gradient(180deg, #24382e, var(--ink));
+  border-color: var(--ink);
+  color: #fbf7ec;
+  box-shadow:
+    0 0 0 2px #fbf8f1,
+    0 0 0 4px rgba(194, 83, 42, 0.9),
+    0 10px 16px -10px rgba(16, 28, 22, 0.6);
+}
+
+/* — Panneau d'étape : carte de verre clair — */
+.step-panel {
+  border: 1px solid rgba(255, 255, 255, 0.86);
+  background:
+    radial-gradient(110% 70% at 100% 0%, rgba(240, 183, 60, 0.08), transparent 58%),
+    linear-gradient(180deg, rgba(255, 253, 249, 0.94) 0%, rgba(252, 248, 240, 0.88) 100%);
+  box-shadow:
+    0 30px 56px -40px rgba(20, 32, 27, 0.4),
+    0 2px 8px -3px rgba(20, 32, 27, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+}
+
+.step-badge {
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid rgba(255, 222, 204, 0.5);
+  border-radius: 999px;
+  background:
+    radial-gradient(120% 110% at 14% 0%, rgba(255, 255, 255, 0.4), transparent 46%),
+    linear-gradient(180deg, #e57a4c 0%, var(--copper) 52%, #b24a23 100%);
+  box-shadow:
+    0 10px 18px -12px rgba(123, 48, 21, 0.7),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+.step-badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ffe9ad;
+  box-shadow: 0 0 0 3px rgba(255, 233, 173, 0.25);
+}
+
+.step-panel__head h2 {
+  font-size: 1.68rem;
+  letter-spacing: -0.035em;
+}
+
+.block {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 0;
+  background: linear-gradient(90deg, rgba(194, 181, 159, 0.75), rgba(194, 181, 159, 0.1)) 0 0 / 100% 1px no-repeat;
+}
+
+.block__title {
+  gap: 8px;
+}
+
+.block__count {
+  margin-left: auto;
+  padding: 3px 9px;
+  border: 1px solid rgba(194, 83, 42, 0.22);
+  border-radius: 999px;
+  background: rgba(247, 226, 214, 0.65);
+  color: var(--copper-dark);
+  font-size: 0.56rem;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+/* — Câblage : fiches de connexion scannables — */
+.table-wrap {
+  border: 1px solid rgba(194, 181, 159, 0.62);
+  border-radius: 16px;
+  background: rgba(255, 253, 249, 0.86);
+  box-shadow:
+    0 12px 26px -24px rgba(20, 32, 27, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.wiring th {
+  padding: 8px 12px;
+  background: rgba(246, 240, 228, 0.85);
+  font-size: 0.56rem;
+  letter-spacing: 0.1em;
+  color: rgba(20, 32, 27, 0.56);
+}
+
+.wiring th:nth-child(1) {
+  width: 40px;
+}
+
+.wiring th:nth-child(2) {
+  width: 33%;
+}
+
+.wiring th:nth-child(3) {
+  width: 40%;
+}
+
+.wiring th:nth-child(4) {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.wiring td {
+  padding: 11px 12px;
+  vertical-align: middle;
+}
+
+.wiring tbody td:first-child {
+  border-left: 3px solid var(--c, transparent);
+}
+
+.wiring tbody tr:hover td {
+  background: rgba(252, 247, 238, 0.9);
+}
+
+.wiring__num {
+  width: 40px;
+  font-size: 0.58rem;
+}
+
+.wiring__idx {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: rgba(20, 32, 27, 0.06);
+  color: rgba(20, 32, 27, 0.62);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.pin {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 0.72rem;
+  line-height: 1.4;
+}
+
+.pin strong {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.pin__detail {
+  font-size: 0.66rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.wiring__to-in {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 5px;
+}
+
+.wiring__arrow {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  margin-top: 2px;
+  color: var(--copper);
+}
+
+.wiring__arrow svg {
+  width: 12px;
+  height: 12px;
+}
+
+.wiring__wire {
+  white-space: nowrap;
+}
+
+.wire {
+  gap: 6px;
+  padding: 4px 10px 4px 7px;
+  border: 1px solid rgba(20, 32, 27, 0.08);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.86), rgba(250, 246, 238, 0.7));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.wire__dot {
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid rgba(255, 255, 255, 0.92);
+  background: var(--c);
+  box-shadow:
+    0 0 0 1px rgba(20, 32, 27, 0.16),
+    inset 0 2px 2px rgba(255, 255, 255, 0.45),
+    inset 0 -2px 3px rgba(0, 0, 0, 0.2);
+}
+
+.check-row {
+  border-color: rgba(194, 181, 159, 0.5);
+  background: rgba(255, 253, 249, 0.82);
+}
+
+.check-row:hover {
+  border-color: rgba(194, 83, 42, 0.32);
+  background: rgba(255, 253, 249, 0.96);
+}
+
+.tip {
+  border-color: rgba(233, 213, 166, 0.9);
+  background: linear-gradient(180deg, #fbf2dc, #f8ecd0);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+/* — Adaptatif de la refonte v4.4 — */
+@media (max-width: 1080px) {
+  .viewport__controls {
+    width: auto;
+  }
+
+  .viewport__controls .hud-group + .hud-group {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .hud-group--cam {
+    flex: 1.4 1 200px;
+  }
+}
+
+@media (max-width: 760px) {
+  .hud-step {
+    font-size: 2.1rem;
+  }
+}
+
+@media (max-width: 640px) {
+  .viewport__hud {
+    max-width: min(216px, calc(100% - 24px));
+  }
+
+  .hud-title {
+    font-size: 0.9rem;
+  }
+
+  .hud-step {
+    font-size: 1.9rem;
+  }
+}
+
+@media (max-width: 560px) {
+  .wiring th,
+  .wiring td {
+    padding: 9px 10px;
+  }
+
+  .wiring tbody td:first-child {
+    border-left: 0;
+  }
+
+  .wiring tbody td:nth-child(2) {
+    border-left: 3px solid var(--c, transparent);
+  }
+
+  .pin {
+    font-size: 0.68rem;
+  }
+
+  .pin__detail {
+    font-size: 0.62rem;
+  }
+
+  .wire {
+    padding: 4px 8px 4px 6px;
+    font-size: 0.64rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -7780,5 +8297,357 @@ button.project-card__preview--thumb {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* ==========================================================================
+   Refonte visuelle v4.5 — Cap sur la scène 3D
+   En-tête compact, stepper sur une rangée, platine sous la vitre, aide
+   discrète, barre d'action mobile fixe et lisibilité du câblage.
+   ========================================================================== */
+
+/* — En-tête de guide compact : la 3D remonte dans le premier écran — */
+.page--guide {
+  padding-top: 16px;
+}
+
+.guide-head {
+  margin-bottom: 12px;
+}
+
+.guide-head h1 {
+  font-size: clamp(1.7rem, 3vw, 2.45rem);
+}
+
+.meta-row {
+  margin-top: 10px;
+}
+
+.progress-card {
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 12px 18px;
+  border-radius: 18px;
+}
+
+.progress-card__project {
+  margin-bottom: 4px;
+}
+
+/* — Stepper : une seule rangée, défilement horizontal si besoin — */
+.stepper {
+  flex-wrap: nowrap;
+  gap: 5px;
+  margin: -5px -6px;
+  padding: 5px 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+}
+
+.stepper::-webkit-scrollbar {
+  display: none;
+}
+
+.stepper li {
+  flex: 0 0 auto;
+  scroll-snap-align: center;
+}
+
+.step-dot {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  font-size: 0.68rem;
+}
+
+/* — Platine de commandes : barre fine sous la vitre, à toutes les largeurs — */
+.viewport-panel {
+  scroll-margin-top: 100px;
+}
+
+.viewport__controls {
+  position: static;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 18px;
+  width: auto;
+  margin: 0;
+  padding: 11px 16px 12px;
+  border: 0;
+  border-top: 1px solid rgba(20, 32, 27, 0.08);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.viewport__controls .hud-group + .hud-group {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.hud-group {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.hud-group--zoom {
+  flex: 0 0 auto;
+}
+
+.viewport__hint {
+  left: 50%;
+}
+
+@media (min-width: 1081px) {
+  .viewport {
+    height: 520px;
+  }
+}
+
+/* — Lisibilité : HUD et câblage — */
+.hud-sub {
+  font-size: 0.56rem;
+  color: rgba(20, 32, 27, 0.68);
+}
+
+.hud-kicker {
+  font-size: 0.64rem;
+  color: rgba(20, 32, 27, 0.66);
+}
+
+.hud-legend {
+  margin-top: 7px;
+  font-size: 0.72rem;
+  line-height: 1.45;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+
+.wiring th {
+  font-size: 0.6rem;
+  color: rgba(20, 32, 27, 0.66);
+}
+
+.wiring__num {
+  font-size: 0.62rem;
+}
+
+.pin {
+  font-size: 0.8rem;
+}
+
+.pin__detail {
+  font-size: 0.74rem;
+  color: rgba(20, 32, 27, 0.68);
+}
+
+.wire {
+  font-size: 0.74rem;
+}
+
+.block__count {
+  font-size: 0.62rem;
+}
+
+/* — Aide : pastille discrète, icône seule — */
+.chat-launcher {
+  right: 16px;
+  bottom: 16px;
+  justify-content: center;
+  gap: 0;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+}
+
+.chat-launcher__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.chat-launcher__icon {
+  width: 34px;
+  height: 34px;
+}
+
+.chat-panel {
+  bottom: 76px;
+}
+
+/* — Fin du panneau d'étape : boutons Précédent / Valider / Suivant — */
+.step-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(194, 181, 159, 0.5);
+}
+
+.step-nav .btn {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
+/* — Barre d'action mobile fixe (masquée sur grand écran) — */
+.stepbar {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .progress-card {
+    padding: 12px 14px;
+  }
+
+  .progress-card__project {
+    display: none;
+  }
+
+  /* Sur mobile, la barre fixe en bas porte déjà Précédent / Valider / Suivant */
+  .progress-card__controls {
+    display: none;
+  }
+
+  .step-nav {
+    display: none;
+  }
+
+  .page--guide {
+    padding-bottom: 88px;
+  }
+
+  .viewport-panel {
+    scroll-margin-top: 128px;
+  }
+
+  .stepbar {
+    position: fixed;
+    right: 10px;
+    bottom: 10px;
+    left: 10px;
+    z-index: 45;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.86);
+    border-radius: 20px;
+    background: linear-gradient(160deg, rgba(255, 253, 248, 0.92), rgba(247, 242, 232, 0.84));
+    box-shadow:
+      0 22px 44px -18px rgba(20, 32, 27, 0.5),
+      0 2px 8px -3px rgba(20, 32, 27, 0.12),
+      inset 0 1px 0 rgba(255, 255, 255, 0.98);
+    -webkit-backdrop-filter: blur(22px) saturate(180%);
+    backdrop-filter: blur(22px) saturate(180%);
+  }
+
+  .stepbar__pos {
+    flex: 0 0 auto;
+    padding: 0 2px;
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    font-weight: 700;
+    color: rgba(20, 32, 27, 0.62);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .stepbar__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 8px 10px;
+    border: 1px solid rgba(194, 181, 159, 0.6);
+    border-radius: 14px;
+    background: rgba(255, 253, 248, 0.9);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  }
+
+  .stepbar__btn svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  .stepbar__btn:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+
+  .stepbar__btn--prev,
+  .stepbar__btn--next {
+    flex: 0 0 auto;
+    padding: 8px;
+  }
+
+  .stepbar__btn--validate {
+    flex: 1 1 auto;
+    border-color: rgba(44, 110, 82, 0.45);
+    background: linear-gradient(180deg, #2f7458 0%, var(--green-dark) 100%);
+    color: #f7fbf8;
+  }
+
+  .stepbar__btn--validate.is-done {
+    border-color: rgba(44, 110, 82, 0.3);
+    background: linear-gradient(180deg, #eef7f1, var(--green-soft));
+    color: var(--green-dark);
+  }
+
+  .stepbar__btn--next {
+    border-color: var(--ink);
+    background: linear-gradient(180deg, #24382e, var(--ink));
+    color: #fbf7ec;
+  }
+}
+
+@media (max-width: 560px) {
+  .page--guide {
+    padding-top: 12px;
+  }
+
+  .guide-head h1 {
+    font-size: 1.55rem;
+  }
+
+  .chat-launcher {
+    right: 12px;
+    bottom: 84px;
+  }
+
+  .chat-panel {
+    bottom: 142px;
+    height: min(62vh, 470px);
+  }
+
+  .step-mount {
+    scroll-margin-top: 134px;
+  }
+
+  .pin {
+    font-size: 0.78rem;
+  }
+
+  .pin__detail {
+    font-size: 0.72rem;
+  }
+
+  .wire {
+    font-size: 0.72rem;
   }
 }

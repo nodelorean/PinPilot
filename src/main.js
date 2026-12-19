@@ -16,8 +16,6 @@ import {
   shareStepEnabled,
 } from './data.js'
 import { icons, logoMark } from './ui-art.js'
-import { answerQuestion, suggestionsForGuide } from './chat.js'
-import { makeQrSvg } from './qr.js'
 import { writtenGuides, getGuide } from './guides.js'
 import {
   inventoryTemplate,
@@ -27,6 +25,7 @@ import {
   ideaResultTemplate,
   guideShellTemplate,
   progressTemplate,
+  stepBarTemplate,
   stepPanelTemplate,
   writtenGuideTemplate,
   project3dTemplate,
@@ -105,11 +104,33 @@ function updateProgressBadge() {
   if (badge) badge.textContent = `${state.validated.size}/${activeGuide().steps.length}`
 }
 
-// Exemple et suggestions du chat adaptés au guide actif.
+// L'aide locale est un gros module : elle n'est chargée qu'à l'ouverture du panneau d'aide
+// (ou pendant un temps mort), pour ne pas ralentir le démarrage.
+let chatModule = null
+let chatModulePromise = null
+function loadChatModule() {
+  if (chatModule) return Promise.resolve(chatModule)
+  if (!chatModulePromise) {
+    chatModulePromise = import('./chat.js')
+      .then((mod) => {
+        chatModule = mod
+        updateChatPlaceholder()
+        return mod
+      })
+      .catch(() => {
+        chatModulePromise = null
+        return null
+      })
+  }
+  return chatModulePromise
+}
+
+// Exemple et suggestions du chat adaptés au guide actif (le champ n'est visible qu'avec le panneau d'aide).
 function updateChatPlaceholder() {
+  if (!chatModule) return
   const input = $('#chat-input')
   if (!input) return
-  const question = suggestionsForGuide(activeGuide()).find((q) => q.startsWith('Où'))
+  const question = chatModule.suggestionsForGuide(activeGuide()).find((q) => q.startsWith('Où'))
   input.placeholder = question ? `Ex. : ${question.charAt(0).toLowerCase()}${question.slice(1)}` : 'Pose ta question sur le montage…'
 }
 
@@ -532,10 +553,21 @@ function renderProgress() {
   if (!mount) return
   const guide = activeGuide()
   mount.innerHTML = progressTemplate({ guide, stepIndex: state.stepIndex, validated: state.validated })
+  const bar = $('#guide-stepbar')
+  if (bar) bar.innerHTML = stepBarTemplate({ guide, stepIndex: state.stepIndex, validated: state.validated })
+  centerCurrentStepDot()
   updateProgressBadge()
   updateBannerCta()
   updateChatPlaceholder()
   updatePillIndicator()
+}
+
+function centerCurrentStepDot() {
+  const stepper = $('.stepper')
+  const dot = stepper && stepper.querySelector('.step-dot.is-current')
+  if (!stepper || !dot) return
+  const left = dot.offsetLeft - (stepper.clientWidth - dot.offsetWidth) / 2
+  stepper.scrollTo({ left: Math.max(0, left), behavior: reduceMotion.matches ? 'auto' : 'smooth' })
 }
 
 function renderStepPanel(animate = true) {
@@ -549,6 +581,7 @@ function renderStepPanel(animate = true) {
       stepIndex: state.stepIndex,
       owned: state.owned,
       partsMap: view.partsMap,
+      validated: state.validated,
     })
   }
 
@@ -807,20 +840,26 @@ function openShareModal() {
   if (!dialog || !step) return
   const { url, mode } = shareUrlForStep(step)
   dialog.dataset.url = url
-  dialog.innerHTML = shareModalTemplate({
-    stepNumber: state.stepIndex + 1,
-    stepTitle: step.title,
-    url,
-    qrSvg: makeQrSvg(url, { label: `QR code de l’étape ${state.stepIndex + 1} : ${step.title}` }),
-    mode,
-  })
-  if (typeof dialog.showModal === 'function') {
-    if (!dialog.open) dialog.showModal()
-  } else {
-    dialog.setAttribute('open', '')
-  }
-  const closeBtn = $('.share-modal__close', dialog)
-  if (closeBtn) closeBtn.focus()
+  const stepNumber = state.stepIndex + 1
+  // Le générateur de QR code n'est chargé que si la fenêtre de partage s'ouvre.
+  import('./qr.js')
+    .then(({ makeQrSvg }) => {
+      dialog.innerHTML = shareModalTemplate({
+        stepNumber,
+        stepTitle: step.title,
+        url,
+        qrSvg: makeQrSvg(url, { label: `QR code de l’étape ${stepNumber} : ${step.title}` }),
+        mode,
+      })
+      if (typeof dialog.showModal === 'function') {
+        if (!dialog.open) dialog.showModal()
+      } else {
+        dialog.setAttribute('open', '')
+      }
+      const closeBtn = $('.share-modal__close', dialog)
+      if (closeBtn) closeBtn.focus()
+    })
+    .catch(() => {})
 }
 
 function closeShareModal() {
@@ -1067,6 +1106,7 @@ function initVizScene(id, guide) {
           calloutLayer: $('#viz-callouts', vizDialog),
           projectId: id,
           steps: guide.steps,
+          showAll: true,
           onFirstFrame: () => {
             if (!alive()) return
             vizState.firstFrame = true
@@ -1208,13 +1248,14 @@ function askChat(raw) {
   if (input) input.value = ''
   chatBusy = true
   const answer = () => {
-    // Réponse locale : aucun appel réseau. Pour passer à une API, remplacer answerQuestion() par un appel distant.
-    const reply = answerQuestion(text, chatContext())
-    showTyping(false)
-    appendBotReply(reply)
-    chatBusy = false
-    const panel = $('#chat-panel')
-    if (input && panel && !panel.hidden) input.focus()
+    loadChatModule().then((mod) => {
+      // Réponse locale : aucun appel réseau. Pour passer à une API, remplacer answerQuestion() par un appel distant.
+      showTyping(false)
+      if (mod) appendBotReply(mod.answerQuestion(text, chatContext()))
+      chatBusy = false
+      const panel = $('#chat-panel')
+      if (input && panel && !panel.hidden) input.focus()
+    })
   }
   if (reduceMotion.matches) {
     answer()
@@ -1234,19 +1275,23 @@ function openChat() {
     launcher.setAttribute('aria-expanded', 'true')
     launcher.classList.add('is-open')
   }
-  if (!chatStarted) {
-    chatStarted = true
-    appendBotReply({
-      blocks: [
-        {
-          type: 'p',
-          text: 'Bonjour ! Je suis l’aide locale de PinPilot. Pose-moi une question sur le guide : une étape, une broche, un composant ou une panne.',
-        },
-      ],
-      actions: [],
-      chips: suggestionsForGuide(activeGuide()),
-    })
-  }
+  loadChatModule().then((mod) => {
+    if (!mod) return
+    if (!chatStarted) {
+      chatStarted = true
+      appendBotReply({
+        blocks: [
+          {
+            type: 'p',
+            text: 'Bonjour ! Je suis l’aide locale de PinPilot. Pose-moi une question sur le guide : une étape, une broche, un composant ou une panne.',
+          },
+        ],
+        actions: [],
+        chips: mod.suggestionsForGuide(activeGuide()),
+      })
+    }
+    scrollChatToEnd()
+  })
   const input = $('#chat-input')
   if (input) input.focus()
   scrollChatToEnd()
@@ -1363,6 +1408,13 @@ document.addEventListener('click', (event) => {
       actionEl.classList.toggle('is-active', Boolean(on))
     } else if (action === 'play-wiring') {
       $$('[data-action="cam"]').forEach((b) => b.classList.remove('is-active'))
+      const panel = $('.viewport-panel')
+      if (panel) {
+        const r = panel.getBoundingClientRect()
+        if (r.top < 80 || r.bottom > window.innerHeight - 12) {
+          panel.scrollIntoView({ behavior: reduceMotion.matches ? 'auto' : 'smooth', block: 'start' })
+        }
+      }
       if (scene && scene.playWiring) scene.playWiring()
     } else if (action === 'zoom-in') {
       if (scene && scene.zoomBy) scene.zoomBy(-1.6)
@@ -1467,3 +1519,32 @@ if (document.fonts && document.fonts.ready) {
 }
 applyUrlState()
 if (state.tab !== 'guide' && state.startTab === 'guide') switchTab('guide', null, true)
+
+/* ---------- Préchargement intelligent ---------- */
+
+// Les scènes 3D (three.js + modèles GLB) et l'aide locale sont chargées pendant un temps mort,
+// ou dès que la souris approche de l'onglet Guide ou d'un bouton 3D : l'ouverture est ensuite immédiate.
+let preloadStarted = false
+function preloadHeavyModules() {
+  if (preloadStarted) return
+  const conn = navigator.connection
+  if (conn && (conn.saveData || /(^|-)2g$/.test(conn.effectiveType || ''))) return
+  preloadStarted = true
+  loadChatModule()
+  import('./scene3d.js')
+    .then((mod) => {
+      if (mod.preloadScene) mod.preloadScene()
+    })
+    .catch(() => {})
+  import('./scene3d-generic.js').catch(() => {})
+}
+const preloadTargets =
+  '[data-tab="guide"],[data-action="open-project-3d"],[data-action="open-project-guide"],[data-action="launch-guide"],[data-action="resume-guide"],[data-action="viz-guide"]'
+const onPreloadIntent = (event) => {
+  const target = event.target
+  if (target && target.closest && target.closest(preloadTargets)) preloadHeavyModules()
+}
+document.addEventListener('pointerover', onPreloadIntent, { passive: true })
+document.addEventListener('pointerdown', onPreloadIntent, { passive: true })
+if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(() => preloadHeavyModules(), { timeout: 3500 })
+else window.setTimeout(preloadHeavyModules, 1800)
