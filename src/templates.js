@@ -645,7 +645,6 @@ export function guideShellTemplate(guide) {
           </div>
           <div class="guide-head__actions">
             <label class="guide-switch">
-              <span class="sr-only">Changer de montage</span>
               <select class="guide-switch__select" data-action="switch-guide" aria-label="Changer de montage" title="Changer de montage">
                 ${catalogGuides
                   .map((g) => `<option value="${escapeHtml(g.id)}"${g.id === guide.id ? ' selected' : ''}>${escapeHtml(g.title)}</option>`)
@@ -774,7 +773,7 @@ export function progressTemplate({ guide, stepIndex, validated }) {
           <button class="btn btn--soft${isDone ? ' is-done' : ''}" type="button" data-action="validate" aria-pressed="${isDone}" title="${isDone ? 'Étape validée — retirer la validation' : "Marquer l'étape comme validée"}">
             ${icons.check}<span>${isDone ? 'Étape validée' : 'Valider'}</span>
           </button>
-          <button class="btn btn--dark" type="button" data-action="next"${stepIndex === total - 1 ? ' disabled' : ''}><span>Suivant</span>${icons.arrowRight}</button>
+          <button class="btn btn--dark" type="button" data-action="next"${stepIndex === total - 1 ? ' disabled' : ''}><span>${stepIndex === total - 1 ? 'Dernière étape' : 'Suivant'}</span>${icons.arrowRight}</button>
         </div>
       </div>
       <ol class="stepper" aria-label="Aller à une étape">${dots}</ol>
@@ -786,11 +785,11 @@ export function stepBarTemplate({ guide, stepIndex, validated }) {
   const step = guide.steps[stepIndex]
   const isDone = step ? validated.has(step.id) : false
   return `
-    <nav class="stepbar" aria-label="Navigation entre les étapes">
+    <nav class="stepbar" aria-label="Barre d'actions des étapes">
       <button class="stepbar__btn stepbar__btn--prev" type="button" data-action="prev"${stepIndex === 0 ? ' disabled' : ''} aria-label="Étape précédente" title="Étape précédente">${icons.arrowLeft}</button>
       <span class="stepbar__pos" aria-hidden="true">${stepIndex + 1}/${total}</span>
       <button class="stepbar__btn stepbar__btn--validate${isDone ? ' is-done' : ''}" type="button" data-action="validate" aria-pressed="${isDone}" title="${isDone ? 'Étape validée — retirer la validation' : "Marquer l'étape comme validée"}" aria-label="${isDone ? 'Étape validée' : "Valider l'étape"}">${icons.check}<span>${isDone ? 'Validée' : 'Valider'}</span></button>
-      <button class="stepbar__btn stepbar__btn--next" type="button" data-action="next"${stepIndex === total - 1 ? ' disabled' : ''} title="Passer à l'étape suivante"><span>Suivant</span>${icons.arrowRight}</button>
+      <button class="stepbar__btn stepbar__btn--next" type="button" data-action="next"${stepIndex === total - 1 ? ' disabled' : ''}${stepIndex === total - 1 ? '' : ' title="Passer à l\'étape suivante"'}><span>${stepIndex === total - 1 ? 'Dernière étape' : 'Suivant'}</span>${icons.arrowRight}</button>
     </nav>`
 }
 
@@ -909,11 +908,6 @@ export function codeCardTemplate(guide) {
     : `<p class="wg-code__note">${icons.info}<span>Aucune bibliothèque à installer : le code utilise uniquement le cœur d'Arduino.</span></p>`
   return `
     <section class="panel code-card" aria-labelledby="code-title">
-      <div class="code-card__bar" aria-hidden="true">
-        <span class="code-card__dots"><i></i><i></i><i></i></span>
-        <span class="code-card__file">${escapeHtml(String(guide.id || 'programme').replace(/-/g, '_'))}.ino</span>
-        <span class="code-card__lang">Arduino · C++</span>
-      </div>
       <header class="panel-head">
         <div>
           <h3 id="code-title">Code Arduino complet <span>(C++)</span></h3>
@@ -1002,11 +996,6 @@ function writtenCodeCardTemplate(guide) {
 
   return `
     <section class="panel code-card wg-code" aria-labelledby="wg-code-title">
-      <div class="code-card__bar" aria-hidden="true">
-        <span class="code-card__dots"><i></i><i></i><i></i></span>
-        <span class="code-card__file">${escapeHtml(String(guide.id || 'programme').replace(/-/g, '_'))}.ino</span>
-        <span class="code-card__lang">Arduino · C++</span>
-      </div>
       <header class="panel-head">
         <div>
           <h3 id="wg-code-title">Code Arduino complet <span>(C++)</span></h3>

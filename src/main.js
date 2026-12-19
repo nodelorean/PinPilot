@@ -549,13 +549,33 @@ function ensureGuide() {
   syncScene()
 }
 
+// Remet le focus sur le bouton équivalent après un rendu qui remplace le contrôle d'origine.
+function focusAfterRender(container, action) {
+  if (!container || !action) return
+  const target =
+    container.querySelector(`[data-action="${action}"]:not([disabled])`) ||
+    container.querySelector('[data-action="validate"]:not([disabled])') ||
+    container.querySelector('[data-action="next"]:not([disabled])') ||
+    container.querySelector('[data-action="prev"]:not([disabled])')
+  if (target) target.focus({ preventScroll: true })
+}
+
 function renderProgress() {
   const mount = $('#guide-progress')
   if (!mount) return
+  const bar = $('#guide-stepbar')
+  const activeEl = document.activeElement
+  const activeAction =
+    activeEl && activeEl.dataset && ['prev', 'next', 'validate', 'jump'].includes(activeEl.dataset.action)
+      ? activeEl.dataset.action
+      : null
+  const focusInBar = Boolean(activeAction && bar && bar.contains(activeEl))
+  const focusInCard = Boolean(activeAction && mount.contains(activeEl))
   const guide = activeGuide()
   mount.innerHTML = progressTemplate({ guide, stepIndex: state.stepIndex, validated: state.validated })
-  const bar = $('#guide-stepbar')
   if (bar) bar.innerHTML = stepBarTemplate({ guide, stepIndex: state.stepIndex, validated: state.validated })
+  if (focusInBar) focusAfterRender(bar, activeAction)
+  else if (focusInCard) focusAfterRender(mount, activeAction)
   centerCurrentStepDot()
   updateProgressBadge()
   updateBannerCta()
@@ -589,6 +609,11 @@ function renderStepPanel(animate = true) {
   const view = getView()
   const guide = activeGuide()
   const update = () => {
+    const activeEl = document.activeElement
+    const focusAction =
+      activeEl && mount.contains(activeEl) && ['prev', 'next', 'validate'].includes(activeEl.dataset.action)
+        ? activeEl.dataset.action
+        : null
     mount.innerHTML = stepPanelTemplate({
       guide,
       stepIndex: state.stepIndex,
@@ -596,6 +621,7 @@ function renderStepPanel(animate = true) {
       partsMap: view.partsMap,
       validated: state.validated,
     })
+    if (focusAction) focusAfterRender(mount, focusAction)
   }
 
   if (!animate || reduceMotion.matches) {
@@ -774,6 +800,7 @@ function toggleValidated() {
   }
   saveState()
   renderProgress()
+  renderStepPanel(false)
 }
 
 /* ---------- Copie, partage QR et aide locale ---------- */
@@ -1450,7 +1477,11 @@ document.addEventListener('change', (event) => {
   const input = event.target.closest('[data-action]')
   if (!input) return
   if (input.dataset.action === 'toggle') toggleOwned(input.dataset.id, input.checked)
-  else if (input.dataset.action === 'switch-guide') selectGuide(input.value)
+  else if (input.dataset.action === 'switch-guide') {
+    selectGuide(input.value)
+    const select = $('.guide-switch__select')
+    if (select) select.focus({ preventScroll: true })
+  }
 })
 
 document.addEventListener('submit', (event) => {

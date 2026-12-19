@@ -8,6 +8,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { loadModel, preloadModels } from './modelcache.js'
 import { buildDht, buildHcsr, buildLed, buildPot, buildResistor } from './parts3d.js'
 import { rng } from './parts3d-common.js'
+import { tableTexture, tableTextureDark } from './table-texture.js'
 
 const BB = { x: 1.4, z: 0.2 }
 const ARDUINO = { x: -4.55, z: 0.2 }
@@ -446,36 +447,6 @@ function lcdTexture() {
     ctx.fillText('Presence detectee', 42, 198)
     ctx.shadowBlur = 0
   })
-}
-
-// Tapis de travail : papier texturé et quadrillage très discret (1 unité = 2 cm).
-function tableTexture() {
-  const tex = canvasTexture(512, 512, (ctx, W, H) => {
-    ctx.fillStyle = '#e9dfcf'
-    ctx.fillRect(0, 0, W, H)
-    const rnd = rng(5)
-    for (let i = 0; i < 9000; i++) {
-      const light = rnd() > 0.5
-      ctx.fillStyle = light ? `rgba(255,255,255,${0.02 + rnd() * 0.03})` : `rgba(90,70,45,${0.015 + rnd() * 0.03})`
-      ctx.fillRect(rnd() * W, rnd() * H, 1 + rnd() * 2.5, 1 + rnd() * 2.5)
-    }
-    ctx.strokeStyle = 'rgba(120,100,75,0.08)'
-    ctx.lineWidth = 1.5
-    for (let i = 0; i <= 4; i++) {
-      const p = (i / 4) * W
-      ctx.beginPath()
-      ctx.moveTo(p, 0)
-      ctx.lineTo(p, H)
-      ctx.stroke()
-      ctx.beginPath()
-      ctx.moveTo(0, p)
-      ctx.lineTo(W, p)
-      ctx.stroke()
-    }
-  })
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping
-  tex.repeat.set(11, 7.5)
-  return tex
 }
 
 /* ---------- Pièces ---------- */
@@ -948,8 +919,12 @@ function themeIsDark() {
 }
 
 // Fond de scène et tapis de travail selon le thème clair / sombre (atelier de nuit).
-const THEME_BG = { light: 0xefebe4, dark: 0x0e1814 }
-const THEME_TABLE = { light: 0xffffff, dark: 0x0e1714 }
+const THEME_BG = { light: 0xefebe4, dark: 0x0b1411 }
+// Éclairage par thème : le clair reste lumineux, la nuit tamise et réchauffe la lampe.
+const THEME_LIGHTS = {
+  light: { hemi: 0.56, key: 2.42, fill: 0.45, rim: 0.55, rimColor: 0xdfe9ff, env: 0.82, exposure: 1.03 },
+  dark: { hemi: 0.44, key: 2.15, fill: 0.3, rim: 0.85, rimColor: 0xbfe0ff, env: 0.62, exposure: 0.96 },
+}
 
 export function createScene({ container, calloutLayer, steps, onFirstFrame, onContextLost, onWiringState, showAll = false }) {
   const gpu = probeGPU()
@@ -1024,7 +999,8 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   } catch {
     /* environnement facultatif */
   }
-  scene.add(new THREE.HemisphereLight(0xfff6e8, 0x9a8a76, 0.62))
+  const hemi = new THREE.HemisphereLight(0xfff6e8, 0x9a8a76, 0.62)
+  scene.add(hemi)
   const key = new THREE.DirectionalLight(0xfff0dc, 2.5)
   key.position.set(5, 11, 8)
   key.castShadow = true
@@ -1046,11 +1022,16 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   rim.position.set(-4, 5, -10)
   scene.add(rim)
 
-  // Tapis de travail : papier texturé et quadrillage discret
-  const tableTex = sharedTexture('table', tableTexture)
-  tableTex.anisotropy = Math.min(software ? 4 : 8, renderer.capabilities.getMaxAnisotropy())
-  MAT.table.map = tableTex
-  MAT.table.color.setHex(startDark ? THEME_TABLE.dark : THEME_TABLE.light)
+  // Tapis de travail : version papier claire et version nuit quadrillée, prêtes toutes les deux.
+  const tableTexLight = sharedTexture('table', tableTexture)
+  const tableTexDark = sharedTexture('table-dark', tableTextureDark)
+  const tableAniso = Math.min(software ? 4 : 8, renderer.capabilities.getMaxAnisotropy())
+  tableTexLight.anisotropy = tableAniso
+  tableTexDark.anisotropy = tableAniso
+  MAT.table.map = startDark ? tableTexDark : tableTexLight
+  MAT.table.color.setHex(0xffffff)
+  MAT.table.roughness = 0.9
+  MAT.table.metalness = 0.02
   MAT.table.needsUpdate = true
   const table = new THREE.Mesh(new THREE.PlaneGeometry(44, 30), MAT.table)
   table.rotation.x = -Math.PI / 2
@@ -1356,8 +1337,24 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
     const bg = dark ? THEME_BG.dark : THEME_BG.light
     scene.background.setHex(bg)
     if (scene.fog) scene.fog.color.setHex(bg)
-    MAT.table.color.setHex(dark ? THEME_TABLE.dark : THEME_TABLE.light)
-    renderer.toneMappingExposure = dark ? 0.9 : 1.06
+    // Textures déjà dessinées : on échange la carte du tapis, sans rien reconstruire.
+    const nextTex = dark ? tableTexDark : tableTexLight
+    if (MAT.table.map !== nextTex) {
+      MAT.table.map = nextTex
+      MAT.table.needsUpdate = true
+    }
+    MAT.table.color.setHex(0xffffff)
+    const tune = THEME_LIGHTS[dark ? 'dark' : 'light']
+    hemi.intensity = tune.hemi
+    hemi.color.setHex(dark ? 0xb6ccda : 0xfff6e8)
+    hemi.groundColor.setHex(dark ? 0x22342c : 0x9a8a76)
+    key.intensity = tune.key
+    key.color.setHex(dark ? 0xffe2c2 : 0xfff0dc)
+    fill.intensity = tune.fill
+    rim.intensity = tune.rim
+    rim.color.setHex(tune.rimColor)
+    scene.environmentIntensity = tune.env
+    renderer.toneMappingExposure = tune.exposure
     dirty = true
     schedule()
   }

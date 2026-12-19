@@ -40,11 +40,13 @@ Le projet de démonstration est prévu pour le kit **ELEGOO UNO R3 Super Starter
 - **Aperçu** : le bouton « Aperçu » d'une carte ouvre la fiche du projet : rendu 3D du montage fini, catégorie (Maison, Jeux, Apprentissage, Bureau, Cuisine, Sécurité, Science), « À quoi ça sert », « Ce que tu vas apprendre » (4 notions d'électronique), fiche (niveau, durée, nombre d'étapes, lignes de code), code Arduino complet et liste des pièces avec leur présence dans ton inventaire.
 - **Lecture pas à pas** : la fiche propose aussi un onglet « Montage pas à pas » (les 114 étapes des 13 projets : instructions, tableau de câblage broche par broche et couleur de fil, pièces requises, points à vérifier, astuce et dépannage rapide). Le bouton « Commencer le montage » sélectionne le guide et ouvre sa scène 3D animée.
 
-### Mode sombre « Atelier de nuit » et confort de lecture
+### Mode sombre « Atelier de nuit », matière et confort de lecture
 
-- Un bouton dans l'en-tête (lune / soleil) bascule entre le thème clair et le thème sombre « Atelier de nuit » : fond encre vert profond, panneaux opaques, accents cuivre et jaune signal, scène 3D éclairée pour la nuit. Le choix est gardé dans le navigateur (`pinpilot_theme`) ; sans choix enregistré, le thème suit le réglage du système.
-- Le mode « mouvement réduit » du système coupe les transitions et les animations.
+- Un bouton dans l'en-tête (lune / soleil) bascule entre le thème clair et le thème sombre « Atelier de nuit » : fond encre vert profond, panneaux en verre teinté, accents cuivre et jaune signal, scène 3D rééclairée pour la nuit (lampe chaude, tapis de travail encre quadrillé). Le choix est gardé dans le navigateur (`pinpilot_theme`) ; sans choix enregistré, le thème suit le réglage du système.
+- **Matière et animations** : grain de papier sur la page, panneaux en papier glacé (reflet haut, ombre en deux couches), verre dépoli sur le HUD 3D, la carte de progression, la barre d'action mobile et la modale, éclat qui balaie les boutons d'action au survol, anneau pulsé sur l'étape en cours, reflet sur la barre de progression, icône de thème qui pivote. Le tapis 3D est texturé (fibres, quadrillage fin et majeur, croix de repérage cuivre) et suit le thème.
+- Les animations ne portent que sur `transform` et `opacity` ; aucune n'anime `box-shadow` ou `filter`. Le mode « mouvement réduit » du système coupe les grands déplacements (défilement fluide, glissement des panneaux, caméra) mais garde les micro-animations discrètes (survols, reflets, halo, anneau de l'étape) : sur un ordinateur Windows où les « effets d'animation » sont désactivés, le site reste donc vivant sans mouvements brusques.
 - Sur mobile, la pastille d'aide s'efface quand on descend dans la page et revient quand on remonte ; les notifications passent en haut de l'écran pour ne pas masquer le contenu.
+- Au clavier, le focus reste sur le bouton « Suivant » (ou « Valider ») après chaque changement d'étape, et sur le sélecteur de montage après un changement de guide.
 
 ### Aide locale (chat)
 
@@ -132,7 +134,7 @@ Passer `shareStepEnabled` à `true` dans `src/data.js` pour afficher le bouton �
 - Aucune dépendance à un service externe.
 - Structure du projet :
   - `index.html` — en-tête, bouton de thème, script de thème sans clignotement, onglets coulissants, vues et pied de page.
-  - `src/style.css` — design system « banc d'atelier » (papier clair tramé, encre sapin, cuivre, jaune signal), composants, HUD 3D, adaptatif et animations ; couche de finitions v4 (en-tête, héros, console de tri, carte vedette « poste de travail », cartes, boîtier 3D, modale, aide, pied de page), finitions v4.1 « écran d'atelier en verre liquide », v4.2 (visionneuse 3D des montages), refontes v4.3 à v4.5 (écran d'atelier clair, HUD d'étape compact, câblage en fiches de connexion, platine sous la vitre, barre d'action mobile fixe), puis refonte v5.0 « Atelier » (nouvelle grille éditoriale, typographie et cartes, mode sombre « Atelier de nuit ») et finitions v5.1 (panneau 3D opaque, sélecteur de montage, fondu du stepper, toast mobile en haut, aide discrète au défilement, scène 3D nocturne plus profonde, cadre 3D mobile recadré).
+  - `src/style.css` — design system « banc d'atelier » (papier clair tramé, encre sapin, cuivre, jaune signal), composants, HUD 3D, adaptatif et animations ; couche de finitions v4 (en-tête, héros, console de tri, carte vedette « poste de travail », cartes, boîtier 3D, modale, aide, pied de page), finitions v4.1 « écran d'atelier en verre liquide », v4.2 (visionneuse 3D des montages), refontes v4.3 à v4.5 (écran d'atelier clair, HUD d'étape compact, câblage en fiches de connexion, platine sous la vitre, barre d'action mobile fixe), puis refonte v5.0 « Atelier » (nouvelle grille éditoriale, typographie et cartes, mode sombre « Atelier de nuit »), finitions v5.1 (panneau 3D opaque, sélecteur de montage, fondu du stepper, toast mobile en haut, aide discrète au défilement, scène 3D nocturne plus profonde, cadre 3D mobile recadré) et refonte v6 « Atelier vivant » (grain de papier, verre dépoli sur les surfaces clés, panneaux en papier glacé, micro-animations, tapis 3D texturé clair et nuit, éclairage par thème).
   - `src/main.js` — état (guide actif et progression par guide), sauvegarde locale, onglets, inventaire, analyseur d'idées, sélection du guide, branchement de la scène 3D (station ou générique), partage QR et interface du chat.
   - `src/chat.js` — moteur de l'aide locale : recherche dans les étapes, broches, pièces et pannes du guide actif.
   - `src/qr.js` — génération des QR codes de partage en SVG (`qrcode-generator`, MIT) ; bouton masqué tant que le site n'est pas hébergé en ligne.
@@ -144,6 +146,7 @@ Passer `shareStepEnabled` à `true` dans `src/data.js` pour afficher le bouton �
   - `public/previews/` — aperçus 3D WebP 960 × 640 des 14 montages (un par projet, dont `station-meteo.webp`, ~43 Ko chacun).
   - `src/art.js` — illustrations SVG des pièces (repli des vignettes 3D).
   - `src/ui-art.js` — logo, icônes et illustration de secours de la vue 3D.
+  - `src/table-texture.js` — tapis de travail 3D partagé par les deux scènes : papier texturé, quadrillage 1 cm / 2 cm, croix cuivre, palettes jour et nuit.
   - `src/scene3d.js` — scène Three.js du guide : pièces réelles (Arduino, breadboard, LCD, LED) et pièces de `parts3d.js`, fils par étape, textures dessinées, éclairage et ombres, caméras, filaire, légendes, rendu à la demande et mode allégé.
   - `src/parts3d-common.js` — socle commun des modèles procéduraux : matériaux (plastiques vernis, métaux brossés, céramique), textures dessinées (circuits imprimés, grain, métal brossé), formes utiles (tours, extrudés, barrettes, composants miniatures).
   - `src/parts3d.js` — pièces 3D détaillées générées par le code (DHT11, HC-SR04, potentiomètre, résistances, bouton, buzzer, servomoteur, relais, moteur, LED, etc.), avec barrettes, étiquettes de broches et repères de câblage, et replis procéduraux des cartes.
@@ -200,6 +203,8 @@ Les résistances, fils, potentiomètre, DHT11, HC-SR04, les autres pièces de l'
 - [x] Refonte visuelle v5.0 « Atelier » : grille éditoriale plus aérée, titre et légendes plus lisibles, cartes et boutons retravaillés, barre d'action mobile claire, et **mode sombre « Atelier de nuit »** (bouton lune / soleil dans l'en-tête, choix gardé, thème du système par défaut, scène 3D qui s'assombrit sans reconstruire ses textures).
 - [x] Optimisation du nouveau visuel : les flous d'arrière-plan coûteux sont supprimés ou remplacés par des fonds opaques, les transitions sont coupées quand le système demande « mouvement réduit », le changement de thème ne recharge pas la scène 3D, les animations de branchement sont plus courtes.
 - [x] Finitions v5.1 (retour d'un test « comme un utilisateur ») : panneau 3D opaque (le code qui défile dessous ne le traverse plus), sélecteur « Changer de montage » dans l'en-tête du guide, fondu du stepper quand il reste des étapes hors champ, notifications en haut sur mobile, pastille d'aide qui s'efface au défilement, accroche du héros raccourcie, étiquettes d'info agrandies, cadre 3D mobile moins haut, vue sombre de la scène 3D plus profonde et plan d'ouverture plus large.
+- [x] Refonte v6 « Atelier vivant » : la beauté passe avant la vitesse. Grain de papier sur la page, verre dépoli restauré sur les surfaces clés (HUD 3D, carte de progression, barre d'action mobile, en-tête, pastille Aide, modale 3D), panneaux et cartes en papier glacé avec accents cuivre au survol, micro-animations sur `transform` / `opacity` (éclat des boutons, anneau de l'étape en cours, reflet de la barre de progression, icône de thème), tapis de travail 3D texturé (fibres, quadrillage 1 cm / 2 cm, croix cuivre) avec variante nuit et éclairage adapté au thème. Flous allégés (14 px au lieu de 28 px, 5 surfaces floutées sur le guide au lieu de 62 avant optimisation), zéro animation de `box-shadow` ou `filter`. Le mode « mouvement réduit » coupe les grands déplacements mais laisse les micro-animations douces. Tapis 3D sorti dans `src/table-texture.js` pour être partagé par les deux scènes.
+- [x] Corrections d'audit : le focus clavier reste sur le bouton Suivant, Valider ou le sélecteur de montage après un changement d'étape ou de guide ; « Dernière étape » s'affiche partout à la fin ; la barre décorative de faux éditeur a été retirée de la carte de code ; noms d'accessibilité distincts pour les deux barres d'action.
 - [ ] Partage : QR code et lien direct prêts (`?etape=…`), bouton masqué tant que le site n'est pas hébergé en ligne (passer `shareStepEnabled` à `true` dans `src/data.js` une fois le site publié).
 - [ ] Finitions : contrôle tablette, textes.
 
@@ -209,9 +214,9 @@ Les résistances, fils, potentiomètre, DHT11, HC-SR04, les autres pièces de l'
 | --- | --- |
 | Inventaire et générateur de projets | ![Inventaire](docs/screenshots/inventaire.png) |
 | Catalogue de montages (guide actif en carte vedette et 13 aperçus 3D) | ![Catalogue de montages](docs/screenshots/projets.png) |
-| Visionneuse 3D d'un montage (rotation, zoom, rotation auto) | ![Visionneuse 3D](docs/screenshots/apercu-3d.png) |
-| Guide 3D — étape 2, fils d'alimentation 5 V et GND | ![Guide 3D](docs/screenshots/guide-3d.png) |
-| Mode sombre « Atelier de nuit » — guide 3D | ![Mode sombre](docs/screenshots/mode-sombre.png) |
+| Visionneuse 3D d'un montage (rotation, zoom, rotation auto) | ![Visionneuse 3D](docs/screenshots/apercu-3d.jpg) |
+| Guide 3D — étape 2, fils d'alimentation 5 V et GND | ![Guide 3D](docs/screenshots/guide-3d.jpg) |
+| Mode sombre « Atelier de nuit » — guide 3D | ![Mode sombre](docs/screenshots/mode-sombre.jpg) |
 | Guide 3D — feu tricolore, câblage animé | ![Guide 3D du feu tricolore](docs/screenshots/guide-feu-3d.png) |
 | Guide 3D — pose de la LED verte | ![LED verte](docs/screenshots/guide-etape.png) |
 | Guide pas à pas — aperçu (thermomètre d'appoint) | ![Aperçu du guide](docs/screenshots/guide-apercu.png) |
