@@ -43,6 +43,12 @@ export const stationGuide = {
   desc: stationProject.tagline,
   intro: stationProject.tagline,
   sceneId: 'station-meteo',
+  learn: [
+    'Brancher un écran LCD 1602 en mode 4 bits (RS, E, D4 à D7)',
+    'Lire la température et l’humidité avec un capteur DHT11',
+    'Mesurer une distance avec un capteur à ultrasons HC-SR04',
+    'Comparer des mesures à des seuils pour piloter des LED de diagnostic',
+  ],
 }
 
 const cache = new Map()

@@ -503,7 +503,7 @@ export function inventoryTemplate(view) {
     <div class="page">
       <section class="banner">
         <div class="banner__text">
-          <p class="eyebrow"><span class="eyebrow__dash"></span>Atelier v1.0 · Prototypage sans soudure</p>
+          <p class="eyebrow"><span class="eyebrow__dash"></span>Atelier v1.4 · Prototypage sans soudure</p>
           <h1>Qu'est-ce qu'on monte <em>aujourd'hui</em> ?</h1>
           <p class="banner__lead">Sélectionne ton kit de démarrage, décris une idée ou choisis un montage. PinPilot vérifie la compatibilité et t'explique chaque branchement, broche par broche.</p>
         </div>
@@ -596,7 +596,7 @@ export function inventoryTemplate(view) {
       </section>
 
       <section class="section" aria-labelledby="projects-title">
-        <header class="section-head">
+        <header class="section-head section-head--catalog">
           <div class="section-head__title">
             <div>
               <h2 id="projects-title">Montages compatibles</h2>
@@ -959,6 +959,9 @@ function writtenCodeCardTemplate(guide) {
 
 function writtenOverviewTemplate(projectItem, guide, view) {
   const total = guide.steps.length
+  const prog = view.progress?.[projectItem.id]
+  const started = (prog?.validated?.size || 0) > 0 || (prog?.stepIndex || 0) > 0
+  const resumeStep = Math.min(total - 1, prog?.stepIndex || 0)
   const codeLines = guide.code.trim().split('\n').length
   const missing = projectItem.required.filter((id) => !view.owned.has(id))
   const learnHtml = (guide.learn || []).map((item) => `<li>${icons.check}<span>${escapeHtml(item)}</span></li>`).join('')
@@ -1013,7 +1016,7 @@ function writtenOverviewTemplate(projectItem, guide, view) {
       </section>
     </div>
     <div class="wg-overview-actions">
-      <button class="btn btn--accent" type="button" data-action="wg-start"><span>Commencer le montage</span>${icons.arrowRight}</button>
+      <button class="btn btn--accent" type="button" data-action="wg-start"><span>${started ? `Reprendre le montage · étape ${resumeStep + 1}` : 'Commencer le montage'}</span>${icons.arrowRight}</button>
       <button class="btn btn--ghost" type="button" data-action="wg-tab" data-tab="code">${icons.copy}<span>Voir le code Arduino</span></button>
     </div>`
 }
@@ -1033,11 +1036,12 @@ export function writtenGuideTemplate(projectItem, guide, { stepIndex = 0, tab = 
     })
     .join('')
 
+  const doneIds = view.progress?.[projectItem.id]?.validated || new Set()
   const dots = guide.steps
     .map((s, i) => {
       const isCurrent = i === index
-      const cls = ['step-dot', isCurrent ? 'is-current' : ''].filter(Boolean).join(' ')
-      return `<li><button type="button" class="${cls}" data-action="wg-jump" data-step="${i}" aria-label="Étape ${i + 1} : ${escapeHtml(s.title)}"${isCurrent ? ' aria-current="step"' : ''}>${i + 1}</button></li>`
+      const cls = ['step-dot', isCurrent ? 'is-current' : '', doneIds.has(s.id) ? 'is-done' : ''].filter(Boolean).join(' ')
+      return `<li><button type="button" class="${cls}" data-action="wg-jump" data-step="${i}" aria-label="Étape ${i + 1} : ${escapeHtml(s.title)}"${isCurrent ? ' aria-current="step"' : ''}>${doneIds.has(s.id) ? icons.check : i + 1}</button></li>`
     })
     .join('')
 

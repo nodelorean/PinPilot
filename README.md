@@ -18,7 +18,7 @@ Le projet de démonstration est prévu pour le kit **ELEGOO UNO R3 Super Starter
 - **Fiche pièce** : un clic sur une carte affiche la pièce en grand dans une visionneuse 3D interactive (on la fait tourner en la faisant glisser), la description, la quantité dans le kit et la présence dans ton inventaire. La visionneuse n'est chargée qu'au premier clic pour ne pas ralentir l'inventaire.
 - **Vérifier une idée** : tu décris ton projet en une phrase. PinPilot cherche le projet le plus proche dans son catalogue local et indique les pièces nécessaires, celles que tu as et celles qui manquent.
 - **Inspire-moi** : un clic propose jusqu'à quatre projets réalisables uniquement avec les pièces cochées.
-- **Montages compatibles** : les 14 guides — station météo, feu tricolore, gyrophare, compteur binaire à 3 LED, radar de recul, boîte à musique, bras articulé au joystick, veilleuse automatique, thermomètre d'appoint, lampe d'ambiance télécommandée, compteur de passages, minuteur de cuisine, ventilateur thermo-contrôlé et mini console de réflexe. Le **guide actif** (la station météo au départ, ou le dernier guide sélectionné) s'affiche en grand en tête de grille avec un aperçu animé du montage : écran LCD, afficheur 7 segments, LED qui clignotent ou changent de couleur selon le projet, aiguille du servo, ventilateur… Les autres cartes montrent un **aperçu 3D** du montage fini, le niveau, la durée, les pièces nécessaires avec « Voir le matériel », un badge « Compatible » ou « Manque N pièce(s) » calculé en direct, un bouton « Aperçu » (fiche détaillée du projet) et un bouton « Ouvrir le guide 3D ». Un clic sur « Ouvrir le guide 3D » fait de ce montage le guide actif : la carte vedette change, l'onglet « Guide de montage 3D » passe sur ce guide et le choix est conservé à la prochaine visite. Trois idées simples (feu tricolore, gyrophare, compteur binaire) marchent aussi avec le kit Découverte Minimal.
+- **Montages compatibles** : les 14 guides — station météo, feu tricolore, gyrophare, compteur binaire à 3 LED, radar de recul, boîte à musique, bras articulé au joystick, veilleuse automatique, thermomètre d'appoint, lampe d'ambiance télécommandée, compteur de passages, minuteur de cuisine, ventilateur thermo-contrôlé et mini console de réflexe. Le **guide actif** (la station météo au départ, ou le dernier guide sélectionné) s'affiche en grand en tête de grille avec un aperçu animé du montage : écran LCD, afficheur 7 segments, LED qui clignotent ou changent de couleur selon le projet, aiguille du servo, ventilateur… Les autres cartes montrent un **aperçu 3D** du montage fini, le niveau, la durée, les pièces nécessaires avec « Voir le matériel », un badge « Compatible » ou « Manque N pièce(s) » calculé en direct, un bouton « Aperçu » (fiche détaillée du projet) et un bouton « Ouvrir le guide 3D ». Un clic sur « Ouvrir le guide 3D » fait de ce montage le guide actif : la carte vedette change, l'onglet « Guide de montage 3D » passe sur ce guide et le choix est conservé à la prochaine visite. Un filtre **Trier par** classe le catalogue : **Priorité** (station météo en premier, puis le catalogue), **Difficulté** (du plus simple au plus exigeant) ou **Durée** (les plus courts d'abord) ; le tri choisi est mémorisé. Trois idées simples (feu tricolore, gyrophare, compteur binaire) marchent aussi avec le kit Découverte Minimal.
 
 ### Onglet 2 — Guide de montage 3D
 
@@ -64,11 +64,11 @@ Le guide de 33 étapes couvre le câblage complet (LCD en mode 4 bits avec poten
 ## Comment ça marche
 
 - Tout se passe dans le navigateur : aucun compte, aucun serveur, aucune clé.
-- L'inventaire, les pièces ajoutées, la pièce sélectionnée, le guide actif et la progression de chaque guide (étape en cours et étapes validées) sont enregistrés dans le `localStorage` (clé `pinpilot_v1`). Les anciennes sauvegardes (étape et validations sans guide) sont reprises pour la station météo.
+- L'inventaire, les pièces ajoutées, la pièce sélectionnée, le guide actif, l'onglet ouvert (Inventaire ou Guide 3D), le tri du catalogue et la progression de chaque guide (étape en cours et étapes validées) sont enregistrés dans le `localStorage` (clé `pinpilot_v1`). Un rechargement de la page remet donc l'utilisateur exactement là où il en était. Les anciennes sauvegardes (étape et validations sans guide) sont reprises pour la station météo.
 - L'interface est entièrement en français et s'adapte au PC, à la tablette et au mobile.
 - La vue 3D ne se redessine que lorsqu'elle change (orbite, zoom, étape) et passe automatiquement en mode allégé si le navigateur utilise un rendu logiciel (WebGL lent).
-- Les liens `?etape=…` ouvrent le guide actif directement à l'étape demandée ; `?guide=…&etape=…` ouvrent un guide précis. Le partage par QR code est prêt dans le code, mais son bouton est masqué tant que le site n'est pas en ligne.
-- L'aide locale répond avec les données embarquées du guide (`src/chat.js`) : aucun appel réseau.
+- Les liens `?etape=…` ouvrent le guide actif directement à l'étape demandée ; `?guide=…` (avec ou sans `&etape=…`) ouvre directement un guide précis. Le partage par QR code est prêt dans le code, mais son bouton est masqué tant que le site n'est pas en ligne.
+- L'aide locale répond avec les données embarquées du guide actif (`src/chat.js`) : aucun appel réseau. Ses suggestions d'accueil et l'exemple du champ de saisie s'adaptent au guide actif.
 - Les 13 guides pas à pas du catalogue (étapes, câblage, code Arduino, catégorie, utilité, apprentissages) sont embarqués dans le site (`src/guides-*.js`) : ils s'affichent sans requête et sans WebGL.
 - Les aperçus 3D des 14 montages sont des images WebP pré-rendues (`public/previews/`, 580 Ko au total) à partir des modèles 3D du site : ils s'affichent sur les cartes du catalogue et dans les fiches Aperçu, même sans WebGL, en chargement différé.
 - Les 13 scènes 3D des guides du catalogue sont produites par un moteur générique (`src/scene3d-generic.js`) piloté par les mises en page et le résolveur de fils de `src/guide-scenes.js`, chargé uniquement à l'ouverture d'un de ces guides. La scène d'origine de la station météo (`src/scene3d.js`) reste inchangée.
@@ -126,7 +126,7 @@ Passer `shareStepEnabled` à `true` dans `src/data.js` pour afficher le bouton �
 - Aucune dépendance à un service externe.
 - Structure du projet :
   - `index.html` — en-tête, onglets coulissants, vues et pied de page.
-  - `src/style.css` — design system « banc d'atelier » (papier clair tramé, encre sapin, cuivre, jaune signal), composants, HUD 3D, adaptatif et animations.
+  - `src/style.css` — design system « banc d'atelier » (papier clair tramé, encre sapin, cuivre, jaune signal), composants, HUD 3D, adaptatif et animations ; couche de finitions v4 (en-tête, héros, console de tri, carte vedette « poste de travail », cartes, boîtier 3D, modale, aide, pied de page).
   - `src/main.js` — état (guide actif et progression par guide), sauvegarde locale, onglets, inventaire, analyseur d'idées, sélection du guide, branchement de la scène 3D (station ou générique), partage QR et interface du chat.
   - `src/chat.js` — moteur de l'aide locale : recherche dans les étapes, broches, pièces et pannes du guide actif.
   - `src/qr.js` — génération des QR codes de partage en SVG (`qrcode-generator`, MIT) ; bouton masqué tant que le site n'est pas hébergé en ligne.
@@ -146,6 +146,7 @@ Passer `shareStepEnabled` à `true` dans `src/data.js` pour afficher le bouton �
   - `src/partviewer.js` — studio de rendu des vignettes et visionneuse 3D interactive de la fiche pièce, chargés à la demande.
   - `public/models/` — modèles 3D réels au format GLB (113 à 305 Ko chacun) et leurs crédits.
   - `public/thumbs/` — vignettes WebP 320 px des 38 pièces de l'inventaire (27 du kit + 11 bonus).
+  - `docs/PLAN-AMELIORATION.md` — plan d'amélioration continu : fonctionnalités vérifiées, anomalies relevées par le test « comme un utilisateur » et idées classées par priorité.
 
 ## Modèles 3D et crédits
 
@@ -177,6 +178,9 @@ Les résistances, fils, potentiomètre, DHT11, HC-SR04, les autres pièces de l'
 - [x] Aide locale : chat hors ligne branché sur les données du guide actif.
 - [x] Guides 3D pas à pas des 13 montages du catalogue : scène générique animée (montage progressif, fils tracés, « Voir le branchement », caméras, filaire, légendes), 222 fils résolus vers les broches et les composants.
 - [x] Guide actif : sélection depuis les cartes, « Vérifier une idée », « Inspire-moi » ou « Commencer le montage » ; carte vedette avec aperçu animé (écran, afficheur 7 segments, LED, servo, ventilateur), aperçus 3D sur toutes les cartes, progression conservée par guide et onglet Guide 3D basculé sur le guide choisi.
+- [x] Tri du catalogue (Priorité avec la station météo en premier, Difficulté, Durée) et reprise exacte au rechargement : guide actif, onglet ouvert, étape, validations et tri.
+- [x] Refonte visuelle v4 « poste de travail » : en-tête et héros retravaillés, console de tri, carte vedette en encre avec écran de contrôle encadré, cartes à cadre papier, boîtier 3D, modale et aide harmonisées, tablettes et mobiles vérifiés.
+- [x] Test complet « comme un utilisateur » et plan d'amélioration continu (`docs/PLAN-AMELIORATION.md`) : 93 vérifications, quick wins corrigés (lien `?guide=` seul, aide contextuelle, fiche Aperçu fidèle à la progression, apprentissages de la station, textes).
 - [x] Refonte visuelle v3 « banc d'atelier » : héros sombre avec schéma de câblage, titres Bricolage Grotesque, palette encre sapin / cuivre / signal, HUD 3D et panneau de code revisités, lien d'évitement clavier.
 - [x] Fils plus visibles (plus épais, halo lumineux, embouts de connecteur), branchement animé automatiquement à chaque changement d'étape et animation « Voir le branchement » rejouable avec zooms sur les broches.
 - [x] Fils qui contournent les composants : potentiomètre planté par la rangée f (colonnes 1, 2 et 3), DHT11 contourné par l'avant de la carte, LED contournées par le dessous de la lentille ; aucun fil ne traverse une pièce.

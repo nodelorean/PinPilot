@@ -16,7 +16,7 @@ import {
   shareStepEnabled,
 } from './data.js'
 import { icons, logoMark } from './ui-art.js'
-import { answerQuestion, CHAT_SUGGESTIONS } from './chat.js'
+import { answerQuestion, suggestionsForGuide } from './chat.js'
 import { makeQrSvg } from './qr.js'
 import { writtenGuides, getGuide } from './guides.js'
 import {
@@ -97,6 +97,19 @@ function bannerCtaLabel() {
 function updateBannerCta() {
   const label = $('.banner__cta span')
   if (label) label.textContent = bannerCtaLabel()
+}
+
+function updateProgressBadge() {
+  const badge = $('#nav-progress-badge')
+  if (badge) badge.textContent = `${state.validated.size}/${activeGuide().steps.length}`
+}
+
+// Exemple et suggestions du chat adaptés au guide actif.
+function updateChatPlaceholder() {
+  const input = $('#chat-input')
+  if (!input) return
+  const question = suggestionsForGuide(activeGuide()).find((q) => q.startsWith('Où'))
+  input.placeholder = question ? `Ex. : ${question.charAt(0).toLowerCase()}${question.slice(1)}` : 'Pose ta question sur le montage…'
 }
 
 // Retrouve une progression sauvegardée pour un guide (bornée à ses étapes).
@@ -509,9 +522,9 @@ function renderProgress() {
   if (!mount) return
   const guide = activeGuide()
   mount.innerHTML = progressTemplate({ guide, stepIndex: state.stepIndex, validated: state.validated })
-  const badge = $('#nav-progress-badge')
-  if (badge) badge.textContent = `${state.validated.size}/${guide.steps.length}`
+  updateProgressBadge()
   updateBannerCta()
+  updateChatPlaceholder()
   updatePillIndicator()
 }
 
@@ -811,22 +824,33 @@ function closeShareModal() {
 function applyUrlState() {
   const params = new URLSearchParams(window.location.search)
   const guideParam = params.get('guide')
-  if (guideParam && guideParam !== state.activeGuideId && getGuide(guideParam)) {
-    setActiveGuide(guideParam)
-    saveState()
+  const validGuide = guideParam && getGuide(guideParam) ? guideParam : null
+  let openGuide = false
+  if (validGuide) {
+    if (validGuide !== state.activeGuideId) {
+      setActiveGuide(validGuide)
+      saveState()
+      refreshKitsAndProjects()
+      updateBannerCta()
+      updateProgressBadge()
+    }
+    openGuide = true
   }
   const raw = params.get('etape')
-  if (!raw) return
-  const guide = activeGuide()
-  let idx = guide.steps.findIndex((s) => s.id === raw)
-  if (idx < 0 && /^\d{1,2}$/.test(raw)) {
-    const n = Number(raw)
-    if (n >= 1 && n <= guide.steps.length) idx = n - 1
+  if (raw) {
+    const guide = activeGuide()
+    let idx = guide.steps.findIndex((s) => s.id === raw)
+    if (idx < 0 && /^\d{1,2}$/.test(raw)) {
+      const n = Number(raw)
+      if (n >= 1 && n <= guide.steps.length) idx = n - 1
+    }
+    if (idx >= 0) {
+      state.stepIndex = idx
+      saveState()
+      openGuide = true
+    }
   }
-  if (idx < 0) return
-  state.stepIndex = idx
-  saveState()
-  if (state.tab !== 'guide') switchTab('guide', null, true)
+  if (openGuide && state.tab !== 'guide') switchTab('guide', null, true)
 }
 
 function openGuideStep(stepId) {
@@ -869,7 +893,7 @@ function openProjectApercu(id) {
   const guide = writtenGuides[id]
   if (!projectItem || !guide || !wgDialog) return
   wgState.projectId = id
-  wgState.stepIndex = 0
+  wgState.stepIndex = state.progress[id]?.stepIndex || 0
   wgState.tab = 'apercu'
   renderWrittenGuide(false)
   if (typeof wgDialog.showModal === 'function') {
@@ -906,8 +930,8 @@ function selectGuide(id, { switchTo = true, stepId = null } = {}) {
     if (views.guide) views.guide.innerHTML = ''
     refreshKitsAndProjects()
     updateBannerCta()
-    const badge = $('#nav-progress-badge')
-    if (badge) badge.textContent = `${state.validated.size}/${guide.steps.length}`
+    updateProgressBadge()
+    updateChatPlaceholder()
   }
   if (!switchTo) {
     if (state.tab === 'guide') ensureGuide()
@@ -1042,7 +1066,7 @@ function openChat() {
         },
       ],
       actions: [],
-      chips: CHAT_SUGGESTIONS,
+      chips: suggestionsForGuide(activeGuide()),
     })
   }
   const input = $('#chat-input')
@@ -1239,6 +1263,7 @@ const progressBadge = $('#nav-progress-badge')
 if (progressBadge) progressBadge.textContent = `${state.validated.size}/${activeGuide().steps.length}`
 renderInventory()
 updateTabs()
+updateChatPlaceholder()
 window.requestAnimationFrame(updatePillIndicator)
 if (document.fonts && document.fonts.ready) {
   document.fonts.ready.then(updatePillIndicator)

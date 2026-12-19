@@ -1408,6 +1408,11 @@ function fallback(flat, g) {
 
 /* ---------- Point d'entrée ---------- */
 
+// Suggestions d'accueil adaptées au guide actif (puces du chat et exemple du champ de saisie).
+export function suggestionsForGuide(guide) {
+  return suggestionsFor(prepareGuide(guide))
+}
+
 export function answerQuestion(question, ctx = {}) {
   const g = prepareGuide(ctx && ctx.guide)
   const safeCtx = ctx || {}
