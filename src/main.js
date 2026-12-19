@@ -254,14 +254,23 @@ function showToast(message, tone = 'dark') {
 
 let tabBusy = false
 
-function updatePillIndicator() {
+function updatePillIndicator(instant = false) {
   const track = $('#nav-tabs')
   const indicator = $('#tabs-indicator')
   if (!track || !indicator) return
   const active = $('.tab.is-active', track)
   if (!active) return
-  indicator.style.width = `${active.offsetWidth}px`
-  indicator.style.transform = `translateX(${active.offsetLeft}px)`
+  if (instant) track.classList.add('is-measuring')
+  // Mesure réelle (sous-pixel) : la pastille reste calée sur l'onglet actif,
+  // même après un redimensionnement ou un chargement de police.
+  const trackRect = track.getBoundingClientRect()
+  const tabRect = active.getBoundingClientRect()
+  indicator.style.width = `${tabRect.width}px`
+  indicator.style.transform = `translateX(${tabRect.left - trackRect.left - (track.clientLeft || 0)}px)`
+  if (instant) {
+    void indicator.offsetWidth
+    window.requestAnimationFrame(() => track.classList.remove('is-measuring'))
+  }
 }
 
 function updateTabs() {
@@ -1224,7 +1233,11 @@ $('.brand').addEventListener('click', (event) => {
   switchTab('inventaire')
 })
 
-window.addEventListener('resize', updatePillIndicator)
+window.addEventListener('resize', () => updatePillIndicator(true))
+if (typeof ResizeObserver !== 'undefined') {
+  const tabsTrack = $('#nav-tabs')
+  if (tabsTrack) new ResizeObserver(() => updatePillIndicator(true)).observe(tabsTrack)
+}
 
 const shareDialog = $('#share-modal')
 if (shareDialog) {
@@ -1264,9 +1277,9 @@ if (progressBadge) progressBadge.textContent = `${state.validated.size}/${active
 renderInventory()
 updateTabs()
 updateChatPlaceholder()
-window.requestAnimationFrame(updatePillIndicator)
+window.requestAnimationFrame(() => updatePillIndicator(true))
 if (document.fonts && document.fonts.ready) {
-  document.fonts.ready.then(updatePillIndicator)
+  document.fonts.ready.then(() => updatePillIndicator(true))
 }
 applyUrlState()
 if (state.tab !== 'guide' && state.startTab === 'guide') switchTab('guide', null, true)
