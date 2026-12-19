@@ -660,28 +660,36 @@ export function guideShellTemplate(guide) {
         </ul>
       </header>
       <div id="guide-progress"></div>
+      <div id="guide-stepbar"></div>
       <div class="guide-grid">
-        ${viewportTemplate()}
+        ${viewportTemplate(guide)}
         <div class="step-mount" id="step-mount"></div>
         ${codeCardTemplate(guide)}
       </div>
     </div>`
 }
 
-export function viewportTemplate() {
+export function viewportTemplate(guide) {
+  const total = guide?.steps?.length || 0
   return `
     <section class="panel viewport-panel" aria-label="Vue 3D du montage">
       <div class="viewport" id="viewport">
         <div class="viewport__hud">
-          <span class="hud-dash"></span>
-          <p class="hud-title">Arduino Uno · Breadboard</p>
+          <div class="hud-top">
+            <span class="hud-dash" aria-hidden="true"></span>
+            <p class="hud-title">Arduino Uno · Breadboard</p>
+          </div>
           <p class="hud-sub">5 V DC · 16 MHz · Sans soudure</p>
-          <p class="hud-step" id="hud-step-num">01</p>
+          <div class="hud-steprow">
+            <span class="hud-kicker">Étape</span>
+            <p class="hud-step" id="hud-step-num">01</p>
+            ${total ? `<span class="hud-total">/ ${String(total).padStart(2, '0')}</span>` : ''}
+          </div>
           <p class="hud-legend" id="hud-legend">Préparer le poste</p>
         </div>
         <div class="viewport__actions">
           <button class="hud-btn hud-btn--play viewport__play" type="button" data-action="play-wiring" title="Animer le branchement de cette étape">${icons.play}<span>Voir le branchement</span></button>
-          <button class="hud-btn viewport__reset" type="button" data-action="reset-camera">${icons.reset}<span>Reset vue</span></button>
+          <button class="hud-btn viewport__reset" type="button" data-action="reset-camera" title="Recentrer la caméra sur le montage">${icons.reset}<span>Recentrer</span></button>
         </div>
         <div class="viewport__canvas" id="scene-container">
           <div class="callout-layer" id="callout-layer"></div>
@@ -690,30 +698,30 @@ export function viewportTemplate() {
             <p>La vue 3D n'est pas disponible sur ce navigateur (WebGL bloqué ou trop lent). Le tableau de câblage reste complet.</p>
           </div>
         </div>
-        <div class="viewport__hint">Glisser pour orbiter · Molette pour zoomer</div>
+        <div class="viewport__hint">Glisser : tourner · Molette : zoomer</div>
       </div>
       <div class="viewport__controls">
-          <div class="hud-group">
+          <div class="hud-group hud-group--cam">
             <span class="hud-label">Caméra</span>
             <div class="hud-row">
-              <button class="hud-chip is-active" type="button" data-action="cam" data-cam="hero">Hero</button>
-              <button class="hud-chip" type="button" data-action="cam" data-cam="top">Top</button>
-              <button class="hud-chip" type="button" data-action="cam" data-cam="side">Side</button>
-              <button class="hud-chip" type="button" data-action="cam" data-cam="iso">Iso</button>
+              <button class="hud-chip is-active" type="button" data-action="cam" data-cam="hero" title="Vue 3/4 du montage">3/4</button>
+              <button class="hud-chip" type="button" data-action="cam" data-cam="top" title="Vue de dessus">Dessus</button>
+              <button class="hud-chip" type="button" data-action="cam" data-cam="side" title="Vue de côté">Côté</button>
+              <button class="hud-chip" type="button" data-action="cam" data-cam="iso" title="Vue isométrique">Iso</button>
             </div>
           </div>
           <div class="hud-group">
             <span class="hud-label">Affichage</span>
             <div class="hud-row">
-              <button class="hud-chip" type="button" data-action="toggle-wireframe">Filaire</button>
-              <button class="hud-chip is-active" type="button" data-action="toggle-callouts">Légendes</button>
+              <button class="hud-chip" type="button" data-action="toggle-wireframe" title="Afficher le maillage des pièces">Filaire</button>
+              <button class="hud-chip is-active" type="button" data-action="toggle-callouts" title="Afficher ou masquer les étiquettes du montage">Légendes</button>
             </div>
           </div>
           <div class="hud-group hud-group--zoom">
             <span class="hud-label">Zoom</span>
             <div class="hud-row">
-              <button class="hud-chip hud-chip--icon" type="button" data-action="zoom-out" aria-label="Dézoomer">${icons.minus}</button>
-              <button class="hud-chip hud-chip--icon" type="button" data-action="zoom-in" aria-label="Zoomer">${icons.plus}</button>
+              <button class="hud-chip hud-chip--icon" type="button" data-action="zoom-out" aria-label="Dézoomer" title="Dézoomer">${icons.minus}</button>
+              <button class="hud-chip hud-chip--icon" type="button" data-action="zoom-in" aria-label="Zoomer" title="Zoomer">${icons.plus}</button>
             </div>
           </div>
       </div>
@@ -725,13 +733,15 @@ export function progressTemplate({ guide, stepIndex, validated }) {
   const current = guide.steps[stepIndex]
   const pct = Math.round(((stepIndex + 1) / total) * 100)
   const isDone = validated.has(current.id)
+  const doneCount = guide.steps.filter((s) => validated.has(s.id)).length
 
   const dots = guide.steps
     .map((s, i) => {
       const done = validated.has(s.id)
       const isCurrent = i === stepIndex
       const cls = ['step-dot', isCurrent ? 'is-current' : '', done ? 'is-done' : ''].filter(Boolean).join(' ')
-      return `<li><button type="button" class="${cls}" data-action="jump" data-step="${i}" aria-label="Étape ${i + 1} : ${s.title}"${isCurrent ? ' aria-current="step"' : ''}>${done ? icons.check : i + 1}</button></li>`
+      const state = done ? ' — validée' : isCurrent ? ' — en cours' : ''
+      return `<li><button type="button" class="${cls}" data-action="jump" data-step="${i}" title="Étape ${i + 1} : ${escapeHtml(s.title)}${state}" aria-label="Étape ${i + 1} : ${escapeHtml(s.title)}${state}"${isCurrent ? ' aria-current="step"' : ''}>${done ? icons.check : i + 1}</button></li>`
     })
     .join('')
 
@@ -742,7 +752,10 @@ export function progressTemplate({ guide, stepIndex, validated }) {
           <p class="progress-card__project">Projet : ${escapeHtml(guide.title)} · ${escapeHtml(guide.category || 'Projet')}</p>
           <div class="progress-card__labelrow">
             <p class="progress-card__label">Étape <strong>${stepIndex + 1}</strong> sur ${total}</p>
-            <span class="progress-card__pct">${pct} %</span>
+            <span class="progress-card__stats">
+              <span class="progress-card__done" title="Étapes validées dans ce guide">${icons.check}<span>${doneCount} étape${doneCount > 1 ? 's' : ''} validée${doneCount > 1 ? 's' : ''}</span></span>
+              <span class="progress-card__pct">${pct} %</span>
+            </span>
           </div>
           <div class="progress-card__bar" role="progressbar" aria-valuemin="1" aria-valuemax="${total}" aria-valuenow="${stepIndex + 1}" aria-label="Étape ${stepIndex + 1} sur ${total}">
             <span style="width:${pct}%"></span>
@@ -760,8 +773,55 @@ export function progressTemplate({ guide, stepIndex, validated }) {
     </section>`
 }
 
-export function stepPanelTemplate({ guide, stepIndex, owned, partsMap }) {
+export function stepBarTemplate({ guide, stepIndex, validated }) {
+  const total = guide.steps.length
   const step = guide.steps[stepIndex]
+  const isDone = step ? validated.has(step.id) : false
+  return `
+    <nav class="stepbar" aria-label="Navigation entre les étapes">
+      <button class="stepbar__btn stepbar__btn--prev" type="button" data-action="prev"${stepIndex === 0 ? ' disabled' : ''} aria-label="Étape précédente" title="Étape précédente">${icons.arrowLeft}</button>
+      <span class="stepbar__pos" aria-hidden="true">${stepIndex + 1}/${total}</span>
+      <button class="stepbar__btn stepbar__btn--validate${isDone ? ' is-done' : ''}" type="button" data-action="validate" aria-pressed="${isDone}">${isDone ? icons.check : ''}<span>${isDone ? 'Étape validée' : "Valider l'étape"}</span></button>
+      <button class="stepbar__btn stepbar__btn--next" type="button" data-action="next"${stepIndex === total - 1 ? ' disabled' : ''} aria-label="Étape suivante" title="Étape suivante">${icons.arrowRight}</button>
+    </nav>`
+}
+
+function pinHtml(text) {
+  const parts = String(text).split(' · ')
+  if (parts.length < 2) return `<span class="pin">${escapeHtml(text)}</span>`
+  return `<span class="pin"><strong>${escapeHtml(parts[0])}</strong><span class="pin__detail">· ${escapeHtml(parts.slice(1).join(' · '))}</span></span>`
+}
+
+function wiresTableHtml(step) {
+  if (!step.wires.length) {
+    return `<p class="no-wires">${icons.info}<span>Aucune connexion à faire dans cette étape.</span></p>`
+  }
+  const rows = step.wires
+    .map((w, i) => {
+      const c = wireColors[w.color] || wireColors.yellow
+      return `<tr class="wiring__row" style="--c:${c.hex}">
+              <td class="wiring__num"><span class="wiring__idx">${String(i + 1).padStart(2, '0')}</span></td>
+              <td class="wiring__from">${pinHtml(w.from)}</td>
+              <td class="wiring__to"><span class="wiring__to-in"><span class="wiring__arrow" aria-hidden="true">${icons.arrowRight}</span>${pinHtml(w.to)}</span></td>
+              <td class="wiring__wire"><span class="wire"><span class="wire__dot" aria-hidden="true"></span><span class="wire__label">${c.label}</span></span></td>
+            </tr>`
+    })
+    .join('')
+  return `<div class="table-wrap"><table class="wiring">
+        <thead><tr><th scope="col">#</th><th scope="col">De</th><th scope="col">Vers</th><th scope="col">Fil</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table></div>`
+}
+
+function wireCountHtml(step) {
+  const n = step.wires.length
+  return n ? `<span class="block__count">${n} fil${n > 1 ? 's' : ''}</span>` : ''
+}
+
+export function stepPanelTemplate({ guide, stepIndex, owned, partsMap, validated = new Set() }) {
+  const step = guide.steps[stepIndex]
+  const total = guide.steps.length
+  const isDone = validated.has(step.id)
 
   const partsHtml = step.parts
     .map(({ id, qty }) => {
@@ -776,22 +836,7 @@ export function stepPanelTemplate({ guide, stepIndex, owned, partsMap }) {
     })
     .join('')
 
-  const wiresHtml = step.wires.length
-    ? `<div class="table-wrap"><table class="wiring">
-        <thead><tr><th scope="col">#</th><th scope="col">De</th><th scope="col">Vers</th><th scope="col">Fil</th></tr></thead>
-        <tbody>${step.wires
-          .map((w, i) => {
-            const c = wireColors[w.color] || wireColors.yellow
-            return `<tr>
-              <td class="wiring__num">${String(i + 1).padStart(2, '0')}</td>
-              <td><span class="pin">${escapeHtml(w.from)}</span></td>
-              <td><span class="pin">${escapeHtml(w.to)}</span></td>
-              <td><span class="wire"><span class="wire__dot" style="--c:${c.hex}"></span>${c.label}</span></td>
-            </tr>`
-          })
-          .join('')}</tbody>
-      </table></div>`
-    : `<p class="no-wires">${icons.info}<span>Aucune connexion à faire dans cette étape.</span></p>`
+  const wiresHtml = wiresTableHtml(step)
 
   const checksHtml = step.checks
     .map((c) => `<li><label class="check-row"><input type="checkbox" /><span class="validate__box">${icons.check}</span><span>${escapeHtml(c)}</span></label></li>`)
@@ -810,7 +855,7 @@ export function stepPanelTemplate({ guide, stepIndex, owned, partsMap }) {
       </header>
 
       <section class="block">
-        <h3 class="block__title">${icons.wire}<span>Câblage broche à broche</span></h3>
+        <h3 class="block__title">${icons.wire}<span>Câblage broche à broche</span>${wireCountHtml(step)}</h3>
         ${wiresHtml}
       </section>
 
@@ -830,6 +875,14 @@ export function stepPanelTemplate({ guide, stepIndex, owned, partsMap }) {
         <h3 class="trouble-box__title">${icons.tool}<span>Dépannage rapide</span></h3>
         <ul class="troubles">${troublesHtml}</ul>
       </section>
+
+      <nav class="step-nav" aria-label="Navigation entre les étapes">
+        <button class="btn btn--ghost" type="button" data-action="prev"${stepIndex === 0 ? ' disabled' : ''} aria-label="Étape précédente">${icons.arrowLeft}<span>Précédent</span></button>
+        <button class="btn btn--sage${isDone ? ' is-done' : ''}" type="button" data-action="validate" aria-pressed="${isDone}">
+          <span>${isDone ? 'Étape validée' : "Valider l'étape"}</span>${icons.check}
+        </button>
+        <button class="btn btn--dark" type="button" data-action="next"${stepIndex === total - 1 ? ' disabled' : ''}><span>${stepIndex === total - 1 ? 'Dernière étape' : 'Étape suivante'}</span>${icons.arrowRight}</button>
+      </nav>
     </article>`
 }
 
@@ -878,22 +931,7 @@ function writtenStepPanelTemplate(step, stepIndex, view) {
     })
     .join('')
 
-  const wiresHtml = step.wires.length
-    ? `<div class="table-wrap"><table class="wiring">
-        <thead><tr><th scope="col">#</th><th scope="col">De</th><th scope="col">Vers</th><th scope="col">Fil</th></tr></thead>
-        <tbody>${step.wires
-          .map((w, i) => {
-            const c = wireColors[w.color] || wireColors.yellow
-            return `<tr>
-              <td class="wiring__num">${String(i + 1).padStart(2, '0')}</td>
-              <td><span class="pin">${escapeHtml(w.from)}</span></td>
-              <td><span class="pin">${escapeHtml(w.to)}</span></td>
-              <td><span class="wire"><span class="wire__dot" style="--c:${c.hex}"></span>${c.label}</span></td>
-            </tr>`
-          })
-          .join('')}</tbody>
-      </table></div>`
-    : `<p class="no-wires">${icons.info}<span>Aucune connexion à faire dans cette étape.</span></p>`
+  const wiresHtml = wiresTableHtml(step)
 
   const checksHtml = step.checks
     .map((c) => `<li><label class="check-row"><input type="checkbox" /><span class="validate__box">${icons.check}</span><span>${escapeHtml(c)}</span></label></li>`)
@@ -912,7 +950,7 @@ function writtenStepPanelTemplate(step, stepIndex, view) {
       </header>
 
       <section class="block">
-        <h3 class="block__title">${icons.wire}<span>Câblage broche à broche</span></h3>
+        <h3 class="block__title">${icons.wire}<span>Câblage broche à broche</span>${wireCountHtml(step)}</h3>
         ${wiresHtml}
       </section>
 

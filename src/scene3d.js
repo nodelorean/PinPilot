@@ -5,7 +5,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { loadModel } from './modelcache.js'
+import { loadModel, preloadModels } from './modelcache.js'
 import { buildDht, buildHcsr, buildLed, buildPot, buildResistor } from './parts3d.js'
 import { rng } from './parts3d-common.js'
 
@@ -32,6 +32,24 @@ const MAT = {
   table: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92 }),
   ledOn: new THREE.MeshStandardMaterial({ color: 0xffb347, emissive: 0xff9a1f, emissiveIntensity: 1.2 }),
   ledL: new THREE.MeshStandardMaterial({ color: 0xffd76a, emissive: 0xffc233, emissiveIntensity: 0.9 }),
+}
+
+// Textures dessinées : générées une seule fois, puis réutilisées par les scènes suivantes.
+const SHARED_TEXTURES = new Map()
+const SHARED_TEXTURE_SET = new Set()
+function sharedTexture(key, make) {
+  let tex = SHARED_TEXTURES.get(key)
+  if (!tex) {
+    tex = make()
+    SHARED_TEXTURES.set(key, tex)
+    SHARED_TEXTURE_SET.add(tex)
+  }
+  return tex
+}
+
+// Appelé pendant un temps mort : les modèles GLB sont déjà en cache à l'ouverture du guide.
+export function preloadScene() {
+  preloadModels(['arduino', 'breadboard', 'lcd', 'leds'])
 }
 
 // Détecte un WebGL logiciel (SwiftShader, llvmpipe…) pour alléger la scène.
@@ -566,7 +584,7 @@ async function buildRealArduino(maxAniso) {
   g.add(model)
   prepareModel(g, maxAniso)
   // PCB redessiné en 2048 px (l'original 1024 du GLB est flou quand on zoome sur la carte).
-  const pcbTex = arduinoPcbTexture()
+  const pcbTex = sharedTexture('arduinoPcb', arduinoPcbTexture)
   pcbTex.anisotropy = maxAniso
   g.traverse((o) => {
     if (o.isMesh && o.material && o.material.name === 'PCB_Blue') {
@@ -925,7 +943,7 @@ const easeOutBack = (t) => {
   return 1 + (c + 1) * u * u * u + c * u * u
 }
 
-export function createScene({ container, calloutLayer, steps, onFirstFrame, onContextLost, onWiringState }) {
+export function createScene({ container, calloutLayer, steps, onFirstFrame, onContextLost, onWiringState, showAll = false }) {
   const gpu = probeGPU()
   if (!gpu.ok) return null
   // Rendu logiciel (SwiftShader, WARP, Basic Render Driver…) : même qualité d'image qu'un GPU,
@@ -1020,7 +1038,7 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   scene.add(rim)
 
   // Tapis de travail : papier texturé et quadrillage discret
-  const tableTex = tableTexture()
+  const tableTex = sharedTexture('table', tableTexture)
   tableTex.anisotropy = Math.min(software ? 4 : 8, renderer.capabilities.getMaxAnisotropy())
   MAT.table.map = tableTex
   MAT.table.needsUpdate = true
@@ -1031,9 +1049,9 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   scene.add(table)
 
   // Textures et pièces
-  const bbTex = breadboardTexture()
-  const unoTex = arduinoTexture()
-  const lcdTex = lcdTexture()
+  const bbTex = sharedTexture('breadboard', breadboardTexture)
+  const unoTex = sharedTexture('arduino', arduinoTexture)
+  const lcdTex = sharedTexture('lcd', lcdTexture)
   const maxAniso = Math.min(software ? 4 : 16, renderer.capabilities.getMaxAnisotropy())
   for (const tex of [bbTex, unoTex, lcdTex]) tex.anisotropy = maxAniso
 
@@ -1146,6 +1164,7 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   let visible = true
   let raf = 0
   let dirty = true
+  let popPending = false
   let firstFrame = false
   let lastTime = performance.now()
   let disposed = false
@@ -1261,7 +1280,9 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
       const mats = Array.isArray(o.material) ? o.material : [o.material]
       for (const m of mats) {
         if (!m || sharedMats.has(m)) continue
-        for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) m[k]?.dispose?.()
+        for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
+          if (m[k] && !SHARED_TEXTURE_SET.has(m[k])) m[k].dispose()
+        }
         m.dispose()
       }
     })
@@ -1560,7 +1581,7 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
       main,
       phase: 'zoom',
       t: 0,
-      timing: { zoom: 0.95, dwell: 0.75, draw: 2.7, hold: 1.15, back: 0.95 },
+      timing: { zoom: 0.8, dwell: 0.55, draw: 2.3, hold: 0.85, back: 0.8 },
       fromPos: camera.position.clone(),
       fromTarget: controls.target.clone(),
       start,
@@ -1600,7 +1621,7 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
     } else if (a.phase === 'dwell') {
       // Temps d'arrêt sur la broche de départ : l'anneau et la pointe pulsent sur le point exact.
       placeSpot(a.start)
-      const wave = (a.t / 0.7) % 1
+      const wave = (a.t / 0.55) % 1
       spot.scale.setScalar(0.82 + 0.62 * wave)
       spot.material.opacity = 0.95 * (1 - wave * 0.85)
       const pulse = Math.sin(Math.min(1, a.t / tm.dwell) * Math.PI)
@@ -1648,7 +1669,7 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
       camera.position.lerpVectors(a.holdFromPos, a.holdToPos, e)
       controls.target.lerpVectors(a.holdFromTarget, a.holdToTarget, e)
       placeSpot(a.end)
-      const wave = (a.t / 0.7) % 1
+      const wave = (a.t / 0.55) % 1
       spot.scale.setScalar(0.82 + 0.62 * wave)
       spot.material.opacity = 0.95 * (1 - wave * 0.85)
       const pulse = Math.sin(k * Math.PI)
@@ -1691,9 +1712,9 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
     stepInit = true
     for (const w of wires) {
       const s = w.userData.step
-      w.visible = s <= currentStep
+      w.visible = showAll || s <= currentStep
       resetWireAnimState(w)
-      setWireGlow(w, s === currentStep)
+      setWireGlow(w, showAll || s === currentStep)
     }
     const stepId = steps[currentStep] ? steps[currentStep].id : ''
     for (const c of callouts) c.el.classList.toggle('is-visible', calloutsVisible && c.step === stepId)
@@ -1754,8 +1775,11 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
     const moved = controls.update()
     if (moved) needsRender = true
     const pop = updatePops(dt)
-    if (pop.changed) {
-      needsRender = true
+    if (pop.changed) needsRender = true
+    if (pop.active) popPending = true
+    else if (popPending) {
+      // Ombres recalculées une seule fois, à la fin de la pose des pièces (au lieu de chaque image).
+      popPending = false
       renderer.shadowMap.needsUpdate = true
     }
     const busy = animating || moved || pop.active
@@ -1882,7 +1906,15 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
     controls.dispose()
     for (const p of Object.values(parts)) disposeObject(p, true)
     disposeObject(lcdScreen, true)
-    renderer.dispose()
+    for (const c of callouts) c.el.remove()
+    try {
+      renderer.dispose()
+      // Libère tout de suite la mémoire GPU et le contexte WebGL (sinon les contextes s'accumulent
+      // au fil des changements de guide et des ouvertures de la vue 3D).
+      renderer.forceContextLoss()
+    } catch {
+      /* contexte déjà perdu */
+    }
     renderer.domElement.remove()
   }
 

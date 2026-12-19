@@ -52,6 +52,19 @@ function canvasTexture(width, height, draw) {
   return tex
 }
 
+// Textures dessinées : générées une seule fois, puis réutilisées par les scènes suivantes.
+const SHARED_TEXTURES = new Map()
+const SHARED_TEXTURE_SET = new Set()
+function sharedTexture(key, make) {
+  let tex = SHARED_TEXTURES.get(key)
+  if (!tex) {
+    tex = make()
+    SHARED_TEXTURES.set(key, tex)
+    SHARED_TEXTURE_SET.add(tex)
+  }
+  return tex
+}
+
 function tableTexture() {
   const tex = canvasTexture(512, 512, (ctx, W, H) => {
     ctx.fillStyle = '#e9dfcf'
@@ -168,6 +181,15 @@ function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch])
 }
 
+// Matériaux des modèles GLB (créés à chaque chargement) : libérables à la fermeture de la scène.
+function markLocalMaterials(group) {
+  group.traverse((o) => {
+    if (!o.isMesh) return
+    const mats = Array.isArray(o.material) ? o.material : [o.material]
+    for (const m of mats) if (m && m.userData) m.userData.local = true
+  })
+}
+
 function prepareModel(root, maxAniso) {
   root.traverse((o) => {
     if (!o.isMesh) return
@@ -229,7 +251,7 @@ function computeViews(bounds) {
   }
 }
 
-export function createScene({ container, calloutLayer, projectId, steps = [], onFirstFrame, onContextLost, onWiringState }) {
+export function createScene({ container, calloutLayer, projectId, steps = [], onFirstFrame, onContextLost, onWiringState, showAll = false }) {
   const plan = buildProjectScene(projectId, steps)
   if (!plan) return null
   const gpu = probeGPU()
@@ -330,7 +352,7 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
   scene.add(rim)
 
   // Tapis de travail clair.
-  const tableMat = new THREE.MeshStandardMaterial({ map: tableTexture(), roughness: 0.92 })
+  const tableMat = new THREE.MeshStandardMaterial({ map: sharedTexture('table', tableTexture), roughness: 0.92 })
   tableMat.userData.local = true
   const table = new THREE.Mesh(new THREE.PlaneGeometry(48, 32), tableMat)
   table.rotation.x = -Math.PI / 2
@@ -448,6 +470,7 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
       if (disposed) return
       model.scale.setScalar(50)
       prepareModel(model, maxAniso)
+      markLocalMaterials(model)
       replaceGroupChildren(arduinoGroup, model)
     })
     .catch(() => {})
@@ -456,7 +479,7 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
     .then((model) => {
       if (disposed) return
       const plate = new THREE.Group()
-      const bbTex = breadboardTexture()
+      const bbTex = sharedTexture('breadboard', breadboardTexture)
       bbTex.anisotropy = maxAniso
       const meshes = []
       // On collecte d'abord : déplacer un mesh pendant traverse() fausse la boucle.
@@ -474,6 +497,7 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
       if (!plate.children.length) return
       plate.scale.set(50, 0.22 / 0.009, 50)
       prepareModel(plate, maxAniso)
+      markLocalMaterials(plate)
       replaceGroupChildren(breadboardGroup, plate)
     })
     .catch(() => {})
@@ -664,6 +688,7 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
   let visible = true
   let raf = 0
   let dirty = true
+  let popPending = false
   let firstFrame = false
   let lastTime = performance.now()
 
@@ -904,7 +929,7 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
       main,
       phase: 'zoom',
       t: 0,
-      timing: { zoom: 0.95, dwell: 0.75, draw: 2.7, hold: 1.15, back: 0.95 },
+      timing: { zoom: 0.8, dwell: 0.55, draw: 2.3, hold: 0.85, back: 0.8 },
       fromPos: camera.position.clone(),
       fromTarget: controls.target.clone(),
       start,
@@ -942,7 +967,7 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
       }
     } else if (a.phase === 'dwell') {
       placeSpot(a.start)
-      const wave = (a.t / 0.7) % 1
+      const wave = (a.t / 0.55) % 1
       spot.scale.setScalar(0.82 + 0.62 * wave)
       spot.material.opacity = 0.95 * (1 - wave * 0.85)
       const pulse = Math.sin(Math.min(1, a.t / tm.dwell) * Math.PI)
@@ -989,7 +1014,7 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
       camera.position.lerpVectors(a.holdFromPos, a.holdToPos, e)
       controls.target.lerpVectors(a.holdFromTarget, a.holdToTarget, e)
       placeSpot(a.end)
-      const wave = (a.t / 0.7) % 1
+      const wave = (a.t / 0.55) % 1
       spot.scale.setScalar(0.82 + 0.62 * wave)
       spot.material.opacity = 0.95 * (1 - wave * 0.85)
       const pulse = Math.sin(k * Math.PI)
@@ -1038,9 +1063,9 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
     stepInit = true
     for (const w of wires) {
       const s = w.userData.step
-      w.visible = s <= currentStep
+      w.visible = showAll || s <= currentStep
       resetWireAnimState(w)
-      setWireGlow(w, s === currentStep)
+      setWireGlow(w, showAll || s === currentStep)
     }
     setCalloutVisibility()
     setInstalled(currentStep, forward ? prev : -1)
@@ -1105,8 +1130,11 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
     const moved = controls.update()
     if (moved) needsRender = true
     const pop = updatePops(dt)
-    if (pop.changed) {
-      needsRender = true
+    if (pop.changed) needsRender = true
+    if (pop.active) popPending = true
+    else if (popPending) {
+      // Ombres recalculées une seule fois, à la fin de la pose des pièces (au lieu de chaque image).
+      popPending = false
       renderer.shadowMap.needsUpdate = true
     }
     const busy = animating || moved || pop.active
@@ -1234,14 +1262,22 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
       for (const m of mats) {
         if (!m) continue
         if (m.userData && m.userData.local) {
-          for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) m[k]?.dispose?.()
+          for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
+            if (m[k] && !SHARED_TEXTURE_SET.has(m[k])) m[k].dispose()
+          }
           m.dispose()
         }
       }
     })
     for (const el of calloutEls) el.remove()
     if (calloutLayer) calloutLayer.style.display = ''
-    renderer.dispose()
+    try {
+      renderer.dispose()
+      // Libère tout de suite la mémoire GPU et le contexte WebGL de cette scène.
+      renderer.forceContextLoss()
+    } catch {
+      /* contexte déjà perdu */
+    }
     renderer.domElement.remove()
   }
 

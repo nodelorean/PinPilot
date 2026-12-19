@@ -50,3 +50,10 @@ export async function loadModel(name) {
   const gltf = await new GLTFLoader().parseAsync(buf, MODEL_BASE)
   return gltf.scene
 }
+
+// Préchargement (temps mort ou survol) : télécharge et met en cache les modèles sans bloquer l'affichage.
+export function preloadModels(names = ['arduino', 'breadboard', 'lcd', 'leds']) {
+  for (const name of names) {
+    fetchModelBuffer(MODELS[name] || name).catch(() => null)
+  }
+}

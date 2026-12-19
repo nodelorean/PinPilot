@@ -424,7 +424,12 @@ export async function createPartViewer() {
     io.disconnect()
     document.removeEventListener('visibilitychange', onVisibility)
     controls.dispose()
-    renderer.dispose()
+    try {
+      renderer.dispose()
+      renderer.forceContextLoss()
+    } catch {
+      /* contexte déjà perdu */
+    }
     canvas.remove()
   }
 
