@@ -1,9 +1,11 @@
 // Chargement et cache des modèles GLB réels (servis avec le site, aucun téléchargement manuel).
+import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
 const MODEL_BASE = `${import.meta.env.BASE_URL}models/`
 const MODEL_CACHE = 'pinpilot-models-v1'
 const buffers = new Map()
+let dracoLoader = null
 
 export const MODELS = {
   arduino: 'microcontroller-dev-board.glb',
@@ -11,6 +13,31 @@ export const MODELS = {
   breadboard: 'breadboard-with-jumper-wires.glb',
   leds: 'through-hole-leds.glb',
   pi: 'single-board-computer.glb',
+}
+
+// Les GLB actuels ne sont pas compressés : le décodeur Draco n'est téléchargé que si un
+// modèle déclare l'extension KHR_draco_mesh_compression dans son en-tête JSON.
+function needsDraco(buf) {
+  try {
+    const view = new DataView(buf)
+    if (buf.byteLength < 20 || view.getUint32(0, true) !== 0x46546c67) return false
+    const jsonLen = view.getUint32(12, true)
+    if (jsonLen > 1024 * 1024) return false
+    const json = new TextDecoder().decode(new Uint8Array(buf, 20, jsonLen))
+    return json.includes('KHR_draco_mesh_compression')
+  } catch {
+    return false
+  }
+}
+
+// Chargement différé du décodeur Draco : son code et ses WASM (fournis par Three.js, servis par Vite)
+// ne sont téléchargés que si un GLB compressé arrive. Les modèles actuels ne le sont pas.
+async function getDracoLoader() {
+  if (!dracoLoader) {
+    const { DRACOLoader } = await import('three/addons/loaders/DRACOLoader.js')
+    dracoLoader = new DRACOLoader()
+  }
+  return dracoLoader
 }
 
 async function fetchModelBuffer(file) {
@@ -47,8 +74,60 @@ async function fetchModelBuffer(file) {
 export async function loadModel(name) {
   const file = MODELS[name] || name
   const buf = await fetchModelBuffer(file)
-  const gltf = await new GLTFLoader().parseAsync(buf, MODEL_BASE)
+  const loader = new GLTFLoader()
+  if (needsDraco(buf)) loader.setDRACOLoader(await getDracoLoader())
+  const gltf = await loader.parseAsync(buf, MODEL_BASE)
   return gltf.scene
+}
+
+/**
+ * Normalisation automatique d'un modèle chargé : calcule sa Box3, le centre sur l'origine
+ * et le met à l'échelle de cotes cibles, cohérentes avec le reste de la scène.
+ * `target` : une cote scalaire (avec `mode`) ou un objet `{ width, height, depth }` par axe.
+ * `object` doit être un modèle frais (position à l'origine, sans parent).
+ * @param {THREE.Object3D} object
+ * @param {{ target?: number|{width?:number,height?:number,depth?:number}, mode?: 'width'|'height'|'max', center?: boolean, sitOnGround?: boolean }} [options]
+ * @returns {THREE.Group} groupe enveloppe, dont `userData.fittedSize` donne la taille finale
+ */
+export function normalizeModel(object, { target, mode = 'width', center = true, sitOnGround = false } = {}) {
+  object.updateMatrixWorld(true)
+  const box = new THREE.Box3().setFromObject(object)
+  const size = box.getSize(new THREE.Vector3())
+  const maxDim = Math.max(size.x, size.y, size.z) || 1
+  const ref = (mode === 'height' ? size.y : mode === 'max' ? maxDim : size.x) || maxDim
+  let sx = 1
+  let sy = 1
+  let sz = 1
+  if (target && typeof target === 'object') {
+    const base = target.width
+      ? target.width / (size.x || maxDim)
+      : target.height
+        ? target.height / (size.y || maxDim)
+        : target.depth
+          ? target.depth / (size.z || maxDim)
+          : 1
+    sx = sy = sz = base
+    if (target.width) sx = target.width / (size.x || maxDim)
+    if (target.height) sy = target.height / (size.y || maxDim)
+    if (target.depth) sz = target.depth / (size.z || maxDim)
+  } else if (target) {
+    sx = sy = sz = target / ref
+  }
+  const wrapper = new THREE.Group()
+  object.scale.multiply(new THREE.Vector3(sx, sy, sz))
+  if (center || sitOnGround) {
+    const c = box.getCenter(new THREE.Vector3())
+    if (center) {
+      object.position.x -= c.x * sx
+      object.position.z -= c.z * sz
+      if (!sitOnGround) object.position.y -= c.y * sy
+    }
+    if (sitOnGround) object.position.y -= box.min.y * sy
+  }
+  wrapper.add(object)
+  wrapper.userData.fittedSize = new THREE.Vector3(size.x * sx, size.y * sy, size.z * sz)
+  wrapper.userData.fittedScale = sx
+  return wrapper
 }
 
 // Préchargement (temps mort ou survol) : télécharge et met en cache les modèles sans bloquer l'affichage.

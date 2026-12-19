@@ -11,3 +11,5 @@ Les modèles de ce dossier sont l'œuvre de **vinish.dev** (https://vinish.dev/f
 | `single-board-computer.glb` | « Single Board Computer » | vinish.dev | CC BY 4.0 | Utilisé tel quel, mis à l'échelle pour la visionneuse 3D de la pièce bonus « Carte type Raspberry Pi ». |
 
 Les autres pièces de la scène et de l'inventaire (résistances, fils, potentiomètre, DHT11, HC-SR04, etc.) sont modélisées par le code de PinPilot (`src/parts3d.js` pour le kit, `src/parts3d-bonus.js` pour les pièces bonus hors kit). Les vignettes 3D de l'inventaire (`public/thumbs/`) sont pré-rendues à partir de ces modèles.
+
+L'environnement HDRI `public/env/studio.hdr` (reflets PBR de la scène) est généré pour PinPilot et placé dans le domaine public (CC0). Le décodeur Draco est celui fourni par Three.js (licence Apache 2.0) ; il n'est téléchargé que si un GLB compressé est détecté.

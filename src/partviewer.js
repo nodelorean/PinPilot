@@ -1,9 +1,9 @@
 // Studio 3D des pièces : visionneuse interactive de l'inventaire et génération des vignettes.
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { buildPart } from './parts3d.js'
-import { loadModel } from './modelcache.js'
+import { loadModel, normalizeModel } from './modelcache.js'
+import { createStudioEnvironment, MODEL_ENV_INTENSITY, ENV_INTENSITY } from './env-hdri.js'
 
 const CAM_DIR = new THREE.Vector3(0.8, 0.6, 1.25).normalize()
 const CAM_DIST = 4.55
@@ -112,10 +112,8 @@ function breadboardThumbTexture() {
 async function buildRealDisplayPart(id) {
   if (id === 'uno' || id === 'pi') {
     const model = await loadModel(id === 'pi' ? 'pi' : 'arduino')
-    model.scale.setScalar(50)
-    const g = new THREE.Group()
-    g.add(model)
-    return g
+    // Normalisation Box3 : largeur 3,43 unités, centre ramené sur l'origine (le cadrage sphérique de la visionneuse s'occupe du reste).
+    return normalizeModel(model, { target: 3.43, mode: 'width', center: true })
   }
   if (id === 'breadboard') {
     const model = await loadModel('breadboard')
@@ -135,8 +133,8 @@ async function buildRealDisplayPart(id) {
       g.add(o)
     }
     if (!g.children.length) throw new Error('Plaque introuvable')
-    g.scale.setScalar(50)
-    return g
+    // Normalisation Box3 : largeur 8,25 unités (échelle 50 du modèle), centre ramené sur l'origine.
+    return normalizeModel(g, { target: 8.25, mode: 'width', center: true })
   }
   // LCD 1602 : écran vers +Z, broches en bas, écran dynamique devant la vitre.
   const model = await loadModel('lcd')
@@ -146,21 +144,17 @@ async function buildRealDisplayPart(id) {
   const pivot = new THREE.Group()
   pivot.add(inner)
   pivot.rotation.z = Math.PI
-  const box = new THREE.Box3().setFromObject(pivot)
-  const size = box.getSize(new THREE.Vector3())
-  pivot.scale.setScalar(4.0 / size.x)
-  const fitted = new THREE.Box3().setFromObject(pivot)
-  const center = fitted.getCenter(new THREE.Vector3())
-  pivot.position.copy(center).multiplyScalar(-1)
+  // Normalisation par Box3 : l'écran fait 4 unités de large et son centre est ramené sur l'origine.
+  const normalized = normalizeModel(pivot, { target: 4.0, mode: 'width', center: true })
   const g = new THREE.Group()
-  g.add(pivot)
+  g.add(normalized)
   const tex = screenTexture()
   const screen = new THREE.Mesh(
     new THREE.PlaneGeometry(3.2, 0.9),
     new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.38, roughness: 0.35 }),
   )
   const fittedSize = new THREE.Vector3(4.0, 0, 0)
-  new THREE.Box3().setFromObject(pivot).getSize(fittedSize)
+  new THREE.Box3().setFromObject(normalized).getSize(fittedSize)
   screen.position.set(0, 0, fittedSize.z / 2 + 0.008)
   screen.userData.noWireframe = true
   g.add(screen)
@@ -170,13 +164,16 @@ async function buildRealDisplayPart(id) {
 export async function buildDisplayPart(part, maxAniso = 8) {
   const id = typeof part === 'string' ? part : part.id
   let group = null
+  let isReal = false
   if (id === 'uno' || id === 'breadboard' || id === 'lcd' || id === 'pi') {
     try {
       group = await buildRealDisplayPart(id)
+      isReal = Boolean(group)
     } catch {
       group = null
     }
   }
+  // Repli discret : la pièce procédurale prend le relais si le GLB manque ou est illisible.
   if (!group) group = buildPart(id)
   if (!group) return null
   group.traverse((o) => {
@@ -186,6 +183,11 @@ export async function buildDisplayPart(part, maxAniso = 8) {
     const mats = Array.isArray(o.material) ? o.material : [o.material]
     for (const m of mats) {
       if (!m) continue
+      if (isReal) {
+        // Matériaux créés pour ce chargement : libérables quand la pièce est démontée.
+        if (m.userData) m.userData.local = true
+        if ('envMapIntensity' in m) m.envMapIntensity = MODEL_ENV_INTENSITY
+      }
       for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
         const t = m[k]
         if (t && 'anisotropy' in t) t.anisotropy = maxAniso
@@ -193,6 +195,23 @@ export async function buildDisplayPart(part, maxAniso = 8) {
     }
   })
   return group
+}
+
+// Libère la mémoire GPU d'une pièce démontée : géométries et matériaux locaux (GLB) uniquement.
+function disposePart(root) {
+  if (!root) return
+  root.traverse((o) => {
+    if (!o.isMesh) return
+    o.geometry?.dispose?.()
+    const mats = Array.isArray(o.material) ? o.material : [o.material]
+    for (const m of mats) {
+      if (!m || !m.userData?.local) continue
+      for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
+        m[k]?.dispose?.()
+      }
+      m.dispose?.()
+    }
+  })
 }
 
 // Ombre de contact douce (halo sombre) sous la pièce, en plus de l'ombre portée.
@@ -212,14 +231,8 @@ function contactShadowTexture() {
 
 function setupScene(renderer) {
   const scene = new THREE.Scene()
-  try {
-    const pmrem = new THREE.PMREMGenerator(renderer)
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
-    scene.environmentIntensity = 0.95
-    pmrem.dispose()
-  } catch {
-    /* environnement facultatif */
-  }
+  // Environnement PBR : HDRI studio (RGBELoader + PMREMGenerator) avec repli immédiat.
+  scene.userData.env = createStudioEnvironment(renderer, scene, { intensity: ENV_INTENSITY.viewer })
   scene.add(new THREE.HemisphereLight(0xfff6e8, 0x8a7a66, 0.85))
   const key = new THREE.DirectionalLight(0xfff1dd, 2.6)
   key.position.set(3.4, 5.6, 4.4)
@@ -389,8 +402,15 @@ export async function createPartViewer() {
     ro.observe(el)
     resize()
     const group = await buildDisplayPart(part, maxAniso)
-    if (disposed || my !== token || !group) return
-    if (current) scene.remove(current)
+    if (disposed || my !== token || !group) {
+      // Pièce devenue obsolète pendant le chargement (double-clic rapide) : on libère ses ressources.
+      if (group) disposePart(group)
+      return
+    }
+    if (current) {
+      scene.remove(current)
+      disposePart(current)
+    }
     current = normalizePart(group, scene)
     scene.add(current)
     needsRender = true
@@ -424,6 +444,14 @@ export async function createPartViewer() {
     io.disconnect()
     document.removeEventListener('visibilitychange', onVisibility)
     controls.dispose()
+    if (current) {
+      scene.remove(current)
+      disposePart(current)
+      current = null
+    }
+    scene.userData.env?.dispose()
+    scene.userData.ground?.geometry?.dispose?.()
+    scene.userData.ground?.material?.dispose?.()
     try {
       renderer.dispose()
       renderer.forceContextLoss()
@@ -470,5 +498,6 @@ export async function renderPartThumbnail(part, size = 320) {
   renderer.render(scene, camera)
   const url = renderer.domElement.toDataURL('image/webp', 0.92)
   scene.remove(root)
+  disposePart(root)
   return url
 }

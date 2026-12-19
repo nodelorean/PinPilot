@@ -1,7 +1,6 @@
 /* ==========================================================================
-   PinPilot v3 — « Banc d'atelier »
-   Papier clair tramé, encre sapin, cuivre, jaune signal.
-   Bricolage Grotesque (titres) · Plus Jakarta Sans (texte) · JetBrains Mono (data)
+   PinPilot — base « Banc d'atelier » (thème clair d'origine, masqué par le thème sombre permanent).
+   Plus Jakarta Sans (titres et texte) · JetBrains Mono (données)
    ========================================================================== */
 
 :root {
@@ -63,7 +62,7 @@
 
   --font-sans: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  --font-display: "Bricolage Grotesque Variable", "Plus Jakarta Sans Variable", system-ui, sans-serif;
+  --font-display: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, sans-serif;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -8798,43 +8797,6 @@ h3 {
   font-size: 0.84rem;
 }
 
-.theme-toggle {
-  position: relative;
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 42px;
-  height: 42px;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 13px;
-  background: var(--toggle-bg);
-  color: var(--ink);
-  cursor: pointer;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 10px 22px -16px rgba(16, 28, 22, 0.5);
-  transition: transform 0.25s var(--ease), border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
-}
-
-.theme-toggle:hover {
-  transform: translateY(-1px);
-  border-color: var(--copper);
-  color: var(--copper-dark);
-}
-
-.theme-toggle:active {
-  transform: scale(0.96);
-}
-
-.theme-toggle__icon {
-  display: grid;
-  place-items: center;
-}
-
-.theme-toggle__icon svg {
-  width: 18px;
-  height: 18px;
-}
-
 /* — Titres de section : filet cuivre vertical, plus éditorial que le point — */
 .section-head__title {
   gap: 14px;
@@ -9090,13 +9052,6 @@ h3 {
     width: 100%;
   }
 
-  .theme-toggle {
-    order: 2;
-    width: 38px;
-    height: 38px;
-    margin-left: auto;
-    border-radius: 11px;
-  }
 }
 
 @media (max-width: 560px) {
@@ -9199,16 +9154,6 @@ html[data-theme="dark"] .tab.is-active:hover {
 html[data-theme="dark"] .tab.is-active .tab__badge {
   background: #14201b;
   color: #f2b94a;
-}
-
-html[data-theme="dark"] .theme-toggle {
-  background: rgba(21, 35, 29, 0.9);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 22px -16px rgba(0, 0, 0, 0.8);
-}
-
-html[data-theme="dark"] .theme-toggle:hover {
-  border-color: var(--signal);
-  color: var(--signal);
 }
 
 /* — Héros — */
@@ -10399,14 +10344,6 @@ html[data-theme="dark"] .tabs__indicator {
 
 .tab:hover .tab__icon {
   transform: translateY(-1px) scale(1.07);
-}
-
-.theme-toggle__icon {
-  transition: transform 0.45s var(--ease);
-}
-
-.theme-toggle:hover .theme-toggle__icon {
-  transform: rotate(-16deg);
 }
 
 /* — Panneaux et cartes : papier glacé, tranche nette, ombre en deux couches — */

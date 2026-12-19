@@ -4,8 +4,8 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { loadModel, preloadModels } from './modelcache.js'
+import { loadModel, normalizeModel, preloadModels } from './modelcache.js'
+import { createStudioEnvironment, preloadStudioEnvironment, MODEL_ENV_INTENSITY, ENV_INTENSITY } from './env-hdri.js'
 import { buildDht, buildHcsr, buildLed, buildPot, buildResistor } from './parts3d.js'
 import { rng } from './parts3d-common.js'
 import { tableTexture, tableTextureDark } from './table-texture.js'
@@ -53,6 +53,7 @@ function sharedTexture(key, make) {
 // Appelé pendant un temps mort : les modèles GLB sont déjà en cache à l'ouverture du guide.
 export function preloadScene() {
   preloadModels(['arduino', 'breadboard', 'lcd', 'leds'])
+  preloadStudioEnvironment()
 }
 
 // Détecte un WebGL logiciel (SwiftShader, llvmpipe…) pour alléger la scène.
@@ -541,6 +542,7 @@ function prepareModel(group, maxAniso) {
     const mats = Array.isArray(o.material) ? o.material : [o.material]
     for (const m of mats) {
       if (!m) continue
+      if ('envMapIntensity' in m) m.envMapIntensity = MODEL_ENV_INTENSITY
       for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
         const t = m[k]
         if (t && 'anisotropy' in t) t.anisotropy = maxAniso
@@ -551,10 +553,9 @@ function prepareModel(group, maxAniso) {
 
 async function buildRealArduino(maxAniso) {
   const model = await loadModel('arduino')
-  model.scale.setScalar(50) // modèle en mètres : 1 unité = 2 cm
-  model.position.set(ARDUINO.x, 0, ARDUINO.z)
-  const g = new THREE.Group()
-  g.add(model)
+  // Normalisation Box3 : largeur 3,43 unités (modèle en mètres : 1 unité = 2 cm), centre XZ sur ARDUINO, base à y = 0.
+  const g = normalizeModel(model, { target: 3.43, mode: 'width', center: true, sitOnGround: true })
+  g.position.set(ARDUINO.x, 0, ARDUINO.z)
   prepareModel(g, maxAniso)
   // PCB redessiné en 2048 px (l'original 1024 du GLB est flou quand on zoome sur la carte).
   const pcbTex = sharedTexture('arduinoPcb', arduinoPcbTexture)
@@ -580,14 +581,11 @@ async function buildRealLCD(maxAniso) {
   pivot.add(inner)
   pivot.rotation.z = Math.PI
   // Rotation combinée : (x, y, z) → (−x, z, y). L'écran regarde vers +Z, les broches sont en bas.
-  const box = new THREE.Box3().setFromObject(pivot)
-  const size = box.getSize(new THREE.Vector3())
-  pivot.scale.setScalar(4.0 / size.x)
-  const fitted = new THREE.Box3().setFromObject(pivot)
-  const center = fitted.getCenter(new THREE.Vector3())
-  pivot.position.set(LCD_CENTER.x - center.x, LCD_CENTER.y - center.y, LCD_CENTER.z - center.z)
+  // Normalisation par Box3 : l'écran fait 4 unités de large, son centre est placé sur LCD_CENTER.
+  const normalized = normalizeModel(pivot, { target: 4.0, mode: 'width', center: true })
   const g = new THREE.Group()
-  g.add(pivot)
+  g.position.set(LCD_CENTER.x, LCD_CENTER.y, LCD_CENTER.z)
+  g.add(normalized)
   prepareModel(g, maxAniso)
   return g
 }
@@ -610,11 +608,11 @@ async function buildRealBreadboard(bbTex, maxAniso) {
     mat.needsUpdate = true
     g.add(m)
   }
-  // Même emprise que la plaque procédurale ; épaisseur ramenée à 0,22 pour garder les fils alignés.
-  g.scale.set(50, 0.22 / 0.009, 50)
-  g.position.set(BB.x, 0, BB.z)
-  prepareModel(g, maxAniso)
-  return g
+  // Normalisation Box3 : même emprise que la plaque procédurale (8,25 × 2,75) ; épaisseur 0,22 pour garder les fils alignés.
+  const fitted = normalizeModel(g, { target: { width: 8.25, height: 0.22, depth: 2.75 }, sitOnGround: true })
+  fitted.position.set(BB.x, 0, BB.z)
+  prepareModel(fitted, maxAniso)
+  return fitted
 }
 
 // LED réelles (through-hole-leds.glb) : la lentille de chaque couleur est recentrée, puis posée sur deux pattes en étain.
@@ -989,15 +987,8 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   controls.autoRotateSpeed = 1.35
   controls.target.set(...VIEWS.hero.target)
 
-  // Environnement et lumières : identiques sur GPU et en rendu logiciel.
-  try {
-    const pmrem = new THREE.PMREMGenerator(renderer)
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
-    scene.environmentIntensity = 0.85
-    pmrem.dispose()
-  } catch {
-    /* environnement facultatif */
-  }
+  // Environnement PBR : HDRI studio (RGBELoader + PMREMGenerator) avec repli immédiat, identique GPU / rendu logiciel.
+  const env = createStudioEnvironment(renderer, scene, { intensity: ENV_INTENSITY.guide })
   const hemi = new THREE.HemisphereLight(0xfff6e8, 0x9a8a76, 0.62)
   scene.add(hemi)
   const key = new THREE.DirectionalLight(0xfff0dc, 2.5)
@@ -1352,7 +1343,7 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
     fill.intensity = tune.fill
     rim.intensity = tune.rim
     rim.color.setHex(tune.rimColor)
-    scene.environmentIntensity = tune.env
+    env.setIntensity(tune.env)
     renderer.toneMappingExposure = tune.exposure
     dirty = true
     schedule()
@@ -1917,6 +1908,7 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
     document.removeEventListener('visibilitychange', onVisibility)
     window.removeEventListener('pinpilot:themechange', onThemeChange)
     controls.dispose()
+    env.dispose()
     for (const p of Object.values(parts)) disposeObject(p, true)
     disposeObject(lcdScreen, true)
     for (const c of callouts) c.el.remove()

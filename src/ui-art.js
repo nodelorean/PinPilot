@@ -48,8 +48,6 @@ export const icons = {
   qr: ic('<rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><rect x="6.4" y="6.4" width="2.2" height="2.2" rx="0.5" fill="currentColor" stroke="none"/><rect x="15.4" y="6.4" width="2.2" height="2.2" rx="0.5" fill="currentColor" stroke="none"/><rect x="6.4" y="15.4" width="2.2" height="2.2" rx="0.5" fill="currentColor" stroke="none"/><path d="M14 14h2.6v2.6H14zM18 18h2v2h-2zM18 14h2v1.6h-2zM14 18h1.6v2H14z"/>'),
   chat: ic('<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h11A2.5 2.5 0 0 1 20 7.5v6a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 3.5V16A2.5 2.5 0 0 1 4 13.5v-6Z"/><path d="M8.5 8.7h7M8.5 11.7h4.5"/>'),
   send: ic('<path d="M21 3L10.5 13.5M21 3l-6.5 18-4-7.5L3 9.5 21 3Z"/>'),
-  moon: ic('<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/>'),
-  sun: ic('<circle cx="12" cy="12" r="4"/><path d="M12 2.6v2.1M12 19.3v2.1M4.9 4.9l1.5 1.5M17.6 17.6l1.5 1.5M2.6 12h2.1M19.3 12h2.1M4.9 19.1l1.5-1.5M17.6 6.4l1.5-1.5"/>'),
 }
 
 // Petite scène isométrique décorative : secours si la 3D ne démarre pas.

@@ -3,8 +3,8 @@
 // de parts3d.js, fils par étape, montage progressif, animation de branchement et caméras.
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { loadModel } from './modelcache.js'
+import { loadModel, normalizeModel } from './modelcache.js'
+import { createStudioEnvironment, MODEL_ENV_INTENSITY, ENV_INTENSITY } from './env-hdri.js'
 import { buildPart } from './parts3d.js'
 import { rng } from './parts3d-common.js'
 import { tableTexture, tableTextureDark } from './table-texture.js'
@@ -155,6 +155,20 @@ function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch])
 }
 
+// Libère un modèle GLB arrivé après la fermeture de la scène (course au démontage).
+function disposeModel(model) {
+  model.traverse((o) => {
+    if (!o.isMesh) return
+    o.geometry?.dispose?.()
+    const mats = Array.isArray(o.material) ? o.material : [o.material]
+    for (const m of mats) {
+      if (!m) continue
+      for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) m[k]?.dispose?.()
+      m.dispose?.()
+    }
+  })
+}
+
 // Matériaux des modèles GLB (créés à chaque chargement) : libérables à la fermeture de la scène.
 function markLocalMaterials(group) {
   group.traverse((o) => {
@@ -172,6 +186,7 @@ function prepareModel(root, maxAniso) {
     const mats = Array.isArray(o.material) ? o.material : [o.material]
     for (const m of mats) {
       if (!m) continue
+      if ('envMapIntensity' in m) m.envMapIntensity = MODEL_ENV_INTENSITY
       for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
         const t = m[k]
         if (t && 'anisotropy' in t) t.anisotropy = maxAniso
@@ -307,15 +322,8 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
   controls.autoRotateSpeed = 1.35
   controls.target.set(...VIEWS.hero.target)
 
-  // Environnement et lumières : mêmes réglages que la scène station-météo.
-  try {
-    const pmrem = new THREE.PMREMGenerator(renderer)
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
-    scene.environmentIntensity = 0.85
-    pmrem.dispose()
-  } catch {
-    /* environnement facultatif */
-  }
+  // Environnement PBR : HDRI studio (RGBELoader + PMREMGenerator) avec repli immédiat, mêmes réglages que la scène station-météo.
+  const env = createStudioEnvironment(renderer, scene, { intensity: ENV_INTENSITY.guide })
   const hemi = new THREE.HemisphereLight(0xfff6e8, 0x9a8a76, 0.62)
   scene.add(hemi)
   const key = new THREE.DirectionalLight(0xfff0dc, 2.5)
@@ -442,7 +450,23 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
 
   // Modèles réels (Arduino et breadboard) en remplacement des replis procéduraux.
   function replaceGroupChildren(group, child) {
-    while (group.children.length) group.remove(group.children[0])
+    while (group.children.length) {
+      const old = group.children[0]
+      group.remove(old)
+      // Libère la géométrie du repli et ses matériaux locaux (les matériaux partagés sont conservés).
+      old.traverse((o) => {
+        if (!o.isMesh) return
+        o.geometry?.dispose?.()
+        const mats = Array.isArray(o.material) ? o.material : [o.material]
+        for (const m of mats) {
+          if (!m || !m.userData?.local) continue
+          for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
+            if (m[k] && !SHARED_TEXTURE_SET.has(m[k])) m[k].dispose?.()
+          }
+          m.dispose?.()
+        }
+      })
+    }
     group.add(child)
     if (wireframe) {
       child.traverse((o) => {
@@ -459,17 +483,24 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
   let disposed = false
   loadModel('arduino')
     .then((model) => {
-      if (disposed) return
-      model.scale.setScalar(50)
-      prepareModel(model, maxAniso)
-      markLocalMaterials(model)
-      replaceGroupChildren(arduinoGroup, model)
+      if (disposed) {
+        disposeModel(model)
+        return
+      }
+      // Normalisation Box3 : largeur 3,43 unités, centre XZ et base à y = 0 (même échelle que le guide station).
+      const fitted = normalizeModel(model, { target: 3.43, mode: 'width', center: true, sitOnGround: true })
+      prepareModel(fitted, maxAniso)
+      markLocalMaterials(fitted)
+      replaceGroupChildren(arduinoGroup, fitted)
     })
     .catch(() => {})
 
   loadModel('breadboard')
     .then((model) => {
-      if (disposed) return
+      if (disposed) {
+        disposeModel(model)
+        return
+      }
       const plate = new THREE.Group()
       const bbTex = sharedTexture('breadboard', breadboardTexture)
       bbTex.anisotropy = maxAniso
@@ -487,10 +518,11 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
         plate.add(o)
       }
       if (!plate.children.length) return
-      plate.scale.set(50, 0.22 / 0.009, 50)
-      prepareModel(plate, maxAniso)
-      markLocalMaterials(plate)
-      replaceGroupChildren(breadboardGroup, plate)
+      // Normalisation Box3 : emprise 8,25 × 2,75 et épaisseur 0,22 (fils alignés sur la surface).
+      const fitted = normalizeModel(plate, { target: { width: 8.25, height: 0.22, depth: 2.75 }, sitOnGround: true })
+      prepareModel(fitted, maxAniso)
+      markLocalMaterials(fitted)
+      replaceGroupChildren(breadboardGroup, fitted)
     })
     .catch(() => {})
 
@@ -707,7 +739,7 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
     fill.intensity = tune.fill
     rim.intensity = tune.rim
     rim.color.setHex(tune.rimColor)
-    scene.environmentIntensity = tune.env
+    env.setIntensity(tune.env)
     renderer.toneMappingExposure = tune.exposure
     dirty = true
     schedule()
@@ -1270,6 +1302,7 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
     document.removeEventListener('visibilitychange', onVisibility)
     window.removeEventListener('pinpilot:themechange', onThemeChange)
     controls.dispose()
+    env.dispose()
     scene.traverse((obj) => {
       if (!obj.isMesh) return
       if (!obj.geometry?.userData?.shared) obj.geometry?.dispose?.()
