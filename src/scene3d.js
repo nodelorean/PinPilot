@@ -774,9 +774,11 @@ function buildWires(software, si) {
   // Départ d'une broche du LCD : on descend devant l'écran puis on passe sous la carte (y < 0,45).
   const under = (p, xRail, zRail) => route(p, [[p[0], 0.3, -0.1], [xRail, 0.26, -0.62]], [xRail, 0.24, zRail])
 
-  // Alimentation de la breadboard : 5 V puis GND
-  add('alim-5v', 'red', route(P5V, [[P5V[0], 0.86, P5V[2]], [P5V[0] + 0.12, 0.98, 1.6], [-3.9, 0.82, 1.88], [-3.3, 0.62, 1.86], [-3.02, 0.56, 0.3], [-3.02, 0.5, -1.32], [-2.2, 0.5, -1.2]], [colX(0), 0.24, RAIL.topPlus]))
-  add('alim-gnd', 'black', route(PGND, [[PGND[0], 0.84, PGND[2]], [PGND[0] + 0.1, 0.95, 1.6], [-3.95, 0.78, 1.8], [-3.46, 0.52, 1.74], [-3.2, 0.46, 0.3], [-3.2, 0.42, -1.24], [-2.2, 0.44, -1.08]], [colX(0), 0.24, RAIL.topMinus]))
+  // Alimentation de la breadboard : 5 V puis GND.
+  // Les deux fils sortent par l'avant de l'Arduino, contournent son bord droit sans le toucher,
+  // puis longent la marge gauche de la breadboard (entre la carte et le potentiomètre) jusqu'aux rails.
+  add('alim-5v', 'red', route(P5V, [[P5V[0], 0.86, P5V[2]], [P5V[0] + 0.05, 0.98, 1.64], [-3.85, 0.94, 2.0], [-3.08, 0.88, 1.96], [-2.74, 0.82, 1.82], [-2.74, 0.72, 1.25], [-2.74, 0.66, 0.15], [-2.74, 0.6, -0.9], [-2.74, 0.56, -1.34], [colX(0), 0.5, -1.26]], [colX(0), 0.24, RAIL.topPlus]))
+  add('alim-gnd', 'black', route(PGND, [[PGND[0], 0.86, PGND[2]], [PGND[0] + 0.04, 1.0, 1.62], [-3.9, 1.02, 1.82], [-3.1, 0.94, 1.8], [-2.57, 0.84, 1.7], [-2.57, 0.72, 1.2], [-2.57, 0.66, 0.15], [-2.57, 0.6, -0.85], [-2.57, 0.56, -1.28], [colX(0), 0.5, -1.14]], [colX(0), 0.24, RAIL.topMinus]))
 
   // Écran LCD : alimentation, contraste et rétroéclairage
   add('lcd-alim', 'black', under(lcdPin(1), colX(14), RAIL.topMinus))
