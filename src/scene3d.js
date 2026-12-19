@@ -9,6 +9,8 @@ import { loadModel, preloadModels } from './modelcache.js'
 import { buildDht, buildHcsr, buildLed, buildPot, buildResistor } from './parts3d.js'
 import { rng } from './parts3d-common.js'
 import { tableTexture, tableTextureDark } from './table-texture.js'
+import { wireEndGeometry } from './wire-geo.js'
+import { createSceneQuality } from './scene-quality.js'
 
 const BB = { x: 1.4, z: 0.2 }
 const ARDUINO = { x: -4.55, z: 0.2 }
@@ -695,7 +697,7 @@ function buildWire(colorHex, points, stepIndex, software) {
   const pts = plugBreadboard(points)
   const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.5)
   const segs = Math.max(software ? 18 : 26, Math.round(curve.getLength() * 8))
-  const geo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS, software ? 8 : 12, false)
+  const geo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS, software ? 8 : 10, false)
   const material = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.3, metalness: 0.05, transparent: true, opacity: 1 })
   const group = new THREE.Group()
   const tube = new THREE.Mesh(geo, material)
@@ -712,7 +714,7 @@ function buildWire(colorHex, points, stepIndex, software) {
     depthWrite: false,
     toneMapped: false,
   })
-  const glowGeo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS + 0.042, software ? 6 : 8, false)
+  const glowGeo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS + 0.042, software ? 5 : 7, false)
   const glow = new THREE.Mesh(glowGeo, glowMat)
   glow.visible = false
   glow.renderOrder = 2
@@ -720,21 +722,18 @@ function buildWire(colorHex, points, stepIndex, software) {
   group.add(glow)
 
   // Embouts : manchon de connecteur et pastille à chaque bout, pour bien voir où le fil se branche.
-  const capGeo = new THREE.SphereGeometry(0.062, software ? 10 : 14, software ? 8 : 10)
-  const sleeveGeo = new THREE.CylinderGeometry(0.068, 0.068, 0.19, software ? 8 : 12, 1)
+  const endGeo = wireEndGeometry(software)
   const up = new THREE.Vector3(0, 1, 0)
   const endPartsOf = (atStart) => {
     const p = atStart ? pts[0] : pts[pts.length - 1]
     const dir = curve.getTangentAt(atStart ? 0 : 1).normalize()
     if (!atStart) dir.negate()
-    const cap = new THREE.Mesh(capGeo, material)
-    cap.position.set(...p)
-    const sleeve = new THREE.Mesh(sleeveGeo, material)
-    sleeve.position.set(...p).addScaledVector(dir, 0.095)
-    sleeve.quaternion.setFromUnitVectors(up, dir)
-    sleeve.castShadow = true
-    group.add(cap, sleeve)
-    return [cap, sleeve]
+    const conn = new THREE.Mesh(endGeo, material)
+    conn.position.set(...p)
+    conn.quaternion.setFromUnitVectors(up, dir)
+    conn.castShadow = true
+    group.add(conn)
+    return [conn]
   }
   const startParts = endPartsOf(true)
   const endParts = endPartsOf(false)
@@ -933,8 +932,9 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   // mais résolution réduite pendant les mouvements puis affinée dès que la caméra se pose.
   const software = gpu.lowPower
   const dpr = window.devicePixelRatio || 1
-  // Légère super-résolution pour des bords nets (1,5 à 2×).
-  const fullRatio = Math.min(2, Math.max(1.5, dpr * 1.5))
+  // Légère super-résolution pour des bords nets (1,4 à 2×). En rendu logiciel : 1,5× au repos,
+  // 1× pendant les mouvements (qualité adaptative ci-dessous).
+  const fullRatio = software ? 1.5 : Math.min(2, Math.max(1.4, dpr * 1.3))
 
   // Plusieurs tentatives : certains pilotes refusent antialias ou high-performance.
   let renderer = null
@@ -954,8 +954,7 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   }
   if (!renderer) return null
 
-  let ratio = software ? 1 : fullRatio
-  renderer.setPixelRatio(ratio)
+  renderer.setPixelRatio(fullRatio)
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFShadowMap
   renderer.shadowMap.autoUpdate = false
@@ -1362,29 +1361,20 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   window.addEventListener('pinpilot:themechange', onThemeChange)
   applyThemeColors()
 
-  // En rendu logiciel : résolution 1× pendant un mouvement, pleine résolution une fois la caméra posée.
-  let hiTimer = 0
-  function setRatio(next) {
-    if (next === ratio) return
-    ratio = next
-    renderer.setPixelRatio(ratio)
-    const w = container.clientWidth
-    const h = container.clientHeight
-    if (w && h) renderer.setSize(w, h, false)
-    dirty = true
-    schedule()
-  }
-  function motionStart() {
-    if (!software) return
-    if (hiTimer) {
-      window.clearTimeout(hiTimer)
-      hiTimer = 0
-    }
-    setRatio(1)
-  }
+  // Qualité adaptative partagée : pleine netteté à l'arrêt, baisse pendant les mouvements lents.
+  const quality = createSceneQuality({
+    renderer,
+    container,
+    fullRatio,
+    isDisposed: () => disposed,
+    onChange: () => {
+      dirty = true
+      schedule()
+    },
+  })
 
   function animateCamera(view, dur = 0.9) {
-    motionStart()
+    quality.noteMotion()
     camAnim = {
       fromPos: camera.position.clone(),
       toPos: new THREE.Vector3(...view.pos),
@@ -1398,7 +1388,7 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   controls.addEventListener('start', () => {
     camAnim = null
     if (wiring) cancelWiring()
-    motionStart()
+    quality.noteMotion()
   })
   controls.addEventListener('change', schedule)
 
@@ -1581,7 +1571,7 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
     cancelWireIn()
     if (wiring) cancelWiring()
     camAnim = null
-    motionStart()
+    quality.noteMotion()
     const main = list[0]
     const stepId = steps[currentStep] ? steps[currentStep].id : ''
     const home = STEP_VIEWS[stepId] || VIEWS.hero
@@ -1637,7 +1627,7 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
       if (k >= 1) {
         a.phase = 'dwell'
         a.t = 0
-        motionStart()
+        quality.noteMotion()
       }
     } else if (a.phase === 'dwell') {
       // Temps d'arrêt sur la broche de départ : l'anneau et la pointe pulsent sur le point exact.
@@ -1748,10 +1738,12 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   }
 
   const proj = new THREE.Vector3()
+  let viewW = 0
+  let viewH = 0
   function updateCallouts() {
     if (!calloutsVisible) return
-    const w = container.clientWidth
-    const h = container.clientHeight
+    const w = viewW || container.clientWidth
+    const h = viewH || container.clientHeight
     const stepId = steps[currentStep] ? steps[currentStep].id : ''
     for (const c of callouts) {
       if (c.step !== stepId) continue
@@ -1804,29 +1796,28 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
       renderer.shadowMap.needsUpdate = true
     }
     const busy = animating || moved || pop.active
-    if (software && busy && ratio !== 1) setRatio(1)
+    let renderCost = 0
     if (needsRender) {
+      quality.noteMotion()
+      const t0 = performance.now()
       renderer.render(scene, camera)
+      renderCost = (performance.now() - t0) / 1000
       updateCallouts()
       if (!firstFrame) {
         firstFrame = true
         if (onFirstFrame) onFirstFrame()
       }
     }
+    quality.sample(rawDt, renderCost, busy, needsRender)
     if (busy) schedule()
-    else if (software && ratio !== fullRatio && !hiTimer) {
-      // Image fixe : on repasse en pleine résolution dès que la caméra s'est posée.
-      hiTimer = window.setTimeout(() => {
-        hiTimer = 0
-        if (!disposed) setRatio(fullRatio)
-      }, 140)
-    }
   }
 
   function resize() {
     const w = container.clientWidth
     const h = container.clientHeight
     if (!w || !h) return
+    viewW = w
+    viewH = h
     renderer.setSize(w, h, false)
     camera.aspect = w / h
     // Garde le montage entier visible sur les écrans étroits
@@ -1920,7 +1911,7 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   function dispose() {
     disposed = true
     cancelAnimationFrame(raf)
-    if (hiTimer) window.clearTimeout(hiTimer)
+    quality.dispose()
     ro.disconnect()
     io.disconnect()
     document.removeEventListener('visibilitychange', onVisibility)

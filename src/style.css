@@ -10867,3 +10867,47 @@ html[data-theme="dark"] .step-dot.is-current::after {
 }
 
 /* — Mouvement réduit : les boucles restent douces (opacité, transform), sans déplacement de page — */
+
+/* ==========================================================================
+   Refonte visuelle v6.1 — Corrections : scène 3D contenue dans sa colonne,
+   statistiques de la carte vedette centrées.
+   ========================================================================== */
+
+/* — Colonne 3D : le panneau collant s'arrête avant la carte de code — */
+.guide-stage-col {
+  min-width: 0;
+  align-self: stretch;
+}
+
+@media (max-width: 1080px) {
+  .guide-stage-col {
+    align-self: start;
+  }
+}
+
+/* — Carte vedette : les quatre statistiques occupent la bande et sont centrées — */
+@media (min-width: 561px) {
+  .project-card--featured .project-card__meta {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0;
+    align-items: start;
+  }
+
+  .project-card--featured .project-card__meta > div {
+    margin: 0;
+    padding: 0 8px;
+    border-right: 1px solid rgba(251, 247, 236, 0.12);
+    text-align: center;
+  }
+
+  .project-card--featured .project-card__meta > div:last-child {
+    border-right: 0;
+  }
+}
+
+@media (min-width: 561px) and (max-width: 700px) {
+  .project-card--featured .project-card__meta > div {
+    padding: 0 4px;
+  }
+}

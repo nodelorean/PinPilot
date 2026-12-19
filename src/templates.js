@@ -669,7 +669,7 @@ export function guideShellTemplate(guide) {
       <div id="guide-progress"></div>
       <div id="guide-stepbar"></div>
       <div class="guide-grid">
-        ${viewportTemplate(guide)}
+        <div class="guide-stage-col">${viewportTemplate(guide)}</div>
         <div class="step-mount" id="step-mount"></div>
         ${codeCardTemplate(guide)}
       </div>
