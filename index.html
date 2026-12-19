@@ -7,24 +7,37 @@
       name="description"
       content="PinPilot : l'atelier de montage électronique sans soudure. Ton inventaire, des idées de projets et un guide de câblage 3D étape par étape."
     />
-    <meta name="theme-color" content="#F2EEE4" />
+    <meta name="theme-color" content="#000000" />
     <script>
-      // Applique le thème avant le premier rendu pour éviter tout flash clair en mode sombre.
+      // Thème « luxe sombre » permanent + intro : décidé avant le premier rendu (zéro flash).
+      // Anti-répétition : si la dernière visite date de moins de 60 000 ms, l'intro est masquée.
       (function () {
+        var root = document.documentElement
         try {
-          var saved = localStorage.getItem('pinpilot_theme')
-          var theme = saved === 'light' || saved === 'dark' ? saved : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
-          document.documentElement.setAttribute('data-theme', theme)
-          document.documentElement.style.colorScheme = theme
-          var meta = document.querySelector('meta[name="theme-color"]')
-          if (meta) meta.setAttribute('content', theme === 'dark' ? '#0b1310' : '#F2EEE4')
+          root.setAttribute('data-theme', 'dark')
+          root.style.colorScheme = 'dark'
+        } catch (e) {}
+        try {
+          var KEY = 'pinpilot_last_visit'
+          var now = Date.now()
+          var last = Number(localStorage.getItem(KEY)) || 0
+          if (now - last < 60000) root.classList.add('intro-skip')
+          else root.classList.add('intro-open')
+          localStorage.setItem(KEY, String(now))
         } catch (e) {}
       })()
     </script>
     <title>PinPilot — Atelier de montage électronique 3D</title>
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Crect x='1' y='1' width='42' height='42' rx='13' fill='%23C2532A'/%3E%3Cpath d='M12 30c0-7 5-7 10-7s10 0 10-8' fill='none' stroke='%23FFFAF3' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='12' cy='31' r='4' fill='%2314201B'/%3E%3Ccircle cx='32' cy='13' r='3.6' fill='%23FFFAF3'/%3E%3C/svg%3E" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Crect x='1' y='1' width='42' height='42' rx='13' fill='%23E87A3E'/%3E%3Cpath d='M12 30c0-7 5-7 10-7s10 0 10-8' fill='none' stroke='%23140B07' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='12' cy='31' r='4' fill='%23140B07'/%3E%3Ccircle cx='32' cy='13' r='3.6' fill='%23140B07'/%3E%3C/svg%3E" />
   </head>
   <body>
+    <div class="intro" id="intro" role="dialog" aria-modal="true" aria-label="Introduction PinPilot">
+      <video class="intro__video" id="intro-video" src="/intro.mp4" autoplay muted playsinline preload="auto" disablepictureinpicture tabindex="-1" aria-hidden="true"></video>
+      <div class="intro__scrim" aria-hidden="true"></div>
+      <button class="intro__skip" id="intro-skip" type="button">Passer</button>
+      <button class="intro__cta" id="intro-cta" type="button" tabindex="-1"><span>Entrer sur le site</span></button>
+    </div>
+
     <a class="skip-link" href="#main">Aller au contenu</a>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -69,9 +82,6 @@
             <span class="tab__badge" id="nav-progress-badge">0/33</span>
           </button>
         </nav>
-        <button class="theme-toggle" id="theme-toggle" type="button" data-action="toggle-theme" aria-label="Activer le mode sombre" aria-pressed="false" title="Passer en mode sombre">
-          <span class="theme-toggle__icon" id="theme-toggle-icon" aria-hidden="true"></span>
-        </button>
         </div>
       </div>
     </header>

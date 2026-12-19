@@ -1,11 +1,19 @@
 // Logo, icônes d'interface et illustration de secours pour la vue 3D.
 
 export const logoMark = `<svg viewBox="0 0 44 44" aria-hidden="true" focusable="false">
-  <rect x="1" y="1" width="42" height="42" rx="13" fill="#C2532A"/>
-  <path d="M12 30c0-7 5-7 10-7s10 0 10-8" fill="none" stroke="#FFFAF3" stroke-width="2.6" stroke-linecap="round"/>
-  <circle cx="12" cy="31" r="4" fill="#14201B"/>
-  <circle cx="32" cy="13" r="3.6" fill="#FFFAF3"/>
-  <circle cx="22" cy="23" r="2" fill="#14201B"/>
+  <defs>
+    <linearGradient id="pp-logo" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F6A16C"/>
+      <stop offset="0.5" stop-color="#E87A3E"/>
+      <stop offset="1" stop-color="#BF5A26"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="42" height="42" rx="13" fill="url(#pp-logo)"/>
+  <rect x="1.6" y="1.6" width="40.8" height="40.8" rx="12.4" fill="none" stroke="rgba(255,255,255,0.4)" stroke-width="1.2"/>
+  <path d="M12 30c0-7 5-7 10-7s10 0 10-8" fill="none" stroke="#180C06" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="12" cy="31" r="4" fill="#180C06"/>
+  <circle cx="32" cy="13" r="3.6" fill="#180C06"/>
+  <circle cx="22" cy="23" r="2" fill="#180C06"/>
 </svg>`
 
 const ic = (paths) =>

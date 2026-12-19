@@ -1,7 +1,8 @@
 import '@fontsource-variable/plus-jakarta-sans'
-import '@fontsource-variable/bricolage-grotesque'
 import '@fontsource-variable/jetbrains-mono'
 import './style.css'
+import './luxury.css'
+import './intro.js'
 import {
   parts,
   extraParts,
@@ -1382,7 +1383,6 @@ document.addEventListener('click', (event) => {
       if (hint) hint.textContent = actionEl.title
       refreshKitsAndProjects()
     }
-    else if (action === 'toggle-theme') toggleTheme()
     else if (action === 'launch-guide' || action === 'resume-guide') switchTab('guide')
     else if (action === 'open-project-guide') selectGuide(actionEl.dataset.project)
     else if (action === 'open-project-apercu') openProjectApercu(actionEl.dataset.project)
@@ -1589,60 +1589,7 @@ setIcon('#chat-send-icon', 'send')
 $$('.tab__icon').forEach((el) => {
   el.innerHTML = icons[el.dataset.icon] || ''
 })
-/* ---------- Thème clair / sombre ---------- */
-
-const THEME_KEY = 'pinpilot_theme'
-function currentTheme() {
-  return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light'
-}
-function applyTheme(theme, { persist = true } = {}) {
-  const next = theme === 'dark' ? 'dark' : 'light'
-  const root = document.documentElement
-  const changed = root.getAttribute('data-theme') !== next
-  // Ne réécrit l'attribut que s'il change : au démarrage, le script inline l'a déjà posé.
-  if (changed) {
-    root.setAttribute('data-theme', next)
-    root.style.colorScheme = next
-  }
-  if (persist) {
-    try {
-      localStorage.setItem(THEME_KEY, next)
-    } catch {
-      /* stockage indisponible : le thème reste actif pour la session */
-    }
-  }
-  const meta = document.querySelector('meta[name="theme-color"]')
-  if (meta) meta.setAttribute('content', next === 'dark' ? '#0b1310' : '#F2EEE4')
-  const btn = $('#theme-toggle')
-  if (btn) {
-    const dark = next === 'dark'
-    btn.setAttribute('aria-pressed', String(dark))
-    btn.setAttribute('aria-label', dark ? 'Activer le mode clair' : 'Activer le mode sombre')
-    btn.title = dark ? 'Passer en mode clair' : 'Passer en mode sombre'
-  }
-  setIcon('#theme-toggle-icon', next === 'dark' ? 'sun' : 'moon')
-  // Les scènes 3D écoutent cet événement pour adapter leur fond, leur brouillard et leur tapis.
-  if (changed) window.dispatchEvent(new CustomEvent('pinpilot:themechange', { detail: { theme: next } }))
-}
-function toggleTheme() {
-  applyTheme(currentTheme() === 'dark' ? 'light' : 'dark')
-}
-applyTheme(currentTheme(), { persist: false })
-try {
-  const scheme = window.matchMedia('(prefers-color-scheme: dark)')
-  const onScheme = (event) => {
-    let saved = null
-    try {
-      saved = localStorage.getItem(THEME_KEY)
-    } catch {
-      /* ignoré */
-    }
-    if (saved !== 'light' && saved !== 'dark') applyTheme(event.matches ? 'dark' : 'light', { persist: false })
-  }
-  if (scheme.addEventListener) scheme.addEventListener('change', onScheme)
-} catch {
-  /* matchMedia indisponible */
-}
+/* Le thème « luxe sombre » et la couleur de barre d'écran sont posés par le script inline de index.html. */
 
 const progressBadge = $('#nav-progress-badge')
 if (progressBadge) progressBadge.textContent = `${state.validated.size}/${activeGuide().steps.length}`
