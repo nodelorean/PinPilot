@@ -501,10 +501,9 @@ void loop() {
 }
 `
 
-// Partage par QR code : prêt dans le code, mais masqué tant que le site n'est pas en ligne.
-// Sur un serveur local, le QR pointerait vers 127.0.0.1, injoignable depuis un téléphone.
-// Passer à true une fois PinPilot hébergé : le bouton « Partager l’étape » réapparaît.
-export const shareStepEnabled = false
+// Partage par QR code : actif sur le site en ligne (https://pinpilot.nonocars13.workers.dev/).
+// Sur un serveur local, le lien pointerait vers 127.0.0.1 : la fenêtre de partage le signale.
+export const shareStepEnabled = true
 
 export const project = {
   id: 'station-meteo',

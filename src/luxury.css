@@ -2937,4 +2937,309 @@ html.low-power[data-theme="dark"] .banner:hover {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 
+/* ==========================================================================
+   v8.3 — Navigation à 3 onglets : Montages (accueil), Inventaire, Guide 3D
+   ========================================================================== */
+
+/* ---------- Accueil « Montages » : héros compact, guides visibles tout de suite ---------- */
+
+html[data-theme="dark"] .page--montages .banner {
+  margin-top: 20px;
+  padding: clamp(20px, 2.4vw, 30px) clamp(20px, 3.4vw, 44px) clamp(24px, 2.6vw, 34px);
+  row-gap: 16px;
+  column-gap: clamp(20px, 3.2vw, 42px);
+}
+
+@media (min-width: 961px) {
+  html[data-theme="dark"] .page--montages .banner {
+    grid-template-columns: minmax(0, 1.18fr) minmax(220px, 0.82fr);
+  }
+}
+
+html[data-theme="dark"] .page--montages .banner .eyebrow {
+  margin-bottom: 12px;
+}
+
+html[data-theme="dark"] .page--montages .banner h1 {
+  margin-bottom: 12px;
+  font-size: clamp(1.9rem, 3.3vw, 2.9rem);
+  line-height: 1;
+}
+
+html[data-theme="dark"] .page--montages .banner__lead {
+  font-size: 0.94rem;
+  line-height: 1.6;
+}
+
+html[data-theme="dark"] .page--montages .banner__cta {
+  padding: 13px 24px;
+  font-size: 0.88rem;
+}
+
+html[data-theme="dark"] .page--montages .hero-board {
+  max-width: 300px;
+}
+
+/* Barre « Vérifier une idée » : une seule ligne sur ordinateur */
+html[data-theme="dark"] .panel.idea-panel--bar {
+  display: grid;
+  grid-template-columns: minmax(170px, 230px) minmax(0, 1fr);
+  align-items: center;
+  gap: 10px 22px;
+  margin-top: 16px;
+  padding: 14px 20px;
+  border-radius: 22px;
+}
+
+.idea-bar__head h2 {
+  margin: 0 0 3px;
+  font-family: var(--font-display);
+  font-size: 1.12rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+  color: #f5f5f7;
+}
+
+.idea-bar__head p {
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.4;
+  color: #8e8e93;
+}
+
+.idea-bar__field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+html[data-theme="dark"] .idea-panel--bar textarea {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  height: 48px;
+  min-height: 48px;
+  padding: 12px 14px;
+  line-height: 1.45;
+  resize: none;
+}
+
+.idea-panel--bar .idea-actions {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  margin-top: 0;
+}
+
+.idea-panel--bar .idea-actions .btn {
+  flex: 0 0 auto;
+  padding: 12px 16px;
+  white-space: nowrap;
+}
+
+.idea-panel--bar .idea-result {
+  grid-column: 1 / -1;
+  margin-top: 2px;
+}
+
+.page--montages .section--catalog {
+  margin-top: 26px;
+}
+
+/* ---------- Onglet « Inventaire » : en-tête compact ---------- */
+
+.inventory-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px 24px;
+  flex-wrap: wrap;
+  margin-top: 24px;
+}
+
+.inventory-head__text {
+  min-width: 0;
+}
+
+.inventory-head .eyebrow {
+  margin-bottom: 10px;
+}
+
+.inventory-head h1 {
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  font-size: clamp(1.8rem, 3vw, 2.45rem);
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 1.02;
+  color: #f5f5f7;
+}
+
+.inventory-head h1 em {
+  font-style: normal;
+  background: linear-gradient(118deg, #ffb689 0%, #e87a3e 58%, #cf5f27 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+
+.inventory-head__lead {
+  margin: 0;
+  max-width: 62ch;
+  font-size: 0.9rem;
+  line-height: 1.6;
+  color: #a6a6ad;
+}
+
+.inventory-head__cta {
+  flex-shrink: 0;
+}
+
+.page--inventaire .section {
+  margin-top: 28px;
+}
+
+.page--inventaire .section--inventory {
+  margin-top: 22px;
+}
+
+/* ---------- Trois onglets : ajustements tablette et mobile ---------- */
+
+@media (max-width: 960px) {
+  html[data-theme="dark"] .page--montages .banner {
+    margin-top: 16px;
+    padding: 22px 20px 24px;
+    row-gap: 14px;
+    border-radius: 24px;
+  }
+
+  html[data-theme="dark"] .page--montages .banner h1 {
+    font-size: clamp(1.75rem, 6vw, 2.3rem);
+  }
+
+  html[data-theme="dark"] .page--montages .banner {
+    grid-template-areas:
+      "text"
+      "cta";
+  }
+
+  html[data-theme="dark"] .page--montages .banner__art {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  html[data-theme="dark"] .panel.idea-panel--bar {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding: 16px;
+  }
+
+  .idea-bar__field {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  html[data-theme="dark"] .idea-panel--bar textarea {
+    height: auto;
+    min-height: 68px;
+    resize: vertical;
+  }
+
+  .idea-panel--bar .idea-actions .btn {
+    flex: 1 1 auto;
+  }
+
+  .inventory-head {
+    margin-top: 18px;
+  }
+
+  /* En-tête du guide sur mobile : « Partager l’étape » et « Retour à l’inventaire » en icônes
+     pour laisser toute la place au sélecteur de montage. */
+  .guide-head__actions [data-action="share-step"] span,
+  .guide-head__actions [data-action="go-inventaire"] span {
+    display: none;
+  }
+
+  .guide-head__actions [data-action="share-step"],
+  .guide-head__actions [data-action="go-inventaire"] {
+    flex: 0 0 auto;
+    padding: 8px 11px;
+  }
+}
+
+@media (max-width: 560px) {
+  html[data-theme="dark"] .tab {
+    padding: 8px 6px;
+    font-size: 0.74rem;
+    gap: 5px;
+  }
+
+  html[data-theme="dark"] .tab__badge {
+    padding: 1px 5px;
+    font-size: 0.55rem;
+  }
+
+  html[data-theme="dark"] .page--montages .banner {
+    padding: 18px 18px 20px;
+    row-gap: 12px;
+  }
+
+  html[data-theme="dark"] .page--montages .banner .eyebrow {
+    margin-bottom: 10px;
+  }
+
+  html[data-theme="dark"] .page--montages .banner h1 {
+    margin-bottom: 10px;
+    font-size: 1.62rem;
+  }
+
+  html[data-theme="dark"] .page--montages .banner__lead {
+    font-size: 0.87rem;
+    line-height: 1.52;
+  }
+
+  html[data-theme="dark"] .page--montages .banner__cta {
+    padding: 11px 18px;
+    font-size: 0.82rem;
+  }
+
+  html[data-theme="dark"] .panel.idea-panel--bar {
+    margin-top: 12px;
+    padding: 14px;
+    gap: 10px;
+  }
+
+  html[data-theme="dark"] .idea-panel--bar textarea {
+    min-height: 58px;
+  }
+
+  html[data-theme="dark"] .page--montages .section-head--catalog p {
+    display: none;
+  }
+
+  .page--montages .section--catalog {
+    margin-top: 20px;
+  }
+
+  .page--montages .section-head--catalog {
+    gap: 10px 16px;
+  }
+}
+
+@media (max-width: 420px) {
+  html[data-theme="dark"] .tab__icon {
+    display: none;
+  }
+}
+
+/* En-tête du guide : sélecteur plus court pour laisser la place au bouton « Partager l’étape » */
+@media (min-width: 861px) {
+  html[data-theme="dark"] .guide-switch__select {
+    width: 260px;
+  }
+}
+
 /* CSS-END */

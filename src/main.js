@@ -21,6 +21,7 @@ import {
 import { icons, logoMark } from './ui-art.js'
 import { writtenGuides, getGuide } from './guides.js'
 import {
+  catalogTemplate,
   inventoryTemplate,
   partViewerTemplate,
   kitsGridTemplate,
@@ -44,7 +45,7 @@ const STORAGE_KEY = 'pinpilot_v1'
 const DEFAULT_GUIDE_ID = 'station-meteo'
 
 const state = {
-  tab: 'inventaire',
+  tab: 'montages',
   owned: new Set(parts.map((p) => p.id)),
   customParts: [],
   selectedPartId: 'lcd',
@@ -53,10 +54,11 @@ const state = {
   stepIndex: 0,
   validated: new Set(),
   catalogSort: 'priority',
-  startTab: 'inventaire',
+  startTab: 'montages',
 }
 
 const CATALOG_SORTS = ['priority', 'difficulty', 'duration']
+const TAB_IDS = ['montages', 'inventaire', 'guide']
 
 function activeGuide() {
   return getGuide(state.activeGuideId) || getGuide(DEFAULT_GUIDE_ID)
@@ -149,6 +151,7 @@ function loadProgress(raw, guideId) {
 }
 
 const views = {
+  montages: $('#view-montages'),
   inventaire: $('#view-inventaire'),
   guide: $('#view-guide'),
 }
@@ -201,7 +204,9 @@ function loadState() {
     const savedGuide = typeof data.activeGuideId === 'string' && getGuide(data.activeGuideId) ? data.activeGuideId : DEFAULT_GUIDE_ID
     setActiveGuide(savedGuide)
     if (CATALOG_SORTS.includes(data.catalogSort)) state.catalogSort = data.catalogSort
-    state.startTab = data.tab === 'guide' ? 'guide' : 'inventaire'
+    // Migration : avant la v8.3 à deux onglets, « inventaire » désignait l'accueil (aujourd'hui « montages »).
+    const savedTab = TAB_IDS.includes(data.tab) ? data.tab : null
+    state.startTab = data.tabV === 2 && savedTab ? savedTab : savedTab === 'guide' ? 'guide' : 'montages'
   } catch {
     /* stockage indisponible ou données abîmées : on garde l'état par défaut */
   }
@@ -225,6 +230,7 @@ function saveState() {
         stepIndex: state.stepIndex,
         validated: [...state.validated],
         catalogSort: state.catalogSort,
+        tabV: 2,
         tab: state.tab,
       }),
     )
@@ -331,8 +337,8 @@ function switchTab(name, after, instant = false) {
         if (scene && scene.resize) scene.resize()
         centerCurrentStepDot()
       })
-    } else if (name === 'inventaire') {
-      // La carte vedette et la bannière reflètent la progression du guide actif.
+    } else {
+      // La carte vedette, le catalogue et la bannière reflètent l'inventaire et le guide actif.
       refreshKitsAndProjects()
       updateBannerCta()
     }
@@ -470,6 +476,7 @@ function selectKit(kitId) {
   state.owned = new Set(kit.parts)
   saveState()
   renderInventory()
+  refreshKitsAndProjects()
   if (kitId === 'custom') showToast('Inventaire vidé — coche tes pièces librement', 'amber')
   else showToast(`${kit.name} appliqué (${kit.parts.length} pièces cochées)`, 'sage')
 }
@@ -497,6 +504,7 @@ function addCustomPart(rawName) {
   state.selectedPartId = id
   saveState()
   renderInventory()
+  refreshKitsAndProjects()
   showToast(`« ${name} » ajouté à ton inventaire`, 'sage')
 }
 
@@ -507,6 +515,10 @@ function renderInventory() {
     const stage = $('.part-viewer__stage')
     if (p && stage && p.art !== 'custom') partViewer.mount(stage, p)
   }
+}
+
+function renderCatalog() {
+  views.montages.innerHTML = catalogTemplate(getView())
 }
 
 /* ---------- Idées ---------- */
@@ -1441,6 +1453,7 @@ document.addEventListener('click', (event) => {
       renderWrittenGuide()
     } else if (action === 'wg-copy') copyCode(actionEl, writtenGuides[wgState.projectId]?.code || '')
     else if (action === 'go-inventaire') switchTab('inventaire')
+    else if (action === 'go-montages') switchTab('montages')
     else if (action === 'prev') goToStep(state.stepIndex - 1)
     else if (action === 'next') goToStep(state.stepIndex + 1)
     else if (action === 'jump') goToStep(Number(actionEl.dataset.step))
@@ -1523,7 +1536,13 @@ const tablist = $('#nav-tabs')
 tablist.addEventListener('keydown', (event) => {
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
   event.preventDefault()
-  const target = event.key === 'ArrowRight' || event.key === 'End' ? 'guide' : 'inventaire'
+  const i = TAB_IDS.indexOf(state.tab)
+  let next = i
+  if (event.key === 'ArrowRight') next = (i + 1) % TAB_IDS.length
+  else if (event.key === 'ArrowLeft') next = (i - 1 + TAB_IDS.length) % TAB_IDS.length
+  else if (event.key === 'Home') next = 0
+  else if (event.key === 'End') next = TAB_IDS.length - 1
+  const target = TAB_IDS[next]
   if (target !== state.tab && !tabBusy) {
     const btn = $(`#tab-${target}`)
     if (btn) btn.focus()
@@ -1533,7 +1552,7 @@ tablist.addEventListener('keydown', (event) => {
 
 $('.brand').addEventListener('click', (event) => {
   event.preventDefault()
-  switchTab('inventaire')
+  switchTab('montages')
 })
 
 document.addEventListener(
@@ -1613,6 +1632,7 @@ $$('.tab__icon').forEach((el) => {
 
 const progressBadge = $('#nav-progress-badge')
 if (progressBadge) progressBadge.textContent = `${state.validated.size}/${activeGuide().steps.length}`
+renderCatalog()
 renderInventory()
 updateTabs()
 updateChatPlaceholder()
@@ -1623,7 +1643,7 @@ if (document.fonts && document.fonts.ready) {
   document.fonts.ready.then(() => updatePillIndicator(true))
 }
 applyUrlState()
-if (state.tab !== 'guide' && state.startTab === 'guide') switchTab('guide', null, true)
+if (state.tab === 'montages' && state.startTab !== 'montages') switchTab(state.startTab, null, true)
 
 /* ---------- Préchargement intelligent ---------- */
 

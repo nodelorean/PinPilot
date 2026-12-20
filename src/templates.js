@@ -1,4 +1,4 @@
-// Gabarits HTML des deux onglets (Inventaire et Guide 3D).
+// Gabarits HTML des trois onglets (Montages, Inventaire et Guide 3D).
 import { parts, partsById, categories, kits, projects, wireColors, shareStepEnabled } from './data.js'
 import { getGuide, catalogGuides } from './guides.js'
 import { partArt } from './art.js'
@@ -474,8 +474,7 @@ export function ideaResultTemplate(result, view) {
     <p class="idea-result__note">Ajoute quelques mots-clés : température, écran LCD, présence, LED, buzzer, bouton…</p>`
 }
 
-export function inventoryTemplate(view) {
-  const { owned, selectedPartId, allParts, partsMap, activeKitId, customParts, extraParts = [], extraCategory, kitCount } = view
+export function catalogTemplate(view) {
   const activeGuide = view.activeGuide || getGuide(view.activeGuideId) || getGuide('station-meteo')
   const activeProg = view.progress?.[activeGuide.id] || { stepIndex: view.stepIndex, validated: view.validated }
   const activeStarted = (activeProg?.validated?.size || 0) > 0 || (activeProg?.stepIndex || 0) > 0
@@ -487,35 +486,14 @@ export function inventoryTemplate(view) {
     ['duration', 'Durée', 'Les montages les plus courts d’abord'],
   ]
   const sortHint = sortOptions.find(([value]) => value === sort)?.[2] || ''
-  const activeKit = kits.find((k) => k.id === activeKitId) || kits[kits.length - 1]
-  const cats = [...categories, ...(extraParts.length ? [extraCategory] : []), ...(customParts.length ? ['Ajoutées'] : [])]
-
-  let index = 0
-  const groups = cats
-    .map((category) => {
-      const items = allParts.filter((p) => p.category === category)
-      if (!items.length) return ''
-      const cards = items
-        .map((p) => partCardTemplate(p, { owned: owned.has(p.id), selected: selectedPartId === p.id, index: index++ }))
-        .join('')
-      return `
-        <section class="part-group" aria-label="${category}">
-          <h3 class="part-group__title"><span>${category}</span></h3>
-          ${category === extraCategory ? '<p class="part-group__note">Pièces qui ne sont pas dans le kit ELEGOO : touche une carte pour l’observer en 3D et découvrir ses broches.</p>' : ''}
-          <div class="parts-grid">${cards}</div>
-        </section>`
-    })
-    .join('')
-
-  const selected = partsMap[selectedPartId] || allParts[0]
 
   return `
-    <div class="page">
+    <div class="page page--montages">
       <section class="banner">
         <div class="banner__text">
           <p class="eyebrow"><span class="eyebrow__dash"></span>Atelier v1.4 · Sans soudure</p>
           <h1>Qu'est-ce qu'on monte <em>aujourd'hui</em> ?</h1>
-          <p class="banner__lead">Sélectionne ton kit de démarrage, décris une idée ou choisis un montage. PinPilot vérifie la compatibilité et t'explique chaque branchement, broche par broche.</p>
+          <p class="banner__lead">Choisis un montage, décris une idée ou coche tes pièces dans l'inventaire. PinPilot vérifie la compatibilité et t'explique chaque branchement, broche par broche.</p>
         </div>
         <button class="btn btn--accent btn--lg banner__cta" type="button" data-action="resume-guide">
           <span>${activeCta}</span>${icons.arrowRight}
@@ -548,7 +526,86 @@ export function inventoryTemplate(view) {
         </div>
       </section>
 
-      <section class="section" aria-labelledby="kits-title">
+      <section class="idea-bar" aria-labelledby="idea-title">
+        <div class="panel idea-panel idea-panel--bar">
+          <header class="idea-bar__head">
+            <h2 id="idea-title">Vérifier une idée</h2>
+            <p>Décris ce que tu veux créer, PinPilot vérifie les pièces.</p>
+          </header>
+          <div class="idea-bar__field">
+            <label class="sr-only" for="idea-input">Décris ton idée de projet</label>
+            <textarea id="idea-input" rows="1" placeholder="Ex. : une lampe d'ambiance pilotée à la télécommande…" aria-label="Décris ton idée de projet"></textarea>
+            <div class="idea-actions">
+              <button class="btn btn--accent" type="button" data-action="analyze-idea">Vérifier mes pièces</button>
+              <button class="btn btn--ghost" type="button" data-action="inspire-me">${icons.sparkles}<span>Inspire-moi</span></button>
+            </div>
+          </div>
+          <div class="idea-result" id="idea-result" hidden></div>
+        </div>
+      </section>
+
+      <section class="section section--catalog" aria-labelledby="projects-title">
+        <header class="section-head section-head--catalog">
+          <div class="section-head__title">
+            <div>
+              <h2 id="projects-title">Montages compatibles</h2>
+              <p>Ton guide actif s'affiche en grand avec son aperçu animé ; chaque montage a son aperçu 3D, son guide pas à pas et sa compatibilité avec tes pièces.</p>
+            </div>
+          </div>
+          <div class="catalog-sort" role="group" aria-label="Trier les montages">
+            <span class="catalog-sort__label">Trier par</span>
+            <div class="catalog-sort__options">
+              ${sortOptions
+                .map(
+                  ([value, label, hint]) =>
+                    `<button class="sort-chip${sort === value ? ' is-active' : ''}" type="button" data-action="sort-catalog" data-sort="${value}" aria-pressed="${sort === value}" title="${escapeHtml(hint)}">${label}</button>`,
+                )
+                .join('')}
+            </div>
+            <p class="catalog-sort__hint" id="catalog-sort-hint">${escapeHtml(sortHint)}</p>
+          </div>
+        </header>
+        <div class="projects-grid" id="projects-grid">${projectsGridTemplate(view)}</div>
+      </section>
+    </div>`
+}
+
+export function inventoryTemplate(view) {
+  const { owned, selectedPartId, allParts, partsMap, activeKitId, customParts, extraParts = [], extraCategory, kitCount } = view
+  const activeKit = kits.find((k) => k.id === activeKitId) || kits[kits.length - 1]
+  const cats = [...categories, ...(extraParts.length ? [extraCategory] : []), ...(customParts.length ? ['Ajoutées'] : [])]
+
+  let index = 0
+  const groups = cats
+    .map((category) => {
+      const items = allParts.filter((p) => p.category === category)
+      if (!items.length) return ''
+      const cards = items
+        .map((p) => partCardTemplate(p, { owned: owned.has(p.id), selected: selectedPartId === p.id, index: index++ }))
+        .join('')
+      return `
+        <section class="part-group" aria-label="${category}">
+          <h3 class="part-group__title"><span>${category}</span></h3>
+          ${category === extraCategory ? '<p class="part-group__note">Pièces qui ne sont pas dans le kit ELEGOO : touche une carte pour l’observer en 3D et découvrir ses broches.</p>' : ''}
+          <div class="parts-grid">${cards}</div>
+        </section>`
+    })
+    .join('')
+
+  const selected = partsMap[selectedPartId] || allParts[0]
+
+  return `
+    <div class="page page--inventaire">
+      <header class="inventory-head">
+        <div class="inventory-head__text">
+          <p class="eyebrow"><span class="eyebrow__dash"></span>Atelier v1.4 · Sans soudure</p>
+          <h1>Mon <em>inventaire</em></h1>
+          <p class="inventory-head__lead">Coche les pièces que tu as sous la main : la compatibilité des montages se met à jour en direct.</p>
+        </div>
+        <button class="btn btn--ghost inventory-head__cta" type="button" data-action="go-montages"><span>Voir les montages</span>${icons.arrowRight}</button>
+      </header>
+
+      <section class="section section--kits" aria-labelledby="kits-title">
         <header class="section-head">
           <div class="section-head__title">
             <div>
@@ -561,7 +618,7 @@ export function inventoryTemplate(view) {
         <div class="kits-grid" id="kits-grid">${kitsGridTemplate(view)}</div>
       </section>
 
-      <section class="section" aria-label="Inventaire et vérification d'idée">
+      <section class="section section--inventory" aria-label="Inventaire sur le bureau">
         <div class="work-grid">
           <div class="panel inventory-panel">
             <header class="panel-heading">
@@ -584,49 +641,8 @@ export function inventoryTemplate(view) {
             <section class="panel viewer-panel" aria-label="Pièce sélectionnée">
               ${partViewerTemplate(selected, { owned: owned.has(selected.id), used: view.featuredPartIds.has(selected.id) })}
             </section>
-
-            <section class="panel idea-panel" aria-labelledby="idea-title">
-              <header class="panel-heading">
-                <div class="section-head__title">
-                  <div>
-                    <h2 id="idea-title">Vérifier une idée</h2>
-                    <p>Décris ce que tu veux créer, PinPilot vérifie les pièces.</p>
-                  </div>
-                </div>
-              </header>
-              <textarea id="idea-input" rows="3" placeholder="Ex. : une station météo murale qui s'allume quand on passe devant, avec un écran LCD et des LED…" aria-label="Décris ton idée de projet"></textarea>
-              <div class="idea-actions">
-                <button class="btn btn--accent" type="button" data-action="analyze-idea">Vérifier mes pièces</button>
-                <button class="btn btn--ghost" type="button" data-action="inspire-me">${icons.sparkles}<span>Inspire-moi</span></button>
-              </div>
-              <div class="idea-result" id="idea-result" hidden></div>
-            </section>
           </aside>
         </div>
-      </section>
-
-      <section class="section" aria-labelledby="projects-title">
-        <header class="section-head section-head--catalog">
-          <div class="section-head__title">
-            <div>
-              <h2 id="projects-title">Montages compatibles</h2>
-              <p>Ton guide actif s'affiche en grand avec son aperçu animé ; les autres montages ont chacun leur aperçu 3D, leur guide pas à pas et leur compatibilité avec tes pièces. Ouvre « Voir le matériel » pour comparer.</p>
-            </div>
-          </div>
-          <div class="catalog-sort" role="group" aria-label="Trier les montages">
-            <span class="catalog-sort__label">Trier par</span>
-            <div class="catalog-sort__options">
-              ${sortOptions
-                .map(
-                  ([value, label, hint]) =>
-                    `<button class="sort-chip${sort === value ? ' is-active' : ''}" type="button" data-action="sort-catalog" data-sort="${value}" aria-pressed="${sort === value}" title="${escapeHtml(hint)}">${label}</button>`,
-                )
-                .join('')}
-            </div>
-            <p class="catalog-sort__hint" id="catalog-sort-hint">${escapeHtml(sortHint)}</p>
-          </div>
-        </header>
-        <div class="projects-grid" id="projects-grid">${projectsGridTemplate(view)}</div>
       </section>
     </div>`
 }
@@ -653,7 +669,7 @@ export function guideShellTemplate(guide) {
             </label>
             ${
               shareStepEnabled
-                ? `<button class="btn btn--ghost" type="button" data-action="share-step">${icons.qr}<span>Partager l’étape</span></button>`
+                ? `<button class="btn btn--ghost" type="button" data-action="share-step" aria-label="Partager l’étape" title="Partager l’étape">${icons.qr}<span>Partager l’étape</span></button>`
                 : ''
             }
             <button class="btn btn--ghost" type="button" data-action="go-inventaire" aria-label="Retour à l'inventaire" title="Retour à l'inventaire">${icons.arrowLeft}<span>Retour à l'inventaire</span></button>

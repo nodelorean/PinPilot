@@ -2,6 +2,7 @@
   "name": "pinpilot",
   "version": "1.0.0",
   "private": true,
+  "homepage": "https://pinpilot.nonocars13.workers.dev/",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
