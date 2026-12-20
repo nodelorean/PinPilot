@@ -10,33 +10,58 @@ import { precompileScene } from './scene-precompile.js'
 import { waitForIdlePaint } from './paint-wait.js'
 import { warmUpGpu } from './gpu-warmup.js'
 import { prewarmRenderer, peekWarmRenderer, takeWarmRenderer, createRendererWithFallback, noteSceneStart, warmNeeded, isUserBusy, scheduleReplenish, getRendererCaps } from './warm-renderer.js'
-import { buildDht, buildHcsr, buildLed, buildPot, buildResistor } from './parts3d.js'
-import { rng } from './parts3d-common.js'
+import { buildDht, buildHcsr, buildLed, buildPot, resistorLayers } from './parts3d.js'
+import { rng, grainRough, brushedRough, sharedGeo, sharedMat, xform, instanced, mergeGeo } from './parts3d-common.js'
 import { tableTexture, tableTextureDark } from './table-texture.js'
 import { wireEndGeometry } from './wire-geo.js'
 import { createSceneQuality } from './scene-quality.js'
 import { isLowPower, applyLowPowerRenderer, simplifyMaterials } from './low-power.js'
 
 const BB = { x: 1.4, z: 0.2 }
+const BB_TOP = 0.22 // surface haute de la breadboard (épaisseur 0,22)
+// Grille des trous : pas réel de 2,54 mm (0,125 unité) en x ; les colonnes des fils (colX, pas
+// 0,25) sont une colonne sur deux. Sans ce pas fin, les 16 broches du LCD (2,54 mm) ne peuvent
+// pas entrer dans 16 trous consécutifs d'une même rangée.
+const BB_HOLE_PITCH = 0.125
+const BB_HOLES = 59
+const BB_HOLE_X = (k) => -2.2 + k * BB_HOLE_PITCH
 const ARDUINO = { x: -4.55, z: 0.2 }
-const LCD_CENTER = { x: -0.1, y: 1.35, z: -0.5 }
-const LCD_SCREEN_Z = -0.15
+// LCD 1602 (modèle GLB large de 80 mm) : 1 mm = LCD_MM unité, pour que le pas de ses 16 broches
+// (2,54 mm) égale celui des trous de la breadboard (0,125).
+const LCD_MM = BB_HOLE_PITCH / 2.54
+const LCD_W = 80 * LCD_MM
+const LCD_PIN_PITCH = 2.54 * LCD_MM // = 0,125
+const LCD_PIN1_X = 1.425 // broche 1 (VSS) à droite, sur le trou k = 29
+const LCD_PIN16_X = LCD_PIN1_X - 15 * LCD_PIN_PITCH // = −0,45, trou k = 14
+const LCD_PIN_Z = -0.7 // rangée a (ROWS[0]) : les 16 broches entrent dans les trous de cette rangée
+const LCD_HDR = { w: 2.0, h: 0.13, d: 0.13 } // barrette noire 1x16 sous le bord inférieur du PCB
+const LCD_PIN_TIP = 0.172 // pointe de la broche au fond du trou (surface de la plaque : 0,22)
+const LCD_PIN_TOP = 0.4 // haut de la tige, au-dessus du header
+// Le bas du PCB (raw z = −18 mm) entre de 0,015 dans le haut du header, lui-même posé à ras de la
+// breadboard : aucun jour entre PCB, header et plaque. Centre déduit pour que la broche 1 tombe
+// sur LCD_PIN1_X (et la broche 16 sur LCD_PIN16_X).
+const LCD_CENTER = { x: LCD_PIN16_X + 7.37 * LCD_MM, y: BB_TOP + LCD_HDR.h - 0.015 + 18 * LCD_MM, z: -0.5 }
+// Plan de l'écran dynamique : juste devant la vitre du module (raw y = 13,1 mm → face avant).
+const LCD_SCREEN_Z = LCD_CENTER.z + 6.55 * LCD_MM + 0.021
 const RAIL = { topPlus: -1.04, topMinus: -0.88, botPlus: 1.28, botMinus: 1.44 }
 const ROWS = [-0.7, -0.54, -0.38, -0.22, -0.06, 0.42, 0.58, 0.74, 0.9, 1.06]
 const WIRE = { red: 0xe23b2e, black: 0x26262b, yellow: 0xf5c21e, orange: 0xf08a24, blue: 0x2c74d6, green: 0x2f9e4f, white: 0xfbf7ee }
 
 // Matériaux partagés : moins de mémoire et de changements d'état au rendu.
+// Métaux : metalness 1 et rugosité basse → reflets nets de l'environnement HDRI sur les broches.
+// Plastiques et PCB : MeshPhysicalMaterial avec vernis (clearcoat) pour un reflet spéculaire réaliste.
 const MAT = {
-  gold: new THREE.MeshStandardMaterial({ color: 0xd9b36a, metalness: 0.9, roughness: 0.3 }),
-  metal: new THREE.MeshStandardMaterial({ color: 0xb9bcc2, metalness: 0.85, roughness: 0.3 }),
-  dark: new THREE.MeshStandardMaterial({ color: 0x1d1d20, roughness: 0.55 }),
-  lcdBlue: new THREE.MeshStandardMaterial({ color: 0x1f5fa8, roughness: 0.5 }),
-  pcbTeal: new THREE.MeshStandardMaterial({ color: 0x1b7889, roughness: 0.55 }),
-  capDark: new THREE.MeshStandardMaterial({ color: 0x2b2b30, roughness: 0.5 }),
-  reset: new THREE.MeshStandardMaterial({ color: 0xdcd8d0, roughness: 0.5 }),
-  hole: new THREE.MeshStandardMaterial({ color: 0x0f3a66, roughness: 0.6 }),
-  lcdBezel: new THREE.MeshStandardMaterial({ color: 0x141d28, roughness: 0.42 }),
-  breadboardBase: new THREE.MeshStandardMaterial({ color: 0xefe9dd, roughness: 0.72 }),
+  gold: new THREE.MeshStandardMaterial({ color: 0xdcae55, metalness: 1, roughness: 0.28, envMapIntensity: 1.2 }),
+  metal: new THREE.MeshStandardMaterial({ color: 0xbfc3c9, metalness: 1, roughness: 0.3, roughnessMap: brushedRough(), envMapIntensity: 1.15 }),
+  solder: new THREE.MeshStandardMaterial({ color: 0xdde1e6, metalness: 1, roughness: 0.14, envMapIntensity: 1.35 }),
+  dark: new THREE.MeshPhysicalMaterial({ color: 0x1b1c20, roughness: 0.5, metalness: 0, roughnessMap: grainRough(), clearcoat: 0.35, clearcoatRoughness: 0.42 }),
+  lcdBlue: new THREE.MeshPhysicalMaterial({ color: 0x1f5fa8, roughness: 0.42, metalness: 0, clearcoat: 0.6, clearcoatRoughness: 0.24 }),
+  pcbTeal: new THREE.MeshPhysicalMaterial({ color: 0x1a6d84, roughness: 0.44, metalness: 0, roughnessMap: grainRough(), clearcoat: 0.85, clearcoatRoughness: 0.18 }),
+  capDark: new THREE.MeshPhysicalMaterial({ color: 0x26272b, roughness: 0.46, metalness: 0, clearcoat: 0.45, clearcoatRoughness: 0.32 }),
+  reset: new THREE.MeshPhysicalMaterial({ color: 0xdcd8d0, roughness: 0.44, metalness: 0, clearcoat: 0.25, clearcoatRoughness: 0.35 }),
+  hole: new THREE.MeshStandardMaterial({ color: 0x0e3155, roughness: 0.7 }),
+  lcdBezel: new THREE.MeshPhysicalMaterial({ color: 0x141d28, roughness: 0.4, metalness: 0.1, clearcoat: 0.55, clearcoatRoughness: 0.28 }),
+  breadboardBase: new THREE.MeshPhysicalMaterial({ color: 0xefe9dd, roughness: 0.58, metalness: 0, roughnessMap: grainRough(), clearcoat: 0.35, clearcoatRoughness: 0.4 }),
   table: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92 }),
   ledOn: new THREE.MeshStandardMaterial({ color: 0xffb347, emissive: 0xff9a1f, emissiveIntensity: 1.2 }),
   ledL: new THREE.MeshStandardMaterial({ color: 0xffd76a, emissive: 0xffc233, emissiveIntensity: 0.9 }),
@@ -45,6 +70,9 @@ const MAT = {
 // Textures dessinées : générées une seule fois, puis réutilisées par les scènes suivantes.
 const SHARED_TEXTURES = new Map()
 const SHARED_TEXTURE_SET = new Set()
+// Cartes de rugosité partagées de parts3d-common : jamais libérées par disposeObject.
+SHARED_TEXTURE_SET.add(MAT.metal.roughnessMap)
+SHARED_TEXTURE_SET.add(MAT.dark.roughnessMap)
 function sharedTexture(key, make) {
   let tex = SHARED_TEXTURES.get(key)
   if (!tex) {
@@ -94,7 +122,8 @@ const SOCK_IN = 0.585 // le bout du fil descend dans la prise (haut des barrette
 const dPin = (n) => [DIG_X[n], SOCK_IN, -1.005]
 const P5V = [PWR_X[4], SOCK_IN, 1.405]
 const PGND = [PWR_X[5], SOCK_IN, 1.405]
-const lcdPin = (n) => [1.4375 - (n - 1) * 0.1275, 0.575, -0.17]
+// Tête d'une broche du LCD (pointe dorée au-dessus du header) : point d'accroche des fils.
+const lcdPin = (n) => [LCD_PIN1_X - (n - 1) * LCD_PIN_PITCH, LCD_PIN_TOP + 0.06, LCD_PIN_Z]
 
 function mesh(geo, material, x = 0, y = 0, z = 0) {
   const m = new THREE.Mesh(geo, material)
@@ -208,18 +237,18 @@ function breadboardTexture(software = false) {
       ctx.arc(x, y, R * 0.82, Math.PI * 0.1, Math.PI * 0.55)
       ctx.stroke()
     }
-    for (let c = 0; c < 30; c++) {
-      const x = X(colX(c))
-      // Trous légèrement plus larges que le fil (rayon 0,03) pour qu'on le voie entrer dedans.
-      for (const z of [RAIL.topPlus, RAIL.topMinus, RAIL.botPlus, RAIL.botMinus]) hole(x, Y(z), 4.6)
-      for (const z of ROWS) hole(x, Y(z), 4.8)
+    // Trous au pas réel de 2,54 mm (0,125) : les colonnes des fils (colX) sont une sur deux.
+    for (let k = 0; k < BB_HOLES; k++) {
+      const x = X(BB_HOLE_X(k))
+      for (const z of [RAIL.topPlus, RAIL.topMinus, RAIL.botPlus, RAIL.botMinus]) hole(x, Y(z), 2.3)
+      for (const z of ROWS) hole(x, Y(z), 2.5)
     }
 
-    // Repères
+    // Repères : numérotation par 5 trous, comme sur une breadboard 830 points.
     ctx.fillStyle = '#9a8f7c'
-    for (const c of [0, 4, 9, 14, 19, 24, 29]) {
-      text(String(c + 1), colX(c), -0.82, `bold ${9 * K}px monospace`)
-      text(String(c + 1), colX(c), 1.2, `bold ${9 * K}px monospace`)
+    for (const [k, n] of [[0, '1'], [4, '5'], [9, '10'], [14, '15'], [19, '20'], [24, '25'], [29, '30'], [34, '35'], [39, '40'], [44, '45'], [49, '50'], [54, '55']]) {
+      text(n, BB_HOLE_X(k), -0.82, `bold ${8 * K}px monospace`)
+      text(n, BB_HOLE_X(k), 1.2, `bold ${8 * K}px monospace`)
     }
     const letters = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j']
     ROWS.forEach((z, i) => {
@@ -241,6 +270,85 @@ function breadboardTexture(software = false) {
     edgeX.addColorStop(1, 'rgba(60,45,25,0.12)')
     ctx.fillStyle = edgeX
     ctx.fillRect(0, 0, W, H)
+  })
+}
+
+// Carte de relief de la breadboard : trous creusés, rebord moulé, gorge centrale et grain.
+// Utilisée comme bumpMap (niveaux de gris) pour que les trous accrochent la lumière rasante.
+function breadboardBumpTexture() {
+  // Carte de relief douce (pas de sérigraphie) : 1024 × 332 suffit — 4× moins de mémoire GPU
+  // que la carte de couleur 2048 × 664, sans différence visible sur les trous et la gorge.
+  const K = 1
+  const canvas = document.createElement('canvas')
+  canvas.width = 1024 * K
+  canvas.height = 332 * K
+  const ctx = canvas.getContext('2d')
+  const W = canvas.width
+  const H = canvas.height
+  const X = (wx) => ((wx - BB.x + 4.13) / 8.26) * W
+  const Y = (wz) => ((1.37 - (wz - BB.z)) / 2.74) * H
+  ctx.fillStyle = '#8a8a8a'
+  ctx.fillRect(0, 0, W, H)
+  const rnd = rng(29)
+  for (let i = 0; i < 7000; i++) {
+    const v = 120 + Math.floor(rnd() * 40)
+    ctx.fillStyle = `rgba(${v},${v},${v},0.25)`
+    ctx.fillRect(rnd() * W, rnd() * H, 1 + rnd() * 2.5, 1 + rnd() * 2.5)
+  }
+  // Gorge centrale : dépression à bords adoucis.
+  const gy0 = Math.min(Y(0.06), Y(0.34))
+  const gy1 = Math.max(Y(0.06), Y(0.34))
+  const gg = ctx.createLinearGradient(0, gy0 - 6 * K, 0, gy1 + 6 * K)
+  gg.addColorStop(0, 'rgba(60,60,60,0)')
+  gg.addColorStop(0.06, 'rgba(60,60,60,0.85)')
+  gg.addColorStop(0.94, 'rgba(60,60,60,0.85)')
+  gg.addColorStop(1, 'rgba(60,60,60,0)')
+  ctx.fillStyle = gg
+  ctx.fillRect(0, gy0 - 6 * K, W, gy1 - gy0 + 12 * K)
+  // Trous : rebord clair (plastique moulé) puis cuvette sombre.
+  const hole = (x, y, r) => {
+    const R = r * K
+    const rim = ctx.createRadialGradient(x, y, R * 0.82, x, y, R * 1.4)
+    rim.addColorStop(0, 'rgba(220,220,220,0.9)')
+    rim.addColorStop(1, 'rgba(200,200,200,0)')
+    ctx.fillStyle = rim
+    ctx.beginPath()
+    ctx.arc(x, y, R * 1.4, 0, Math.PI * 2)
+    ctx.fill()
+    const g = ctx.createRadialGradient(x, y, R * 0.1, x, y, R * 0.9)
+    g.addColorStop(0, '#0c0c0c')
+    g.addColorStop(0.72, '#1c1c1c')
+    g.addColorStop(0.9, '#3c3c3c')
+    g.addColorStop(1, 'rgba(120,120,120,0)')
+    ctx.fillStyle = g
+    ctx.beginPath()
+    ctx.arc(x, y, R * 0.96, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  // Même grille fine que la texture de couleur (pas 0,125) : les trous sous les 16 broches du
+  // LCD et sous les fils existent aussi en relief.
+  for (let k = 0; k < BB_HOLES; k++) {
+    const x = X(BB_HOLE_X(k))
+    for (const z of [RAIL.topPlus, RAIL.topMinus, RAIL.botPlus, RAIL.botMinus]) hole(x, Y(z), 2.3)
+    for (const z of ROWS) hole(x, Y(z), 2.5)
+  }
+  const tex = new THREE.CanvasTexture(canvas)
+  tex.colorSpace = THREE.NoColorSpace
+  return tex
+}
+
+// Surface vernie de la breadboard : ABS satiné, vernis léger et relief des trous.
+function breadboardSurfaceMaterial(tex, bumpTex) {
+  return new THREE.MeshPhysicalMaterial({
+    map: tex,
+    color: 0xffffff,
+    roughness: 0.62,
+    metalness: 0,
+    clearcoat: 0.38,
+    clearcoatRoughness: 0.36,
+    bumpMap: bumpTex || null,
+    bumpScale: bumpTex ? 1.8 : 0,
+    envMapIntensity: MODEL_ENV_INTENSITY,
   })
 }
 
@@ -435,28 +543,35 @@ function arduinoPcbTexture() {
 
 function lcdTexture() {
   return canvasTexture(1024, 288, (ctx, W, H) => {
+    // Rétroéclairage bleu : plus lumineux au centre, coins légèrement plus sombres.
     const g = ctx.createLinearGradient(0, 0, 0, H)
-    g.addColorStop(0, '#2a66ad')
-    g.addColorStop(0.55, '#2f6cb0')
-    g.addColorStop(1, '#245a9b')
+    g.addColorStop(0, '#2c69b0')
+    g.addColorStop(0.55, '#3474bb')
+    g.addColorStop(1, '#265d9f')
     ctx.fillStyle = g
     ctx.fillRect(0, 0, W, H)
+    const vig = ctx.createRadialGradient(W / 2, H / 2, H * 0.2, W / 2, H / 2, W * 0.62)
+    vig.addColorStop(0, 'rgba(255,255,255,0.07)')
+    vig.addColorStop(0.55, 'rgba(255,255,255,0)')
+    vig.addColorStop(1, 'rgba(2,12,32,0.22)')
+    ctx.fillStyle = vig
+    ctx.fillRect(0, 0, W, H)
     // grille de pixels discrète
-    ctx.fillStyle = 'rgba(255,255,255,0.045)'
+    ctx.fillStyle = 'rgba(255,255,255,0.05)'
     for (let y = 0; y < H; y += 6) ctx.fillRect(0, y, W, 1.3)
     for (let x = 0; x < W; x += 6) ctx.fillRect(x, 0, 1.2, H)
     // reflet de vitre en diagonale
     const glare = ctx.createLinearGradient(0, 0, W, H)
-    glare.addColorStop(0, 'rgba(255,255,255,0.16)')
-    glare.addColorStop(0.22, 'rgba(255,255,255,0.03)')
+    glare.addColorStop(0, 'rgba(255,255,255,0.2)')
+    glare.addColorStop(0.22, 'rgba(255,255,255,0.04)')
     glare.addColorStop(0.5, 'rgba(255,255,255,0)')
-    glare.addColorStop(1, 'rgba(0,0,0,0.08)')
+    glare.addColorStop(1, 'rgba(0,0,0,0.1)')
     ctx.fillStyle = glare
     ctx.fillRect(0, 0, W, H)
     // texte rétroéclairé
-    ctx.fillStyle = '#f6fbff'
-    ctx.shadowColor = 'rgba(190,225,255,0.75)'
-    ctx.shadowBlur = 9
+    ctx.fillStyle = '#f8fcff'
+    ctx.shadowColor = 'rgba(180,220,255,0.85)'
+    ctx.shadowBlur = 8
     ctx.font = 'bold 66px monospace'
     ctx.textBaseline = 'middle'
     ctx.fillText('T:22.5C H:48%', 42, 92)
@@ -467,11 +582,14 @@ function lcdTexture() {
 
 /* ---------- Pièces ---------- */
 
-function buildBreadboard(tex) {
+// Géométries de repli (remplacées par les GLB au chargement) : créées une seule fois et
+// partagées entre scènes. Les barrettes, broches, pointes et perçages sont instanciés.
+function buildBreadboard(tex, bumpTex) {
   const g = new THREE.Group()
   g.position.set(BB.x, 0, BB.z)
-  g.add(mesh(new RoundedBoxGeometry(8.3, 0.22, 2.8, 3, 0.07), MAT.breadboardBase, 0, 0.11, 0))
-  const top = new THREE.Mesh(new THREE.PlaneGeometry(8.14, 2.64), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 }))
+  g.add(mesh(sharedGeo('fb.bb.slab', () => new RoundedBoxGeometry(8.3, 0.22, 2.8, 3, 0.07)), MAT.breadboardBase, 0, 0.11, 0))
+  const topMat = sharedMat('fb.bb.top', () => breadboardSurfaceMaterial(tex, bumpTex))
+  const top = new THREE.Mesh(sharedGeo('fb.bb.topPlane', () => new THREE.PlaneGeometry(8.14, 2.64)), topMat)
   top.rotation.x = -Math.PI / 2
   top.position.y = 0.222
   top.receiveShadow = true
@@ -483,8 +601,13 @@ function buildBreadboard(tex) {
 function buildArduino(tex) {
   const g = new THREE.Group()
   g.position.set(ARDUINO.x, 0, ARDUINO.z)
-  g.add(mesh(new RoundedBoxGeometry(3.2, 0.12, 2.4, 3, 0.05), MAT.pcbTeal, 0, 0.06, 0))
-  const top = new THREE.Mesh(new THREE.PlaneGeometry(3.16, 2.36), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 }))
+  g.add(mesh(sharedGeo('fb.uno.pcb', () => new RoundedBoxGeometry(3.2, 0.12, 2.4, 3, 0.05)), MAT.pcbTeal, 0, 0.06, 0))
+  // Face vernie (vernis époxy du masque de soudure) : reflet spéculaire et relief de la sérigraphie.
+  const topMat = sharedMat(
+    'fb.uno.top',
+    () => new THREE.MeshPhysicalMaterial({ map: tex, roughness: 0.42, metalness: 0, clearcoat: 0.85, clearcoatRoughness: 0.2 }),
+  )
+  const top = new THREE.Mesh(sharedGeo('fb.uno.topPlane', () => new THREE.PlaneGeometry(3.16, 2.36)), topMat)
   top.rotation.x = -Math.PI / 2
   top.position.y = 0.122
   top.receiveShadow = true
@@ -494,72 +617,164 @@ function buildArduino(tex) {
   const { metal, dark, gold } = MAT
 
   // Connecteur USB-B et jack d'alimentation
-  g.add(mesh(new RoundedBoxGeometry(0.62, 0.42, 0.56, 2, 0.04), metal, -1.42, 0.27, -0.55))
-  g.add(mesh(new THREE.BoxGeometry(0.02, 0.2, 0.34), dark, -1.735, 0.27, -0.55))
-  const jack = mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.42, 20), dark, -1.5, 0.24, 0.72)
+  g.add(mesh(sharedGeo('fb.uno.usb', () => new RoundedBoxGeometry(0.62, 0.42, 0.56, 2, 0.04)), metal, -1.42, 0.27, -0.55))
+  g.add(mesh(sharedGeo('fb.uno.usbSlot', () => new THREE.BoxGeometry(0.02, 0.2, 0.34)), dark, -1.735, 0.27, -0.55))
+  const jack = mesh(sharedGeo('fb.uno.jack', () => new THREE.CylinderGeometry(0.3, 0.3, 0.42, 20)), dark, -1.5, 0.24, 0.72)
   jack.rotation.z = Math.PI / 2
   g.add(jack)
 
-  // Microcontrôleur, bouton reset, condensateurs
-  g.add(mesh(new RoundedBoxGeometry(1.25, 0.1, 0.36, 2, 0.02), dark, 0.15, 0.17, 0.35))
-  g.add(mesh(new RoundedBoxGeometry(0.22, 0.12, 0.22, 2, 0.03), MAT.reset, -0.95, 0.18, -0.72))
-  for (const x of [-0.55, -0.28]) {
-    g.add(mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.22, 16), MAT.capDark, x, 0.23, 0.78))
-  }
+  // Microcontrôleur, bouton reset, condensateurs (les deux condensateurs sont instanciés)
+  g.add(mesh(sharedGeo('fb.uno.chip', () => new RoundedBoxGeometry(1.25, 0.1, 0.36, 2, 0.02)), dark, 0.15, 0.17, 0.35))
+  g.add(mesh(sharedGeo('fb.uno.reset', () => new RoundedBoxGeometry(0.22, 0.12, 0.22, 2, 0.03)), MAT.reset, -0.95, 0.18, -0.72))
+  instanced(g, sharedGeo('fb.uno.cap', () => new THREE.CylinderGeometry(0.1, 0.1, 0.22, 16)), MAT.capDark, [-0.55, -0.28].map((x) => xform(x, 0.23, 0.78)))
 
-  // Barrettes de broches, aux mêmes emplacements et hauteurs que le modèle réel
-  const header = (x0, z, count, top) => {
+  // Barrettes de broches, aux mêmes emplacements et hauteurs que le modèle réel.
+  // Chaque barrette : socle + picots dorés instanciés + pointes pyramidales instanciées.
+  const pinGeo = sharedGeo('fb.uno.pin', () => new THREE.BoxGeometry(0.05, 0.06, 0.05))
+  const tipGeo = sharedGeo('fb.uno.pinTip', () => new THREE.ConeGeometry(0.034, 0.045, 4))
+  const header = (key, x0, z, count, topY) => {
     const w = count * 0.125 + 0.1
     const cx = x0 + ((count - 1) * 0.125) / 2
-    const h = top - 0.12
-    g.add(mesh(new RoundedBoxGeometry(w, h, 0.16, 2, 0.02), dark, cx, 0.12 + h / 2, z))
-    for (let i = 0; i < count; i++) {
-      g.add(mesh(new THREE.BoxGeometry(0.05, 0.06, 0.05), gold, x0 + i * 0.125, top + 0.01, z))
-    }
+    const h = topY - 0.12
+    g.add(mesh(sharedGeo(`fb.uno.hdr:${key}`, () => new RoundedBoxGeometry(w, h, 0.16, 2, 0.02)), dark, cx, 0.12 + h / 2, z))
+    const xs = Array.from({ length: count }, (_, i) => x0 + i * 0.125)
+    // Broche dorée à pointe pyramidale chanfreinée (comme les vraies barrettes à picots).
+    instanced(g, pinGeo, gold, xs.map((x) => xform(x, topY + 0.01, z)))
+    instanced(g, tipGeo, gold, xs.map((x) => xform(x, topY + 0.062, z, 0, Math.PI / 4, 0)))
   }
-  header(-0.23, -1.2, 14, 0.68)
-  header(-0.43, 0.95, 16, 0.73)
+  header('dig', -0.23, -1.2, 14, 0.68)
+  header('pwr', -0.43, 0.95, 16, 0.73)
 
   // LED ON et L
-  g.add(mesh(new THREE.BoxGeometry(0.08, 0.04, 0.05), MAT.ledOn, 0.95, 0.15, 0.62))
-  g.add(mesh(new THREE.BoxGeometry(0.08, 0.04, 0.05), MAT.ledL, 1.12, 0.15, 0.62))
+  g.add(mesh(sharedGeo('fb.uno.ledBox', () => new THREE.BoxGeometry(0.08, 0.04, 0.05)), MAT.ledOn, 0.95, 0.15, 0.62))
+  g.add(mesh(sharedGeo('fb.uno.ledBox', () => new THREE.BoxGeometry(0.08, 0.04, 0.05)), MAT.ledL, 1.12, 0.15, 0.62))
+  return g
+}
+
+// Header 1x16 du LCD (commun au repli procédural et au modèle GLB) : barrette plastique noire
+// posée à ras de la breadboard sous le bord inférieur du PCB, et 16 broches dorées parfaitement
+// verticales qui descendent dans 16 trous consécutifs de la rangée a (z = −0,70). Coordonnées
+// monde : le groupe appelant l'ajoute décalé de −LCD_CENTER pour qu'il suive le module.
+function buildLcdHeader() {
+  const g = new THREE.Group()
+  const cx = (LCD_PIN1_X + LCD_PIN16_X) / 2
+  // Barrette noire : bas à ras de la surface de la plaque (y = 0,22), le PCB s'y enfonce de 0,015.
+  g.add(mesh(sharedGeo('lcdHdr.body', () => new RoundedBoxGeometry(LCD_HDR.w, LCD_HDR.h, LCD_HDR.d, 2, 0.018)), MAT.dark, cx, BB_TOP + LCD_HDR.h / 2, LCD_PIN_Z))
+  const xs = Array.from({ length: 16 }, (_, i) => LCD_PIN1_X - i * LCD_PIN_PITCH)
+  // Tiges verticales (perpendiculaires à la plaque) : de la pointe dans le trou au-dessus du header.
+  instanced(
+    g,
+    sharedGeo('lcdHdr.rod', () => new THREE.BoxGeometry(0.032, LCD_PIN_TOP - LCD_PIN_TIP, 0.032)),
+    MAT.gold,
+    xs.map((x) => xform(x, (LCD_PIN_TOP + LCD_PIN_TIP) / 2, LCD_PIN_Z)),
+  )
+  // Pointes de soudure dorées, visibles au-dessus du header devant les pastilles du PCB.
+  instanced(
+    g,
+    sharedGeo('lcdHdr.tip', () => new THREE.ConeGeometry(0.0226, 0.045, 4)),
+    MAT.gold,
+    xs.map((x) => xform(x, LCD_PIN_TOP + 0.0225, LCD_PIN_Z, 0, Math.PI / 4, 0)),
+  )
   return g
 }
 
 // Écran de repli : mêmes proportions que le module réel (le modèle GLB le remplace au chargement).
+// Le bas du PCB repose sur le header ; le header est à ras de la breadboard.
 function buildLCD() {
   const g = new THREE.Group()
   g.position.set(LCD_CENTER.x, 0, LCD_CENTER.z)
-  g.add(mesh(new RoundedBoxGeometry(4.0, 1.8, 0.6, 3, 0.04), MAT.lcdBlue, 0, LCD_CENTER.y, 0))
-  g.add(mesh(new RoundedBoxGeometry(3.5, 1.2, 0.05, 2, 0.02), MAT.lcdBezel, 0, LCD_CENTER.y, 0.32))
-  // 16 broches en bas à droite, comme le module réel
-  for (let n = 1; n <= 16; n++) {
-    const p = lcdPin(n)
-    g.add(mesh(new THREE.BoxGeometry(0.05, 0.42, 0.05), MAT.gold, p[0] - LCD_CENTER.x, 0.42, p[2] - LCD_CENTER.z))
-  }
-  for (const [x, y] of [[-1.86, 0.56], [1.86, 0.56], [-1.86, 2.14], [1.86, 2.14]]) {
-    const hole = mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.13, 12), MAT.hole, x, y, 0.3)
-    hole.rotation.x = Math.PI / 2
-    g.add(hole)
-  }
-  return g
-}
-
-// Barrette porteuse noire sous la rangée de broches du LCD : elle relie le module à la
-// breadboard (sans elle, l'écran semble flotter au-dessus de la plaque).
-function buildLcdStand() {
-  const g = new THREE.Group()
-  g.position.set(LCD_CENTER.x, 0, LCD_CENTER.z)
-  // De la surface de la breadboard (y = 0,22) au bas des broches (0,47), sous les 16 broches.
-  g.add(mesh(new RoundedBoxGeometry(2.12, 0.25, 0.27, 2, 0.035), MAT.dark, 0.48, 0.345, 0.33))
-  const slotMat = new THREE.MeshStandardMaterial({ color: 0x3a3a40, roughness: 0.5, metalness: 0.1 })
-  for (let n = 1; n <= 16; n++) {
-    g.add(mesh(new THREE.BoxGeometry(0.055, 0.02, 0.08), slotMat, 1.4375 - (n - 1) * 0.1275, 0.475, 0.33))
-  }
+  g.add(mesh(sharedGeo('fb.lcd.body', () => new RoundedBoxGeometry(LCD_W, 1.8, 0.6, 3, 0.04)), MAT.lcdBlue, 0, LCD_CENTER.y, 0))
+  // Cadre en retrait de 0,02 derrière le plan de l'écran dynamique (z = LCD_SCREEN_Z) pour ne pas le masquer dans le repli.
+  g.add(mesh(sharedGeo('fb.lcd.bezel', () => new RoundedBoxGeometry(LCD_W - 0.5, 1.2, 0.05, 2, 0.02)), MAT.lcdBezel, 0, LCD_CENTER.y, 0.3))
+  instanced(
+    g,
+    sharedGeo('fb.lcd.hole', () => new THREE.CylinderGeometry(0.06, 0.06, 0.13, 12)),
+    MAT.hole,
+    [[-1.83, 0.5], [1.83, 0.5], [-1.83, 2.0], [1.83, 2.0]].map(([x, y]) => xform(x, y, 0.3, Math.PI / 2, 0, 0)),
+  )
+  const hdr = buildLcdHeader()
+  hdr.position.set(-LCD_CENTER.x, -LCD_CENTER.y, -LCD_CENTER.z)
+  g.add(hdr)
   return g
 }
 
 /* ---------- Modèles 3D réels (GLB) ---------- */
+
+// Recopie des réglages PBR sur un matériau (couleurs copiées, cartes et scalaires affectés).
+function applyMaterialProps(mat, props) {
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'physical' || v === undefined) continue
+    if (v && v.isColor && mat[k] && mat[k].isColor) mat[k].copy(v)
+    else if (typeof v === 'number' && mat[k] && mat[k].isColor) mat[k].setHex(v)
+    else if (v && v.isVector2 && mat[k] && mat[k].isVector2) mat[k].copy(v)
+    else if (k in mat) mat[k] = v
+  }
+  mat.needsUpdate = true
+}
+
+// Crée un MeshPhysicalMaterial à partir d'un MeshStandardMaterial (mêmes cartes et couleurs)
+// pour ajouter vernis époxy (clearcoat) ou transmission sans perdre la texture du GLB.
+function physicalFrom(old, overrides = {}) {
+  const next = new THREE.MeshPhysicalMaterial({
+    name: old.name,
+    color: old.color ? old.color.clone() : new THREE.Color(0xffffff),
+    map: old.map || null,
+    normalMap: old.normalMap || null,
+    roughnessMap: old.roughnessMap || null,
+    metalnessMap: old.metalnessMap || null,
+    aoMap: old.aoMap || null,
+    aoMapIntensity: old.aoMapIntensity ?? 1,
+    emissive: old.emissive ? old.emissive.clone() : new THREE.Color(0x000000),
+    emissiveMap: old.emissiveMap || null,
+    emissiveIntensity: old.emissiveIntensity ?? 1,
+    alphaMap: old.alphaMap || null,
+    transparent: old.transparent || false,
+    opacity: old.opacity ?? 1,
+    side: old.side,
+    flatShading: old.flatShading || false,
+    vertexColors: old.vertexColors || false,
+    roughness: old.roughness ?? 0.5,
+    metalness: old.metalness ?? 0,
+    envMapIntensity: old.envMapIntensity ?? MODEL_ENV_INTENSITY,
+  })
+  if (old.normalScale) next.normalScale.copy(old.normalScale)
+  applyMaterialProps(next, overrides)
+  return next
+}
+
+// Réglages PBR communs aux composants des modèles GLB (Arduino et LCD) : broches dorées et
+// étamées, blindage métallique.
+const MODEL_METAL_MATS = {
+  Pin_Gold: { metalness: 1, roughness: 0.3, envMapIntensity: 1.25 },
+  Pin_Tin: { metalness: 1, roughness: 0.34, envMapIntensity: 1.2 },
+  Metal_Shell: { metalness: 1, roughness: 0.3, envMapIntensity: 1.25 },
+}
+
+// Applique une table de réglages par nom de matériau aux maillages d'un modèle GLB.
+// `physical: true` remplace le matériau d'origine par un MeshPhysicalMaterial (l'ancien est libéré).
+function upgradeModel(root, table) {
+  const replaced = new Map()
+  const swap = (m) => {
+    const spec = m && table[m.name]
+    if (!spec) return m
+    if (replaced.has(m)) return replaced.get(m)
+    let next = m
+    if (spec.physical && !m.isMeshPhysicalMaterial) {
+      const { physical: _p, ...overrides } = spec
+      next = physicalFrom(m, overrides)
+      m.dispose()
+    } else {
+      const { physical: _p, ...rest } = spec
+      applyMaterialProps(next, rest)
+    }
+    replaced.set(m, next)
+    return next
+  }
+  root.traverse((o) => {
+    if (!o.isMesh || !o.material) return
+    o.material = Array.isArray(o.material) ? o.material.map(swap) : swap(o.material)
+  })
+}
 
 function prepareModel(group, maxAniso) {
   group.traverse((o) => {
@@ -587,14 +802,14 @@ async function buildRealArduino(maxAniso) {
   // PCB redessiné en 2048 px (l'original 1024 du GLB est flou quand on zoome sur la carte).
   const pcbTex = sharedTexture('arduinoPcb', arduinoPcbTexture)
   pcbTex.anisotropy = maxAniso
-  g.traverse((o) => {
-    if (o.isMesh && o.material && o.material.name === 'PCB_Blue') {
-      o.material.map = pcbTex
-      o.material.color.set(0xffffff)
-      o.material.roughness = 0.42
-      o.material.metalness = 0
-      o.material.needsUpdate = true
-    }
+  upgradeModel(g, {
+    // Masque de soudure bleu verni : reflets spéculaires sur les pistes et la sérigraphie.
+    PCB_Blue: { physical: true, map: pcbTex, color: 0xffffff, roughness: 0.42, metalness: 0, clearcoat: 0.85, clearcoatRoughness: 0.2 },
+    ...MODEL_METAL_MATS,
+    Chip_Black: { physical: true, roughness: 0.5, clearcoat: 0.3, clearcoatRoughness: 0.45 },
+    Plastic_Black: { physical: true, roughness: 0.5, clearcoat: 0.3, clearcoatRoughness: 0.42 },
+    Cap_Black: { physical: true, roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.3 },
+    Cap_Top: { metalness: 1, roughness: 0.24, envMapIntensity: 1.25 },
   })
   return g
 }
@@ -607,17 +822,32 @@ async function buildRealLCD(maxAniso) {
   const pivot = new THREE.Group()
   pivot.add(inner)
   pivot.rotation.z = Math.PI
-  // Rotation combinée : (x, y, z) → (−x, z, y). L'écran regarde vers +Z, les broches sont en bas.
-  // Normalisation par Box3 : l'écran fait 4 unités de large, son centre est placé sur LCD_CENTER.
-  const normalized = normalizeModel(pivot, { target: 4.0, mode: 'width', center: true })
+  // Rotation combinée : (x, y, z) → (−x, z, y). L'écran regarde vers +Z, le bord du header est en bas.
+  // Normalisation par Box3 : largeur 80 mm → LCD_W (3,937) pour que le pas des 16 broches (2,54 mm)
+  // égale celui des trous de la breadboard (0,125) ; centre du module placé sur LCD_CENTER.
+  const normalized = normalizeModel(pivot, { target: LCD_W, mode: 'width', center: true })
   const g = new THREE.Group()
   g.position.set(LCD_CENTER.x, LCD_CENTER.y, LCD_CENTER.z)
   g.add(normalized)
+  // Le header d'origine du GLB (barrette Plastic_Black + broches Pin_Gold) pointe vers l'avant du
+  // module : il est masqué et remplacé par le header vertical (buildLcdHeader) planté dans la plaque.
+  g.traverse((o) => {
+    if (o.isMesh && (o.material?.name === 'Pin_Gold' || o.material?.name === 'Plastic_Black')) o.visible = false
+  })
+  const hdr = buildLcdHeader()
+  hdr.position.set(-LCD_CENTER.x, -LCD_CENTER.y, -LCD_CENTER.z)
+  g.add(hdr)
   prepareModel(g, maxAniso)
+  upgradeModel(g, {
+    // PCB vert du module : vernis époxy brillant sur le masque de soudure.
+    PCB_Green: { physical: true, roughness: 0.42, metalness: 0, clearcoat: 0.8, clearcoatRoughness: 0.2 },
+    ...MODEL_METAL_MATS,
+    LCD_Frame: { roughness: 0.36, metalness: 0.35, envMapIntensity: 1.2 },
+  })
   return g
 }
 
-async function buildRealBreadboard(bbTex, maxAniso) {
+async function buildRealBreadboard(bbTex, bumpTex, maxAniso) {
   const model = await loadModel('breadboard')
   // On ne garde que la plaque nue : puce, fils, LED, bouton et résistance du fichier sont retirés.
   const meshes = []
@@ -626,15 +856,16 @@ async function buildRealBreadboard(bbTex, maxAniso) {
   })
   if (!meshes.length) throw new Error('Plaque introuvable dans le modèle')
   const g = new THREE.Group()
+  // Un seul matériau verni pour la plaque : texture dessinée (trous, rails, repères) et bump map.
+  const surface = breadboardSurfaceMaterial(bbTex, bumpTex)
+  surface.name = 'Breadboard'
+  let oldMat = null
   for (const m of meshes) {
-    const mat = m.material
-    mat.map = bbTex // texture dessinée pour la grille de câblage du guide
-    mat.color.set(0xffffff)
-    mat.roughness = 0.8
-    mat.metalness = 0
-    mat.needsUpdate = true
+    oldMat = m.material
+    m.material = surface
     g.add(m)
   }
+  if (oldMat) oldMat.dispose()
   // Normalisation Box3 : même emprise que la plaque procédurale (8,25 × 2,75) ; épaisseur 0,22 pour garder les fils alignés.
   const fitted = normalizeModel(g, { target: { width: 8.25, height: 0.22, depth: 2.75 }, sitOnGround: true })
   fitted.position.set(BB.x, 0, BB.z)
@@ -663,20 +894,35 @@ async function buildRealLeds(maxAniso) {
     const bb = geo.boundingBox
     geo.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2)
     geo.scale(50, 50, 50) // 1 unité = 2 cm
-    const mat = src.material.clone()
-    mat.roughness = 0.22
-    mat.emissiveIntensity = tweak ? tweak.emissiveIntensity : 0.62
-    if (tweak) {
-      mat.color.setHex(tweak.color)
-      mat.emissive.setHex(tweak.emissive)
-    }
+    // Lentille en époxy translucide : vernis brillant, légère transparence teintée par la
+    // couleur de la LED (le fond se devine à travers) et cœur émissif.
+    const baseColor = tweak ? new THREE.Color(tweak.color) : src.material.color.clone()
+    const emissive = tweak ? new THREE.Color(tweak.emissive) : src.material.emissive ? src.material.emissive.clone() : new THREE.Color(0x000000)
+    const mat = new THREE.MeshPhysicalMaterial({
+      name: src.material.name,
+      color: baseColor,
+      roughness: 0.13,
+      metalness: 0,
+      clearcoat: 1,
+      clearcoatRoughness: 0.05,
+      ior: 1.52,
+      // Translucidité légère par transparence (au lieu de `transmission`, qui déclenche une passe
+      // de rendu supplémentaire de toute la scène opaque) : même époxy brillant, même teinte.
+      transparent: true,
+      opacity: tweak ? 0.92 : 0.94,
+      emissive,
+      emissiveIntensity: tweak ? tweak.emissiveIntensity : 0.58,
+      envMapIntensity: 1.25,
+    })
     // Un groupe par LED, posé à la même origine que la LED procédurale (x, 0, 0.82).
+    // Les deux pattes en étain sont fusionnées en un seul maillage (géométrie partagée).
     const led = new THREE.Group()
     led.position.set(x, 0, 0.82)
     led.add(mesh(geo, mat, 0, 0.34, 0))
-    for (const s of [-1, 1]) {
-      led.add(mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.26, 10), MAT.metal, s * 0.0635, 0.22, 0))
-    }
+    const legsGeo = sharedGeo('led.realLegs', () =>
+      mergeGeo([-1, 1].map((s) => new THREE.CylinderGeometry(0.022, 0.022, 0.26, 10).translate(s * 0.0635, 0.22, 0))),
+    )
+    led.add(mesh(legsGeo, MAT.metal, 0, 0, 0))
     g.add(led)
   }
   prepareModel(g, maxAniso)
@@ -721,13 +967,16 @@ const WIRE_COUNT = (geo) => (geo.index ? geo.index.count : geo.attributes.positi
 function buildWire(colorHex, points, stepIndex, software) {
   const pts = plugBreadboard(points)
   const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.5)
-  const segs = Math.max(software ? 12 : 26, Math.round(curve.getLength() * (software ? 5 : 8)))
-  const geo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS, software ? 6 : 10, false)
+  // Courbe plus finement échantillonnée (et section plus ronde sur GPU) : les boucles des fils
+  // restent lisses même en gros plan. Le tracé (points de routage) n'est pas modifié.
+  const segs = Math.max(software ? 12 : 30, Math.round(curve.getLength() * (software ? 5 : 10)))
+  const geo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS, software ? 6 : 12, false)
   // Rendu logiciel : matériau Lambert (léger) créé d'emblée pour que userData.materials reste
   // la référence utilisée par setWireGlow (l'opacité des fils hors étape passe à 0,22).
+  // GPU : isolant PVC satiné verni (léger clearcoat) pour un reflet de plastique réaliste.
   const material = software
     ? new THREE.MeshLambertMaterial({ color: colorHex, transparent: true, opacity: 1 })
-    : new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.3, metalness: 0.05, transparent: true, opacity: 1 })
+    : new THREE.MeshPhysicalMaterial({ color: colorHex, roughness: 0.4, metalness: 0, clearcoat: 0.4, clearcoatRoughness: 0.32, transparent: true, opacity: 1 })
   const group = new THREE.Group()
   const tube = new THREE.Mesh(geo, material)
   tube.castShadow = true
@@ -788,8 +1037,12 @@ function buildWires(software, si) {
   const add = (stepId, color, pts) => wires.push(buildWire(WIRE[color], pts, si(stepId), software))
   // Arrivée sur une broche Arduino : le fil passe au-dessus de la barrette puis entre à la verticale dans la prise.
   const overPin = (p) => [[p[0], 0.86, p[2] - 0.17], [p[0], 0.9, p[2]]]
-  // Départ d'une broche du LCD : on descend devant l'écran puis on passe sous la carte (y < 0,45).
-  const under = (p, xRail, zRail) => route(p, [[p[0], 0.3, -0.1], [xRail, 0.26, -0.62]], [xRail, 0.24, zRail])
+  // Broche du LCD : elle est plantée dans la rangée a (z = −0,70). Sur une breadboard, les trous
+  // a à e d'une même colonne sont reliés : chaque fil du LCD part donc d'un trou de la MÊME
+  // colonne, en rangée c (z = −0,38), juste devant le header — aucun fil ne passe devant les
+  // 16 broches. Pour rejoindre un rail (derrière le header, qui occupe x ∈ [−0,51 ; 1,49],
+  // z ∈ [−0,765 ; −0,635]), le fil contourne le header par une extrémité et passe sous le PCB
+  // (bas du PCB : y = 0,335). `lane` > 0 : par la droite (x ≈ 1,68–1,76) ; < 0 : par la gauche.
 
   // Alimentation de la breadboard : 5 V puis GND.
   // Les deux fils sortent par l'avant de l'Arduino, contournent son bord droit sans le toucher,
@@ -798,27 +1051,51 @@ function buildWires(software, si) {
   add('alim-gnd', 'black', route(PGND, [[PGND[0], 0.86, PGND[2]], [PGND[0] + 0.04, 1.0, 1.62], [-3.9, 1.02, 1.82], [-3.1, 0.94, 1.8], [-2.57, 0.84, 1.7], [-2.57, 0.72, 1.2], [-2.57, 0.66, 0.15], [-2.57, 0.6, -0.85], [-2.57, 0.56, -1.28], [colX(0), 0.5, -1.14]], [colX(0), 0.24, RAIL.topMinus]))
 
   // Écran LCD : alimentation, contraste et rétroéclairage
-  add('lcd-alim', 'black', under(lcdPin(1), colX(14), RAIL.topMinus))
-  add('lcd-alim', 'red', under(lcdPin(2), colX(13), RAIL.topPlus))
+  const lcdTap = (n) => [lcdPin(n)[0], 0.24, -0.38]
+  add('lcd-alim', 'black', route(lcdTap(1), [[1.6, 0.3, -0.44], [1.68, 0.27, -0.58], [1.68, 0.27, -0.84], [1.46, 0.3, -0.89], [1.34, 0.38, -0.88]], [colX(14), 0.24, RAIL.topMinus]))
+  add('lcd-alim', 'red', route(lcdTap(2), [[1.62, 0.3, -0.44], [1.76, 0.27, -0.6], [1.76, 0.27, -0.9], [1.56, 0.28, -1.04], [1.22, 0.35, -1.05], [1.1, 0.4, -1.04]], [colX(13), 0.24, RAIL.topPlus]))
   // Potentiomètre : les fils se plantent dans la même colonne, rangée f, juste devant le boîtier
   // (les trous f à j d'une colonne sont reliés à la patte en rangée h), puis contournent le boîtier
   // et passent sous l'écran sans jamais le toucher.
   const POT_ROW = 0.42 // rangée f, devant le potentiomètre (rangée h)
-  add('lcd-v0', 'yellow', route(lcdPin(3), [[lcdPin(3)[0], 0.3, -0.1], [0.3, 0.3, 0.25], [-1.5, 0.42, 0.3]], [colX(1), 0.24, POT_ROW]))
+  add('lcd-v0', 'yellow', route(lcdTap(3), [[1.05, 0.32, -0.2], [0.3, 0.3, 0.25], [-1.5, 0.42, 0.3]], [colX(1), 0.24, POT_ROW]))
   add('lcd-pot-rails', 'red', route([colX(0), 0.24, POT_ROW], [[colX(0), 0.5, 0.3], [colX(0), 0.55, -0.4]], [colX(0), 0.24, RAIL.topPlus]))
   add('lcd-pot-rails', 'black', route([colX(2), 0.24, POT_ROW], [[colX(2), 0.32, 0.2], [colX(2), 0.27, -0.45], [colX(2), 0.27, -0.8]], [colX(2), 0.24, RAIL.topMinus]))
-  add('lcd-rw', 'black', under(lcdPin(5), colX(12), RAIL.topMinus))
-  add('lcd-a', 'red', route(lcdPin(15), [[lcdPin(15)[0], 0.3, -0.1], [0.5, 0.3, -0.2], [1.35, 0.3, -0.56]], [1.55, 0.3, -0.48]))
+  add('lcd-rw', 'black', route(lcdTap(5), [[1.62, 0.29, -0.45], [1.72, 0.27, -0.6], [1.72, 0.27, -0.84], [1.32, 0.3, -0.89], [1.02, 0.34, -0.89], [0.86, 0.4, -0.89]], [colX(12), 0.24, RAIL.topMinus]))
+  // Rétroéclairage A : de la colonne de la broche 15 à la patte de la résistance 220 Ω (rangée b).
+  add('lcd-a', 'red', route(lcdTap(15), [[-0.24, 0.34, -0.2], [0.6, 0.3, -0.1], [1.2, 0.33, -0.32]], [1.55, 0.3, -0.5]))
   add('lcd-a', 'red', arc([1.55, 0.3, 0.04], [1.55, 0.24, RAIL.botPlus]))
-  add('lcd-k', 'black', under(lcdPin(16), colX(7), RAIL.topMinus))
+  add('lcd-k', 'black', route(lcdTap(16), [[-0.58, 0.3, -0.46], [-0.6, 0.27, -0.63], [-0.6, 0.27, -0.84], [-0.54, 0.31, -0.88], [-0.48, 0.38, -0.88]], [colX(7), 0.24, RAIL.topMinus]))
 
-  // Écran LCD : bus de données 4 bits
+  // Écran LCD : bus de données 4 bits. Chaque fil descend de sa colonne, longe le bas du module
+  // (z = −0,44, devant le header), contourne l'extrémité gauche du header, passe sous le PCB,
+  // repasse derrière la plaque puis rejoint les broches D7–D12 de l'Arduino.
   const lcdData = [['lcd-rs', 4, 7, 'yellow'], ['lcd-en', 6, 8, 'orange'], ['lcd-d4', 11, 9, 'blue'], ['lcd-d5', 12, 10, 'green'], ['lcd-d6', 13, 11, 'white'], ['lcd-d7', 14, 12, 'yellow']]
   lcdData.forEach(([stepId, pin, d, color], i) => {
-    const p0 = lcdPin(pin)
+    const p0 = lcdTap(pin)
     const p1 = dPin(d)
-    const zBack = -1.42 - i * 0.055
-    add(stepId, color, route(p0, [[p0[0], 0.3, -0.1], [p0[0], 0.3, -0.82], [p0[0], 0.3, zBack], [(p0[0] + p1[0]) / 2, 0.34 + i * 0.012, zBack - 0.1], [p1[0], 0.3, zBack], ...overPin(p1)], p1))
+    const zBack = -1.42 - i * 0.05
+    const lane = -0.65 - i * 0.045 // contourne le header par la gauche (header : x ≥ −0,51)
+    const yCor = 0.33 + i * 0.004
+    add(
+      stepId,
+      color,
+      route(
+        p0,
+        [
+          [p0[0] - 0.1, yCor, -0.44],
+          [lane + 0.08, yCor, -0.44],
+          [lane, 0.29, -0.56],
+          [lane, 0.27, -0.84],
+          [lane, 0.3, -1.06],
+          [lane, 0.3, zBack + 0.08],
+          [(lane + p1[0]) / 2, 0.34 + i * 0.01, zBack - 0.08],
+          [p1[0], 0.3, zBack],
+          ...overPin(p1),
+        ],
+        p1,
+      ),
+    )
   })
 
   // DHT11 : les fils sortent vers l'avant de la carte, puis contournent son bord sans le toucher.
@@ -911,13 +1188,13 @@ const CALLOUTS = [
   ['alim-5v', 'Rail + · colonne 1', [-2.2, 0.55, -1.04]],
   ['alim-gnd', 'GND', [PWR_X[5], 1.3, 1.405]],
   ['alim-gnd', 'Rail − · colonne 1', [-2.2, 0.4, -0.88]],
-  ['lcd-poser', 'LCD 1602', [-0.1, 2.45, -0.5]],
-  ['lcd-poser', 'Broche 1 · VSS', [1.4375, 0.8, -0.17]],
-  ['lcd-poser', 'Broche 16 · K', [-0.475, 0.8, -0.17]],
+  ['lcd-poser', 'LCD 1602', [LCD_CENTER.x, 2.3, LCD_CENTER.z]],
+  ['lcd-poser', 'Broche 1 · VSS', [LCD_PIN1_X, 0.62, LCD_PIN_Z]],
+  ['lcd-poser', 'Broche 16 · K', [LCD_PIN16_X, 0.62, LCD_PIN_Z]],
   ['lcd-pot', 'Potentiomètre', [-1.95, 0.95, 0.74]],
   ['lcd-v0', 'Patte du milieu · V0', [-1.95, 1.05, 0.74]],
   ['lcd-res', 'Résistance 220 Ω', [1.55, 0.62, -0.25]],
-  ['lcd-rs', 'Bus 4 bits → D7–D12', [-0.1, 2.45, -0.5]],
+  ['lcd-rs', 'Bus 4 bits → D7–D12', [LCD_CENTER.x, 2.3, LCD_CENTER.z]],
   ['lcd-rs', 'Arduino D7 → D12', [-3.6, 1.0, -1.0]],
   ['dht-poser', 'DHT11', [2.55, 1.3, -0.35]],
   ['dht-data', 'DATA → D2', [2.55, 0.6, -0.02]],
@@ -929,7 +1206,7 @@ const CALLOUTS = [
   ['led-rouge', 'LED rouge · D13', [2.05, 0.9, 0.82]],
   ['code', 'USB → PC', [-5.75, 1.0, -0.5]],
   ['code', 'Code téléversé', [-4.55, 0.95, 0.2]],
-  ['test', 'Écran LCD', [-0.1, 2.45, -0.5]],
+  ['test', 'Écran LCD', [LCD_CENTER.x, 2.3, LCD_CENTER.z]],
   ['test', 'HC-SR04', [4.175, 1.9, 0.34]],
   ['test', 'LEDs', [1.05, 0.9, 0.82]],
 ]
@@ -949,9 +1226,13 @@ function themeIsDark() {
 // Fond de scène et tapis de travail selon le thème clair / sombre (atelier de nuit).
 const THEME_BG = { light: 0xefebe4, dark: 0x0b1411 }
 // Éclairage par thème : le clair reste lumineux, la nuit tamise et réchauffe la lampe.
+// Éclairage par thème : lumière clé chaude + débouchage froid + contre-jour, tempérés par
+// l'environnement HDRI. Le thème clair est moins exposé qu'avant pour retrouver du contraste
+// (matières, ombres portées, reflets métalliques) ; la nuit garde une lampe chaude et un
+// contre-jour bleuté plus marqué.
 const THEME_LIGHTS = {
-  light: { hemi: 0.56, key: 2.42, fill: 0.45, rim: 0.55, rimColor: 0xdfe9ff, env: 0.82, exposure: 1.03 },
-  dark: { hemi: 0.44, key: 2.15, fill: 0.3, rim: 0.85, rimColor: 0xbfe0ff, env: 0.62, exposure: 0.96 },
+  light: { hemi: 0.24, key: 2.15, fill: 0.14, rim: 0.45, rimColor: 0xdfe9ff, env: 0.72, exposure: 0.86 },
+  dark: { hemi: 0.25, key: 1.8, fill: 0.18, rim: 1.0, rimColor: 0xbfe0ff, env: 0.95, exposure: 1.0 },
 }
 
 // Cède le fil principal entre deux étapes de construction : l'interface reste réactive
@@ -1053,26 +1334,32 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   // Environnement PBR : HDRI déjà décodé (préchargé) → conversion directe, sans repli coûteux.
   // En rendu logiciel, aucun PMREM : les lumières directes sont renforcées à la place.
   env = createStudioEnvironment(renderer, scene, { intensity: ENV_INTENSITY.guide, skip: software })
-  const hemi = new THREE.HemisphereLight(0xfff6e8, 0x9a8a76, 0.62)
+  const hemi = new THREE.HemisphereLight(0xfff6e8, 0x9a8a76, 0.24)
   scene.add(hemi)
-  const key = new THREE.DirectionalLight(0xfff0dc, 2.5)
+  // Lumière clé du studio : chaude, placée en hauteur devant à droite, elle porte les ombres.
+  const key = new THREE.DirectionalLight(0xfff0dc, 2.15)
   key.position.set(5, 11, 8)
   key.castShadow = !software
   key.shadow.mapSize.set(software ? 512 : 2048, software ? 512 : 2048)
-  key.shadow.camera.left = -9
-  key.shadow.camera.right = 9
-  key.shadow.camera.top = 9
-  key.shadow.camera.bottom = -9
-  key.shadow.camera.near = 1
-  key.shadow.camera.far = 32
-  key.shadow.bias = -0.0004
-  key.shadow.normalBias = 0.02
+  // Cadre serré sur le montage (bornes mesurées dans le repère de la lumière) : chaque texel
+  // d'ombre couvre ~2,4× moins de surface qu'avec l'ancien cadre ±9, les ombres sont plus nettes.
+  key.shadow.camera.left = -6.8
+  key.shadow.camera.right = 6.6
+  key.shadow.camera.top = 5.7
+  key.shadow.camera.bottom = -4.2
+  key.shadow.camera.near = 8.5
+  key.shadow.camera.far = 18.5
+  key.shadow.bias = -0.00035
+  key.shadow.normalBias = 0.018
+  // Ombres douces : en three r187, PCF échantillonne un disque de Vogel dont `radius` (en
+  // texels) règle la largeur de la pénombre (PCFSoftShadowMap n'existe plus).
+  key.shadow.radius = 5
   scene.add(key)
-  const fill = new THREE.DirectionalLight(0xcfe0ff, 0.45)
+  const fill = new THREE.DirectionalLight(0xcfe0ff, 0.14)
   fill.position.set(-8, 6, -7)
   scene.add(fill)
-  // Contre-jour : détache les bords des composants du fond clair.
-  const rim = new THREE.DirectionalLight(0xdfe9ff, 0.55)
+  // Contre-jour : détache les bords des composants du fond et fait luire les arêtes métalliques.
+  const rim = new THREE.DirectionalLight(0xdfe9ff, 0.45)
   rim.position.set(-4, 5, -10)
   scene.add(rim)
 
@@ -1103,10 +1390,12 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
 
   // Textures et pièces
   const bbTex = sharedTexture('breadboard', () => breadboardTexture(software))
+  // Relief des trous de la breadboard : inutile en rendu logiciel (Lambert sans bump).
+  const bbBump = software ? null : sharedTexture('breadboardBump', () => breadboardBumpTexture())
   const unoTex = sharedTexture('arduino', arduinoTexture)
   const lcdTex = sharedTexture('lcd', lcdTexture)
   const maxAniso = Math.min(software ? 1 : 16, caps.maxAniso)
-  for (const tex of [bbTex, unoTex, lcdTex]) tex.anisotropy = maxAniso
+  for (const tex of [bbTex, unoTex, lcdTex, bbBump]) if (tex) tex.anisotropy = maxAniso
 
   // LED procédurales : affichage immédiat, remplacées par les LED réelles au chargement.
   const leds = new THREE.Group()
@@ -1118,7 +1407,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
 
   // Pièces procédurales : affichage immédiat, puis remplacées par les modèles réels dès qu'ils sont prêts.
   const parts = {
-    breadboard: buildBreadboard(bbTex),
+    breadboard: buildBreadboard(bbTex, bbBump),
     arduino: buildArduino(unoTex),
     lcd: buildLCD(),
     leds,
@@ -1126,9 +1415,10 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   for (const p of Object.values(parts)) scene.add(p)
 
   // Écran LCD dynamique, posé devant le module (procédural ou réel), avec vitre brillante.
-  const lcdScreenMat = software
+  // Rétroéclairage : texte émissif, vernis épais et rugosité basse pour la vitre de l'écran.
+  let lcdScreenMat = software
     ? new THREE.MeshStandardMaterial({ map: lcdTex, emissive: 0xffffff, emissiveMap: lcdTex, emissiveIntensity: 0.5, roughness: 0.32, metalness: 0 })
-    : new THREE.MeshPhysicalMaterial({ map: lcdTex, emissive: 0xffffff, emissiveMap: lcdTex, emissiveIntensity: 0.32, roughness: 0.14, clearcoat: 1, clearcoatRoughness: 0.05 })
+    : new THREE.MeshPhysicalMaterial({ map: lcdTex, emissive: 0xffffff, emissiveMap: lcdTex, emissiveIntensity: 0.36, roughness: 0.1, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.04, specularIntensity: 1 })
   const lcdScreen = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.9), lcdScreenMat)
   lcdScreen.position.set(LCD_CENTER.x, LCD_CENTER.y, LCD_SCREEN_Z)
   lcdScreen.userData.noWireframe = true
@@ -1137,7 +1427,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     new THREE.PlaneGeometry(3.24, 0.94),
     software
       ? new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.05, depthWrite: false, toneMapped: false })
-      : new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.04, metalness: 0, clearcoat: 1, transparent: true, opacity: 0.07, depthWrite: false }),
+      : new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.025, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, ior: 1.5, transparent: true, opacity: 0.085, depthWrite: false, envMapIntensity: 1.5 }),
   )
   lcdGlass.position.set(LCD_CENTER.x, LCD_CENTER.y, LCD_SCREEN_Z + 0.006)
   lcdGlass.userData.noWireframe = true
@@ -1152,19 +1442,48 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   const hcsr = buildHcsr()
   hcsr.position.set(4.175, 0, 0.34)
   scene.add(hcsr)
-  const lcdStand = buildLcdStand()
-  scene.add(lcdStand)
-  const ledResistors = []
-  for (const x of [0.3, 1.05, 2.05]) {
-    const r = buildResistor()
-    r.position.set(x, 0.3, 0.5)
-    scene.add(r)
-    ledResistors.push(r)
+  // Banc de résistances : les 4 résistances 220 Ω du montage (3 LED + écran) partagent les mêmes
+  // géométries et matériaux → 5 InstancedMesh (5 appels de rendu au lieu de 20). Chaque instance
+  // est pilotée par son entrée `install` (pose progressive, visibilité) via un petit proxy.
+  const RESISTOR_SLOTS = [
+    { x: 0.3, y: 0.3, z: 0.5, rotY: 0 },
+    { x: 1.05, y: 0.3, z: 0.5, rotY: 0 },
+    { x: 2.05, y: 0.3, z: 0.5, rotY: 0 },
+    { x: 1.55, y: 0.3, z: -0.25, rotY: Math.PI / 2 },
+  ]
+  const resistorBank = new THREE.Group()
+  const resistorMeshes = resistorLayers().map(([geo, mat]) => {
+    const im = new THREE.InstancedMesh(geo, mat, RESISTOR_SLOTS.length)
+    im.castShadow = true
+    im.receiveShadow = true
+    // Les matrices sont pilotées par la pose : pas de culling sur une sphère calculée à un
+    // instant où les instances masquées sont réduites à zéro.
+    im.frustumCulled = false
+    resistorBank.add(im)
+    return im
+  })
+  scene.add(resistorBank)
+  const _resPos = new THREE.Vector3()
+  const _resQuat = new THREE.Quaternion()
+  const _resScale = new THREE.Vector3()
+  const _resMat = new THREE.Matrix4()
+  const _upY = new THREE.Vector3(0, 1, 0)
+  const syncResistor = (index, slot, obj) => {
+    _resPos.copy(obj.position)
+    _resQuat.setFromAxisAngle(_upY, slot.rotY)
+    _resScale.setScalar(obj.visible ? obj.scale.x : 0)
+    _resMat.compose(_resPos, _resQuat, _resScale)
+    for (const im of resistorMeshes) {
+      im.setMatrixAt(index, _resMat)
+      im.instanceMatrix.needsUpdate = true
+    }
   }
-  const rLcd = buildResistor()
-  rLcd.position.set(1.55, 0.3, -0.25)
-  rLcd.rotation.y = Math.PI / 2
-  scene.add(rLcd)
+  const resistorProxy = (index) => {
+    const slot = RESISTOR_SLOTS[index]
+    const proxy = { position: new THREE.Vector3(slot.x, slot.y, slot.z), scale: new THREE.Vector3(1, 1, 1), visible: true }
+    proxy.sync = () => syncResistor(index, slot, proxy)
+    return proxy
+  }
 
   if (cancelled()) return abortPartial()
   await yieldToMain()
@@ -1253,15 +1572,14 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     ['arduino', parts.arduino, stepOf('uno'), [ARDUINO.x, 0, ARDUINO.z], 0],
     ['breadboard', parts.breadboard, stepOf('breadboard'), [BB.x, 0, BB.z], 0],
     ['lcd', parts.lcd, lcdStep, [LCD_CENTER.x, LCD_CENTER.y, LCD_CENTER.z], 0.9],
-    ['lcdStand', lcdStand, lcdStep, [LCD_CENTER.x + 0.48, 0.34, LCD_CENTER.z + 0.33], 0.9],
     ['lcdScreen', lcdScreen, lcdStep, [LCD_CENTER.x, LCD_CENTER.y, LCD_SCREEN_Z], 0.9],
     ['lcdGlass', lcdGlass, lcdStep, [LCD_CENTER.x, LCD_CENTER.y, LCD_SCREEN_Z + 0.006], 0.9],
     ['pot', pot, potStep, [-1.95, 0.12, 0.74], 0.7],
-    ['rLcd', rLcd, resStep, [1.55, 0.3, -0.25], 0.5],
+    ['rLcd', resistorProxy(3), resStep, [1.55, 0.3, -0.25], 0.5],
     ['dht', dht, dhtStep, [2.55, 0.18, -0.35], 0.8],
     ['hcsr', hcsr, hcsrStep, [4.175, 0.22, 0.34], 0.8],
     ...leds.children.map((led, i) => [`led${i}`, led, ledSteps[i], [led.position.x, 0.42, 0.82], 0.45]),
-    ...ledResistors.map((r, i) => [`r${i}`, r, ledSteps[i], [r.position.x, 0.3, 0.5], 0.4]),
+    ...ledSteps.map((st, i) => [`r${i}`, resistorProxy(i), st, [RESISTOR_SLOTS[i].x, 0.3, 0.5], 0.4]),
   ].map(([id, obj, step, pivot, lift]) => ({
     id,
     obj,
@@ -1274,6 +1592,8 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     t: 0,
     dur: 0.5,
   }))
+  // État initial du banc de résistances (instances visibles à leur place avant le premier setStep).
+  for (const it of install) it.obj.sync?.()
 
   // Pose une pièce en cours d'apparition : elle descend du dessus et grossit jusqu'à sa place (k = 0 → 1).
   function applyPop(it, k) {
@@ -1282,6 +1602,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     const { base, pivot, obj } = it
     obj.scale.setScalar(s)
     obj.position.set(pivot.x + (base.x - pivot.x) * s, pivot.y + (base.y - pivot.y) * s + lift, pivot.z + (base.z - pivot.z) * s)
+    obj.sync?.()
   }
 
   function setInstalled(step, animateFrom = -1) {
@@ -1295,12 +1616,14 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
           it.obj.position.copy(it.base)
         }
         it.obj.visible = false
+        it.obj.sync?.()
         it.active = false
         it.shown = false
         continue
       }
       if (!it.shown) {
         it.obj.visible = true
+        it.obj.sync?.()
         if (animateFrom >= 0 && it.step > animateFrom && animatable) {
           it.active = true
           // Léger décalage entre les pièces d'une même étape (0,3 s maximum pour finir avant la caméra).
@@ -1332,23 +1655,29 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
         it.active = false
         it.obj.scale.setScalar(1)
         it.obj.position.copy(it.base)
+        it.obj.sync?.()
       } else active = true
     }
     return { active, changed }
   }
 
-  // Matériaux partagés à ne jamais libérer lors du remplacement d'une pièce.
+  // Matériaux partagés à ne jamais libérer lors du remplacement d'une pièce (MAT + ceux marqués
+  // `userData.shared` par parts3d-common : M.*, caches de matériaux des pièces).
   const sharedMats = new Set(Object.values(MAT))
   function disposeObject(obj, withMaterials = false) {
     obj.traverse((o) => {
       if (!o.isMesh) return
-      o.geometry?.dispose()
+      // Les géométries partagées (cache de module) ne sont jamais libérées avec une pièce.
+      if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose()
+      // InstancedMesh : libère le tampon d'instances (instanceMatrix), propre au maillage.
+      if (o.isInstancedMesh) o.dispose()
       if (!withMaterials) return
       const mats = Array.isArray(o.material) ? o.material : [o.material]
       for (const m of mats) {
-        if (!m || sharedMats.has(m)) continue
+        if (!m || sharedMats.has(m) || m.userData?.shared) continue
         for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
-          if (m[k] && !SHARED_TEXTURE_SET.has(m[k])) m[k].dispose()
+          const t = m[k]
+          if (t && !SHARED_TEXTURE_SET.has(t) && !t.userData?.shared) t.dispose()
         }
         m.dispose()
       }
@@ -1401,7 +1730,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
 
   // Chargement automatique des modèles réels ; en cas d'échec, la pièce procédurale reste affichée.
   const realModelsReady = Promise.allSettled([
-    buildRealBreadboard(bbTex, maxAniso).then((m) => swapPart('breadboard', m)),
+    buildRealBreadboard(bbTex, bbBump, maxAniso).then((m) => swapPart('breadboard', m)),
     buildRealArduino(maxAniso).then((m) => swapPart('arduino', m)),
     buildRealLCD(maxAniso).then((m) => swapPart('lcd', m)),
     buildRealLeds(maxAniso).then((m) => swapPart('leds', m)),
@@ -1422,10 +1751,11 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
       MAT.table.map = nextTex
       MAT.table.needsUpdate = true
     }
-    MAT.table.color.setHex(0xffffff)
+    // Papier du tapis légèrement assombri en thème clair : plus de contraste avec les composants.
+    MAT.table.color.setHex(dark ? 0xffffff : 0xe6dfd2)
     const tune = THEME_LIGHTS[dark ? 'dark' : 'light']
     // Sans environnement PMREM (rendu logiciel), les lumières directes prennent le relais.
-    hemi.intensity = tune.hemi + (software ? 0.5 : 0)
+    hemi.intensity = tune.hemi + (software ? 0.58 : 0)
     hemi.color.setHex(dark ? 0xb6ccda : 0xfff6e8)
     hemi.groundColor.setHex(dark ? 0x22342c : 0x9a8a76)
     key.intensity = tune.key + (software ? 0.35 : 0)
@@ -1434,7 +1764,9 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     rim.intensity = tune.rim + (software ? 0.15 : 0)
     rim.color.setHex(tune.rimColor)
     env.setIntensity(tune.env)
-    renderer.toneMappingExposure = tune.exposure + (software ? 0.06 : 0)
+    renderer.toneMappingExposure = tune.exposure + (software ? 0.1 : 0)
+    // Écran LCD : rétroéclairage un peu plus présent la nuit.
+    lcdScreenMat.emissiveIntensity = dark ? (software ? 0.62 : 0.52) : software ? 0.5 : 0.36
     dirty = true
     schedule()
   }
@@ -1454,8 +1786,13 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     },
   })
 
+  // Distance cible du zoom fluide (molette / pincement / boutons) ; 0 = aucun zoom en cours.
+  let zoomTarget = 0
+  const zoomDir = new THREE.Vector3()
+
   function animateCamera(view, dur = 0.9) {
     quality.noteMotion()
+    zoomTarget = 0
     camAnim = {
       fromPos: camera.position.clone(),
       toPos: new THREE.Vector3(...view.pos),
@@ -1471,7 +1808,33 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     if (wiring) cancelWiring()
     quality.noteMotion()
   })
-  controls.addEventListener('change', schedule)
+  // Un changement de caméra (rotation amortie, zoom…) doit toujours déclencher un rendu : le zoom
+  // d'OrbitControls est appliqué immédiatement, donc `controls.update()` dans la boucle ne voit
+  // plus de mouvement et ne redessinerait rien sans ce drapeau.
+  controls.addEventListener('change', () => {
+    dirty = true
+    schedule()
+  })
+
+  // Zoom fluide à la molette / au pincement : la molette fixe une distance cible, la caméra la
+  // rejoint en quelques images. Le pincement (ctrl + molette) est traité ici aussi pour rester
+  // fluide et ne pas zoomer la page.
+  function onZoomWheel(event) {
+    if (disposed) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (camAnim) camAnim = null
+    if (wiring) cancelWiring()
+    const raw = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 100 : 1) * (event.ctrlKey ? 10 : 1)
+    const delta = Math.max(-320, Math.min(320, raw))
+    if (!delta) return
+    const dist = camera.position.distanceTo(controls.target)
+    // ~11 % par cran de molette (deltaY = 100), borné par minDistance / maxDistance.
+    zoomTarget = Math.max(controls.minDistance, Math.min(controls.maxDistance, (zoomTarget || dist) * Math.exp(delta * 0.0011)))
+    quality.noteMotion()
+    schedule()
+  }
+  container.addEventListener('wheel', onZoomWheel, { passive: false, capture: true })
 
   /* ---------- Animation de branchement : zoom sur les broches et tracé du fil ---------- */
   const W_CLOSE = new THREE.Vector3(0.56, 1.46, 1.3)
@@ -1652,6 +2015,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     cancelWireIn()
     if (wiring) cancelWiring()
     camAnim = null
+    zoomTarget = 0
     quality.noteMotion()
     const main = list[0]
     const stepId = steps[currentStep] ? steps[currentStep].id : ''
@@ -1866,8 +2230,25 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
       needsRender = true
       animating = true
     }
+    let zooming = false
+    if (zoomTarget) {
+      zoomDir.copy(camera.position).sub(controls.target)
+      const dist = zoomDir.length()
+      if (dist > 1e-4) {
+        // Lissage exponentiel : rapide au début, sans à-coup à l'arrivée.
+        let next = dist + (zoomTarget - dist) * (1 - Math.exp(-dt * 14))
+        if (Math.abs(next - zoomTarget) < 0.01) {
+          next = zoomTarget
+          zoomTarget = 0
+        }
+        camera.position.copy(controls.target).addScaledVector(zoomDir, next / dist)
+        zooming = true
+      } else {
+        zoomTarget = 0
+      }
+    }
     const moved = controls.update()
-    if (moved) needsRender = true
+    if (moved || zooming) needsRender = true
     const pop = updatePops(dt)
     if (pop.changed) needsRender = true
     if (pop.active) popPending = true
@@ -1876,7 +2257,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
       popPending = false
       if (!software) renderer.shadowMap.needsUpdate = true
     }
-    const busy = animating || moved || pop.active
+    const busy = animating || moved || zooming || pop.active
     let renderCost = 0
     if (needsRender) {
       quality.noteMotion()
@@ -1914,8 +2295,10 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   // Rendu logiciel : matériaux clearcoat/physiques remplacés par des MeshStandardMaterial.
   if (software) {
     simplifyMaterials(scene, THREE, { lambert: true })
-    // Le tapis a été converti en Lambert : applyThemeColors doit piloter le matériau réellement rendu.
+    // Le tapis et l'écran ont été convertis en Lambert : applyThemeColors doit piloter les
+    // matériaux réellement rendus.
     MAT.table = table.material
+    lcdScreenMat = lcdScreen.material
   }
   if (cancelled()) return abortPartial()
   await env.ready
@@ -1989,11 +2372,10 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   function zoomBy(delta) {
     if (wiring) cancelWiring()
     camAnim = null
-    const dir = camera.position.clone().sub(controls.target)
-    const dist = Math.max(controls.minDistance, Math.min(controls.maxDistance, dir.length() + delta))
-    camera.position.copy(controls.target).add(dir.setLength(dist))
-    controls.update()
-    dirty = true
+    const dist = camera.position.distanceTo(controls.target)
+    // Même zoom fluide que la molette : on empile une distance cible au lieu de sauter.
+    zoomTarget = Math.max(controls.minDistance, Math.min(controls.maxDistance, (zoomTarget || dist) + delta))
+    quality.noteMotion()
     schedule()
   }
   function toggleWireframe() {
@@ -2024,10 +2406,15 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     io.disconnect()
     document.removeEventListener('visibilitychange', onVisibility)
     window.removeEventListener('pinpilot:themechange', onThemeChange)
+    container.removeEventListener('wheel', onZoomWheel, { capture: true })
     controls.dispose()
     env.dispose()
+    // Libère toutes les ressources propres à la scène (pièces, fils, écran, barrette, résistances,
+    // pointes et anneaux d'animation, tapis) ; les géométries/matériaux/textures partagés
+    // (userData.shared, SHARED_TEXTURE_SET, MAT) sont conservés pour les scènes suivantes.
     for (const p of Object.values(parts)) disposeObject(p, true)
-    disposeObject(lcdScreen, true)
+    for (const o of [lcdScreen, lcdGlass, pot, dht, hcsr, resistorBank, ...wires, tip, spot]) disposeObject(o, true)
+    if (table.geometry && !table.geometry.userData.shared) table.geometry.dispose()
     for (const c of callouts) c.el.remove()
     try {
       renderer.dispose()

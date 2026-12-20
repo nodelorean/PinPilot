@@ -3621,6 +3621,10 @@ html[data-theme="dark"] .viewport__controls .hud-chip:not(.is-active) {
     margin: 0 -16px;
     padding: 2px 16px 6px;
     scroll-snap-type: x proximity;
+    /* Le bord d'accrochage suit le retrait du panneau (16 px) : au repos, la première puce
+       « Bras articulé au joystick » reste alignée sur le libellé « Idées pour toi » et n'est
+       plus collée au bord gauche de la barre. */
+    scroll-padding-left: 16px;
     -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 12px, #000 calc(100% - 16px), transparent 100%);
     mask-image: linear-gradient(90deg, transparent 0, #000 12px, #000 calc(100% - 16px), transparent 100%);
   }

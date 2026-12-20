@@ -2130,11 +2130,6 @@ svg {
 .catalog-sort__options {
   display: inline-flex;
   gap: 2px;
-  padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
-  box-shadow: var(--shadow-soft);
 }
 
 .sort-chip {
@@ -5373,15 +5368,6 @@ svg {
   height: 2px;
   border-radius: 2px;
   background: var(--copper);
-}
-
-.catalog-sort__options {
-  gap: 2px;
-  padding: 4px;
-  border-radius: 14px;
-  border-color: rgba(194, 181, 159, 0.75);
-  background: rgba(255, 253, 248, 0.88);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 16px 30px -22px rgba(16, 28, 22, 0.5);
 }
 
 .sort-chip {
@@ -8999,11 +8985,6 @@ h3 {
   border-radius: 24px;
 }
 
-.catalog-sort__options {
-  border-radius: 12px;
-  background: var(--surface);
-}
-
 .sort-chip {
   border-radius: 8px;
 }
@@ -9344,12 +9325,6 @@ html[data-theme="dark"] .add-part input {
 }
 
 /* — Catalogue — */
-html[data-theme="dark"] .catalog-sort__options {
-  border-color: var(--line);
-  background: var(--surface);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 16px 30px -22px rgba(0, 0, 0, 0.75);
-}
-
 html[data-theme="dark"] .catalog-sort__label {
   color: var(--copper-dark);
 }

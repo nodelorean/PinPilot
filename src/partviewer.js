@@ -185,16 +185,19 @@ export async function buildDisplayPart(part, maxAniso = 8) {
 }
 
 // Libère la mémoire GPU d'une pièce démontée : géométries et matériaux locaux (GLB) uniquement.
+// Les géométries, matériaux et textures partagés (userData.shared, caches de parts3d-common)
+// sont conservés pour les autres scènes et les vignettes.
 function disposePart(root) {
   if (!root) return
   root.traverse((o) => {
     if (!o.isMesh) return
-    o.geometry?.dispose?.()
+    if (!o.geometry?.userData?.shared) o.geometry?.dispose?.()
+    if (o.isInstancedMesh) o.dispose?.()
     const mats = Array.isArray(o.material) ? o.material : [o.material]
     for (const m of mats) {
       if (!m || !m.userData?.local) continue
       for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
-        m[k]?.dispose?.()
+        if (m[k] && !m[k].userData?.shared) m[k].dispose?.()
       }
       m.dispose?.()
     }

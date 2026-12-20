@@ -1,6 +1,7 @@
 // Modèles 3D des pièces du kit (1 unité = 2 cm).
 // Partagés entre le guide 3D, les vignettes de l'inventaire et la visionneuse de pièce.
 import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { BONUS_BUILDERS } from './parts3d-bonus.js'
 import {
   M,
@@ -9,10 +10,11 @@ import {
   box,
   canvasTex,
   cyl,
-  epoxy,
   gloss,
+  instanced,
   label,
   lathe,
+  mergeGeo,
   miniCapacitor,
   miniResistor,
   mountingHoles,
@@ -23,8 +25,16 @@ import {
   pinLabels,
   plastic,
   rbox,
+  sharedGeo,
+  sharedMat,
+  sharedTex,
+  solderFilletGeometry,
   wire,
+  xform,
 } from './parts3d-common.js'
+
+// Pointe pyramidale de broche (même géométrie pour le DHT11 et le HC-SR04).
+const pinTipGeo = () => sharedGeo('cone.036.06.4', () => new THREE.ConeGeometry(0.036, 0.06, 4))
 
 // Texte simple (une ou plusieurs lignes) sur fond transparent ou opaque.
 function linesTex(lines, { w = 256, h = 128, size = 40, color = '#f4f1e8', bg = null, font = 'sans-serif', weight = 'bold', gap = 1.15 } = {}) {
@@ -48,90 +58,102 @@ function linesTex(lines, { w = 256, h = 128, size = 40, color = '#f4f1e8', bg = 
 /* ---------- Capteurs ---------- */
 
 // DHT11 : boîtier bleu ajouré sur petite carte, 3 broches vers l'avant (z = +0,33).
+// Ressources partagées (matériaux, textures, géométries) ; grille, nervures, perçages, broches et
+// soudures sont des InstancedMesh : un appel de rendu par série au lieu d'un par élément.
 export function buildDht() {
   const g = new THREE.Group()
-  const blue = plastic(0x3f93cf, { rough: 0.36, clear: 0.55 })
-  const blueDark = plastic(0x3582b6, { rough: 0.4, clear: 0.45 })
-  const tex = pcbTex({
-    w: 512,
-    h: 400,
-    color: '#1f4f9c',
-    seed: 12,
-    traces: 10,
-    pads: [[0.25, 0.923, 10], [0.5, 0.923, 10], [0.75, 0.923, 10]],
-    holes: [[0.08, 0.115, 13], [0.92, 0.115, 13], [0.08, 0.936, 13], [0.92, 0.936, 13]],
-    texts: [['DHT11', 0.5, 0.78, 30], ['VCC  DATA  GND', 0.5, 0.88, 15]],
-    lines: [[0.12, 0.12, 0.88, 0.7]],
-  })
-  pcbBoard(g, 1.0, 0.78, 0.27, 0.08, { color: 0x1f4f9c, tex })
-  mountingHoles(g, [[-0.42, -0.3], [0.42, -0.3], [-0.42, 0.34], [0.42, 0.34]], 0.31)
+  const blue = sharedMat('dht.blue', () => plastic(0x3f93cf, { rough: 0.36, clear: 0.55 }))
+  const blueDark = sharedMat('dht.blueDark', () => plastic(0x3582b6, { rough: 0.4, clear: 0.45 }))
+  const tex = sharedTex('dht.pcb', () =>
+    pcbTex({
+      w: 512,
+      h: 400,
+      color: '#1f4f9c',
+      seed: 12,
+      traces: 10,
+      pads: [[0.25, 0.923, 10], [0.5, 0.923, 10], [0.75, 0.923, 10]],
+      holes: [[0.08, 0.115, 13], [0.92, 0.115, 13], [0.08, 0.936, 13], [0.92, 0.936, 13]],
+      texts: [['DHT11', 0.5, 0.78, 30], ['VCC  DATA  GND', 0.5, 0.88, 15]],
+      lines: [[0.12, 0.12, 0.88, 0.7]],
+    }),
+  )
+  pcbBoard(g, 1.0, 0.78, 0.27, 0.08, { color: 0x1f4f9c, tex, key: 'dht' })
+  mountingHoles(g, [[-0.42, -0.3], [0.42, -0.3], [-0.42, 0.34], [0.42, 0.34]], 0.31, { key: 'dht' })
   miniCapacitor(g, -0.28, 0.31, -0.28, { r: 0.055, h: 0.11 })
   miniResistor(g, 0.3, 0.335, -0.28, { len: 0.16, r: 0.03, rotY: Math.PI / 2 })
   // boîtier bleu ajouré
-  rbox(g, 0.6, 0.84, 0.24, 0.055, blue, 0, 0.74, -0.02)
-  rbox(g, 0.64, 0.05, 0.3, 0.02, blueDark, 0, 0.35, -0.01)
-  // grille : cavité sombre + barreaux bleus en relief
-  const cavity = add(g, new THREE.PlaneGeometry(0.48, 0.66), new THREE.MeshStandardMaterial({ color: 0x0b1a2b, roughness: 0.85 }), 0, 0.74, 0.101)
+  add(g, sharedGeo('dht.housing', () => new RoundedBoxGeometry(0.6, 0.84, 0.24, 3, 0.055)), blue, 0, 0.74, -0.02)
+  add(g, sharedGeo('dht.base', () => new RoundedBoxGeometry(0.64, 0.05, 0.3, 3, 0.02)), blueDark, 0, 0.35, -0.01)
+  // grille : cavité sombre + barreaux bleus en relief (7 verticaux + 9 horizontaux instanciés)
+  const cavityMat = sharedMat('dht.cavity', () => new THREE.MeshStandardMaterial({ color: 0x0b1a2b, roughness: 0.85 }))
+  const cavity = add(g, sharedGeo('dht.cavity', () => new THREE.PlaneGeometry(0.48, 0.66)), cavityMat, 0, 0.74, 0.101)
   cavity.castShadow = false
-  for (let i = 0; i < 7; i++) box(g, 0.018, 0.66, 0.012, blue, -0.24 + i * 0.08, 0.74, 0.106)
-  for (let j = 0; j < 9; j++) box(g, 0.48, 0.018, 0.012, blue, 0, 0.41 + j * 0.0825, 0.106)
-  for (const s of [-1, 1]) for (const y of [0.5, 0.68, 0.86, 1.04]) box(g, 0.022, 0.035, 0.22, blueDark, s * 0.303, y, -0.02)
-  label(g, linesTex(['DHT11'], { w: 192, h: 48, size: 30 }), 0.22, 0.055, 0, 0.35, 0.141, { transparent: true })
-  // 3 broches
-  for (const x of [-0.25, 0, 0.25]) {
-    box(g, 0.05, 0.2, 0.05, M.tin, x, 0.21, 0.33)
-    box(g, 0.05, 0.2, 0.05, M.gold, x, 0.41, 0.33)
-    const cone = add(g, new THREE.ConeGeometry(0.036, 0.06, 4), M.gold, x, 0.54, 0.33)
-    cone.rotation.y = Math.PI / 4
-  }
+  instanced(g, sharedGeo('dht.barV', () => new THREE.BoxGeometry(0.018, 0.66, 0.012)), blue, Array.from({ length: 7 }, (_, i) => xform(-0.24 + i * 0.08, 0.74, 0.106)))
+  instanced(g, sharedGeo('dht.barH', () => new THREE.BoxGeometry(0.48, 0.018, 0.012)), blue, Array.from({ length: 9 }, (_, j) => xform(0, 0.41 + j * 0.0825, 0.106)))
+  const ribs = []
+  for (const s of [-1, 1]) for (const y of [0.5, 0.68, 0.86, 1.04]) ribs.push(xform(s * 0.303, y, -0.02))
+  instanced(g, sharedGeo('dht.rib', () => new THREE.BoxGeometry(0.022, 0.035, 0.22)), blueDark, ribs)
+  label(g, sharedTex('dht.label', () => linesTex(['DHT11'], { w: 192, h: 48, size: 30 })), 0.22, 0.055, 0, 0.35, 0.141, { transparent: true, key: 'dht' })
+  // 3 broches (une série instanciée par pièce : base étain, base dorée, pointe)
+  const pinXs = [-0.25, 0, 0.25]
+  instanced(g, sharedGeo('dht.pinTin', () => new THREE.BoxGeometry(0.05, 0.2, 0.05)), M.tin, pinXs.map((x) => xform(x, 0.21, 0.33)))
+  instanced(g, sharedGeo('dht.pinGold', () => new THREE.BoxGeometry(0.05, 0.2, 0.05)), M.gold, pinXs.map((x) => xform(x, 0.41, 0.33)))
+  instanced(g, pinTipGeo(), M.gold, pinXs.map((x) => xform(x, 0.54, 0.33, 0, Math.PI / 4, 0)))
+  // Points de soudure : ménisques d'étain sur les trois pastilles traversantes (instanciés).
+  instanced(g, solderFilletGeometry(), M.solder, pinXs.map((x) => xform(x, 0.31, 0.33)))
   return g
 }
 
 // HC-SR04 : carte bleue, deux transducteurs argentés, quartz et 4 broches vers le bas.
+// Ressources partagées et séries instanciées (transducteurs, composants, broches, perçages).
 export function buildHcsr() {
   const g = new THREE.Group()
-  const tex = pcbTex({
-    w: 700,
-    h: 380,
-    color: '#1f4f9c',
-    seed: 22,
-    traces: 14,
-    pads: [[0.286, 0.5, 8], [0.429, 0.5, 8], [0.571, 0.5, 8], [0.714, 0.5, 8]],
-    holes: [[0.054, 0.089, 13], [0.946, 0.089, 13], [0.054, 0.911, 13], [0.946, 0.911, 13]],
-    texts: [['HC-SR04', 0.5, 0.11, 30], ['T', 0.26, 0.42, 26], ['R', 0.74, 0.42, 26]],
-    lines: [[0.2, 0.25, 0.8, 0.62]],
-  })
-  rbox(g, 1.75, 0.95, 0.1, 0.03, M.pcbBlue, 0, 1.15, 0)
-  pcbFace(g, 1.75, 0.95, 0, 1.15, 0.051, tex)
+  const tex = sharedTex('hcsr.pcb', () =>
+    pcbTex({
+      w: 700,
+      h: 380,
+      color: '#1f4f9c',
+      seed: 22,
+      traces: 14,
+      pads: [[0.286, 0.5, 8], [0.429, 0.5, 8], [0.571, 0.5, 8], [0.714, 0.5, 8]],
+      holes: [[0.054, 0.089, 13], [0.946, 0.089, 13], [0.054, 0.911, 13], [0.946, 0.911, 13]],
+      texts: [['HC-SR04', 0.5, 0.11, 30], ['T', 0.26, 0.42, 26], ['R', 0.74, 0.42, 26]],
+      lines: [[0.2, 0.25, 0.8, 0.62]],
+    }),
+  )
+  add(g, sharedGeo('hcsr.pcb', () => new RoundedBoxGeometry(1.75, 0.95, 0.1, 3, 0.03)), M.pcbBlue, 0, 1.15, 0)
+  pcbFace(g, 1.75, 0.95, 0, 1.15, 0.051, tex, 'hcsr')
   // transducteurs : cylindre métallique à rebord roulé et grille en retrait
-  const meshTex = canvasTex(256, 256, (ctx, W, H) => {
-    ctx.fillStyle = '#1d2127'
-    ctx.fillRect(0, 0, W, H)
-    ctx.strokeStyle = 'rgba(210,215,222,0.35)'
-    ctx.lineWidth = 2
-    for (let i = 6; i < 256; i += 9) {
+  const meshTex = sharedTex('hcsr.mesh', () =>
+    canvasTex(256, 256, (ctx, W, H) => {
+      ctx.fillStyle = '#1d2127'
+      ctx.fillRect(0, 0, W, H)
+      ctx.strokeStyle = 'rgba(210,215,222,0.35)'
+      ctx.lineWidth = 2
+      for (let i = 6; i < 256; i += 9) {
+        ctx.beginPath()
+        ctx.moveTo(i, 0)
+        ctx.lineTo(i, H)
+        ctx.stroke()
+        ctx.beginPath()
+        ctx.moveTo(0, i)
+        ctx.lineTo(W, i)
+        ctx.stroke()
+      }
+      ctx.strokeStyle = 'rgba(235,238,242,0.55)'
+      ctx.lineWidth = 5
+      for (const r of [30, 58, 86, 112]) {
+        ctx.beginPath()
+        ctx.arc(W / 2, H / 2, r, 0, Math.PI * 2)
+        ctx.stroke()
+      }
+      ctx.fillStyle = 'rgba(0,0,0,0.35)'
       ctx.beginPath()
-      ctx.moveTo(i, 0)
-      ctx.lineTo(i, H)
-      ctx.stroke()
-      ctx.beginPath()
-      ctx.moveTo(0, i)
-      ctx.lineTo(W, i)
-      ctx.stroke()
-    }
-    ctx.strokeStyle = 'rgba(235,238,242,0.55)'
-    ctx.lineWidth = 5
-    for (const r of [30, 58, 86, 112]) {
-      ctx.beginPath()
-      ctx.arc(W / 2, H / 2, r, 0, Math.PI * 2)
-      ctx.stroke()
-    }
-    ctx.fillStyle = 'rgba(0,0,0,0.35)'
-    ctx.beginPath()
-    ctx.arc(W / 2, H / 2, 24, 0, Math.PI * 2)
-    ctx.fill()
-  })
-  const faceMat = new THREE.MeshStandardMaterial({ map: meshTex, roughness: 0.55, metalness: 0.35 })
+      ctx.arc(W / 2, H / 2, 24, 0, Math.PI * 2)
+      ctx.fill()
+    }),
+  )
+  const faceMat = sharedMat('hcsr.face', () => new THREE.MeshStandardMaterial({ map: meshTex, roughness: 0.55, metalness: 0.35 }))
   const canProfile = [
     [0.3, 0.06],
     [0.3, 0.27],
@@ -142,38 +164,26 @@ export function buildHcsr() {
     [0.265, 0.325],
     [0.265, 0.305],
   ]
-  for (const x of [-0.42, 0.42]) {
-    const back = cyl(g, 0.315, 0.315, 0.05, M.dark, x, 1.21, 0.035, 32)
-    back.rotation.x = Math.PI / 2
-    const can = lathe(g, canProfile, M.silver, x, 1.21, 0, 40)
-    can.rotation.x = Math.PI / 2
-    const face = add(g, new THREE.CircleGeometry(0.266, 40), faceMat, x, 1.21, 0.305)
-    face.castShadow = false
-  }
+  const canXs = [-0.42, 0.42]
+  instanced(g, sharedGeo('hcsr.back', () => new THREE.CylinderGeometry(0.315, 0.315, 0.05, 32)), M.dark, canXs.map((x) => xform(x, 1.21, 0.035, Math.PI / 2, 0, 0)))
+  instanced(g, sharedGeo('hcsr.can', () => new THREE.LatheGeometry(canProfile.map(([r, h]) => new THREE.Vector2(Math.max(0, r), h)), 40)), M.silver, canXs.map((x) => xform(x, 1.21, 0, Math.PI / 2, 0, 0)))
+  instanced(g, sharedGeo('hcsr.faceGeo', () => new THREE.CircleGeometry(0.266, 40)), faceMat, canXs.map((x) => xform(x, 1.21, 0.305)), { castShadow: false })
   // quartz et composants
-  const xtal = lathe(g, [[0, 0], [0.085, 0], [0.085, 0.12], [0.07, 0.145], [0, 0.145]], M.silver, 0, 1.0, 0.02, 20)
-  xtal.rotation.x = Math.PI / 2
-  rbox(g, 0.2, 0.1, 0.05, 0.015, M.dark, -0.6, 1.56, 0.08, 2)
-  rbox(g, 0.2, 0.1, 0.05, 0.015, M.dark, 0.6, 1.56, 0.08, 2)
+  const xtalProfile = [[0, 0], [0.085, 0], [0.085, 0.12], [0.07, 0.145], [0, 0.145]]
+  add(g, sharedGeo('hcsr.xtal', () => new THREE.LatheGeometry(xtalProfile.map(([r, h]) => new THREE.Vector2(Math.max(0, r), h)), 20)), M.silver, 0, 1.0, 0.02).rotation.x = Math.PI / 2
+  instanced(g, sharedGeo('hcsr.comp', () => new RoundedBoxGeometry(0.2, 0.1, 0.05, 2, 0.015)), M.dark, [xform(-0.6, 1.56, 0.08), xform(0.6, 1.56, 0.08)])
   miniCapacitor(g, 0.62, 0.8, 0.08, { r: 0.05, h: 0.1 })
-  rbox(g, 0.16, 0.1, 0.05, 0.015, M.dark, -0.62, 0.8, 0.08, 2)
+  add(g, sharedGeo('hcsr.compSmall', () => new RoundedBoxGeometry(0.16, 0.1, 0.05, 2, 0.015)), M.dark, -0.62, 0.8, 0.08)
   // 4 broches vers le bas
-  rbox(g, 0.95, 0.1, 0.12, 0.02, M.black, 0, 0.64, 0, 2)
-  for (const x of [-0.375, -0.125, 0.125, 0.375]) {
-    box(g, 0.05, 0.5, 0.05, M.gold, x, 0.45, 0)
-    const cone = add(g, new THREE.ConeGeometry(0.036, 0.06, 4), M.gold, x, 0.17, 0)
-    cone.rotation.x = Math.PI
-    cone.rotation.y = Math.PI / 4
-  }
-  pinLabels(g, ['VCC', 'TRIG', 'ECHO', 'GND'], -0.375, 0.25, 0.73, 0.053, { w: 512, h: 48, size: 34, rx: 0 })
-  // trous de fixation
-  for (const [x, y] of [[-0.78, 0.76], [0.78, 0.76], [-0.78, 1.54], [0.78, 1.54]]) {
-    const hole = cyl(g, 0.045, 0.045, 0.105, M.dark, x, y, 0)
-    hole.rotation.x = Math.PI / 2
-    hole.castShadow = false
-    const rg = add(g, new THREE.RingGeometry(0.043, 0.07, 20), M.gold, x, y, 0.052)
-    rg.castShadow = false
-  }
+  add(g, sharedGeo('hcsr.header', () => new RoundedBoxGeometry(0.95, 0.1, 0.12, 2, 0.02)), M.black, 0, 0.64, 0)
+  const pinXs = [-0.375, -0.125, 0.125, 0.375]
+  instanced(g, sharedGeo('hcsr.pinGold', () => new THREE.BoxGeometry(0.05, 0.5, 0.05)), M.gold, pinXs.map((x) => xform(x, 0.45, 0)))
+  instanced(g, pinTipGeo(), M.gold, pinXs.map((x) => xform(x, 0.17, 0, Math.PI, Math.PI / 4, 0)))
+  pinLabels(g, ['VCC', 'TRIG', 'ECHO', 'GND'], -0.375, 0.25, 0.73, 0.053, { w: 512, h: 48, size: 34, rx: 0, key: 'hcsr' })
+  // trous de fixation (perçages et bagues instanciés)
+  const holePts = [[-0.78, 0.76], [0.78, 0.76], [-0.78, 1.54], [0.78, 1.54]]
+  instanced(g, sharedGeo('hcsr.hole', () => new THREE.CylinderGeometry(0.045, 0.045, 0.105, 24)), M.dark, holePts.map(([x, y]) => xform(x, y, 0, Math.PI / 2, 0, 0)), { castShadow: false })
+  instanced(g, sharedGeo('hcsr.holeRing', () => new THREE.RingGeometry(0.043, 0.07, 20)), M.gold, holePts.map(([x, y]) => xform(x, y, 0.052)), { castShadow: false })
   return g
 }
 
@@ -235,37 +245,71 @@ export function buildLdr() {
 /* ---------- Entrées ---------- */
 
 // Potentiomètre 3362 bleu : molette crantée et 3 pattes.
+// Ressources partagées ; nervures, pieds et broches instanciés, pièces de même matière fusionnées.
 export function buildPot() {
   const g = new THREE.Group()
-  const potBlue = plastic(0x2a66b8, { rough: 0.36, clear: 0.55 })
-  const potBlueDark = plastic(0x224f8f, { rough: 0.4, clear: 0.45 })
+  const potBlue = sharedMat('pot.blue', () => plastic(0x2a66b8, { rough: 0.36, clear: 0.55 }))
+  const potBlueDark = sharedMat('pot.blueDark', () => plastic(0x224f8f, { rough: 0.4, clear: 0.45 }))
   // Boîtier un peu moins profond que large : laisse la place aux fils juste devant lui sur la breadboard.
-  rbox(g, 0.74, 0.42, 0.48, 0.06, potBlue, 0, 0.44, 0)
-  // pattes de maintien métalliques sur les côtés
-  for (const s of [-1, 1]) {
-    box(g, 0.02, 0.34, 0.12, M.silver, s * 0.375, 0.44, 0)
-    box(g, 0.06, 0.02, 0.12, M.silver, s * 0.35, 0.62, 0)
-  }
-  for (const [x, z] of [[-0.28, -0.17], [0.28, -0.17], [-0.28, 0.17], [0.28, 0.17]]) cyl(g, 0.04, 0.04, 0.04, potBlueDark, x, 0.22, z, 12)
-  // bague métallique, rotor cranté et fente en croix
-  add(g, new THREE.TorusGeometry(0.205, 0.02, 12, 36), M.silver, 0, 0.655, 0).rotation.x = Math.PI / 2
-  cyl(g, 0.21, 0.21, 0.05, M.cream, 0, 0.68, 0, 36)
-  cyl(g, 0.17, 0.17, 0.07, M.cream, 0, 0.72, 0, 36)
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2
-    const rib = box(g, 0.026, 0.065, 0.026, M.cream, Math.cos(a) * 0.175, 0.72, Math.sin(a) * 0.175)
-    rib.rotation.y = -a
-  }
-  box(g, 0.22, 0.022, 0.045, M.dark, 0, 0.763, 0)
-  box(g, 0.045, 0.022, 0.22, M.dark, 0, 0.763, 0)
-  box(g, 0.03, 0.012, 0.08, M.white, 0.11, 0.761, 0.11)
-  for (const s of [-1, 1]) box(g, 0.6, 0.018, 0.02, potBlueDark, 0, 0.55, s * 0.241)
-  for (const x of [-0.25, 0, 0.25]) {
-    box(g, 0.05, 0.48, 0.05, M.tin, x, 0.24, 0)
-    box(g, 0.09, 0.04, 0.09, M.tin, x, 0.3, 0)
-    box(g, 0.07, 0.03, 0.07, M.gold, x, 0.485, 0)
-  }
-  label(g, linesTex(['103'], { w: 128, h: 64, size: 40, font: 'monospace' }), 0.3, 0.15, 0, 0.44, 0.242, { transparent: true })
+  add(g, sharedGeo('pot.housing', () => new RoundedBoxGeometry(0.74, 0.42, 0.48, 3, 0.06)), potBlue, 0, 0.44, 0)
+  // Pattes de maintien métalliques et bague métallique (même matière → un maillage fusionné).
+  add(
+    g,
+    sharedGeo('pot.silver', () =>
+      mergeGeo([
+        ...[-1, 1].flatMap((s) => [
+          new THREE.BoxGeometry(0.02, 0.34, 0.12).translate(s * 0.375, 0.44, 0),
+          new THREE.BoxGeometry(0.06, 0.02, 0.12).translate(s * 0.35, 0.62, 0),
+        ]),
+        new THREE.TorusGeometry(0.205, 0.02, 12, 36).rotateX(Math.PI / 2).translate(0, 0.655, 0),
+      ]),
+    ),
+    M.silver,
+  )
+  // Pieds de maintien (4, instanciés).
+  instanced(
+    g,
+    sharedGeo('pot.foot', () => new THREE.CylinderGeometry(0.04, 0.04, 0.04, 12)),
+    potBlueDark,
+    [[-0.28, -0.17], [0.28, -0.17], [-0.28, 0.17], [0.28, 0.17]].map(([x, z]) => xform(x, 0.22, z)),
+  )
+  // Rotor cranté : deux disques fusionnés + 16 nervures instanciées.
+  add(
+    g,
+    sharedGeo('pot.rotor', () =>
+      mergeGeo([
+        new THREE.CylinderGeometry(0.21, 0.21, 0.05, 36).translate(0, 0.68, 0),
+        new THREE.CylinderGeometry(0.17, 0.17, 0.07, 36).translate(0, 0.72, 0),
+      ]),
+    ),
+    M.cream,
+  )
+  instanced(
+    g,
+    sharedGeo('pot.rib', () => new THREE.BoxGeometry(0.026, 0.065, 0.026)),
+    M.cream,
+    Array.from({ length: 16 }, (_, i) => (i / 16) * Math.PI * 2).map((a) => xform(Math.cos(a) * 0.175, 0.72, Math.sin(a) * 0.175, 0, -a, 0)),
+  )
+  // Fente en croix (fusionnée) et repère blanc.
+  add(
+    g,
+    sharedGeo('pot.slot', () =>
+      mergeGeo([
+        new THREE.BoxGeometry(0.22, 0.022, 0.045).translate(0, 0.763, 0),
+        new THREE.BoxGeometry(0.045, 0.022, 0.22).translate(0, 0.763, 0),
+      ]),
+    ),
+    M.dark,
+  )
+  add(g, sharedGeo('pot.mark', () => new THREE.BoxGeometry(0.03, 0.012, 0.08)), M.white, 0.11, 0.761, 0.11)
+  // Deux bandes latérales bleu foncé (fusionnées).
+  add(g, sharedGeo('pot.strips', () => mergeGeo([-1, 1].map((s) => new THREE.BoxGeometry(0.6, 0.018, 0.02).translate(0, 0.55, s * 0.241)))), potBlueDark)
+  // 3 pattes : bases et épaulements en étain, pointes dorées (instanciés par série).
+  const pinXs = [-0.25, 0, 0.25]
+  instanced(g, sharedGeo('pot.pinTin', () => new THREE.BoxGeometry(0.05, 0.48, 0.05)), M.tin, pinXs.map((x) => xform(x, 0.24, 0)))
+  instanced(g, sharedGeo('pot.pinShoulder', () => new THREE.BoxGeometry(0.09, 0.04, 0.09)), M.tin, pinXs.map((x) => xform(x, 0.3, 0)))
+  instanced(g, sharedGeo('pot.pinGold', () => new THREE.BoxGeometry(0.07, 0.03, 0.07)), M.gold, pinXs.map((x) => xform(x, 0.485, 0)))
+  label(g, sharedTex('pot.label', () => linesTex(['103'], { w: 128, h: 64, size: 40, font: 'monospace' })), 0.3, 0.15, 0, 0.44, 0.242, { transparent: true, key: 'pot' })
   return g
 }
 
@@ -612,69 +656,132 @@ export function buildMotor() {
 
 export function buildLed(colorHex, { rgb = false } = {}) {
   const g = new THREE.Group()
-  const epoxyMat = epoxy(colorHex, {
-    opacity: rgb ? 0.5 : 0.88,
-    emissiveIntensity: rgb ? 0.04 : 0.14,
+  // Époxy translucide partagé par couleur : vernis brillant, légère transmission teintée par la
+  // lentille (le cadre métallique interne se devine à travers) et cœur émissif pour les LED allumées.
+  const epoxyMat = sharedMat(`led.epoxy:${colorHex}:${rgb ? 1 : 0}`, () => {
+    const tint = new THREE.Color(colorHex)
+    return new THREE.MeshPhysicalMaterial({
+      color: tint,
+      roughness: 0.13,
+      metalness: 0,
+      clearcoat: 1,
+      clearcoatRoughness: 0.05,
+      ior: 1.52,
+      // Translucidité légère par transparence (pas de `transmission` : évite une passe de rendu
+      // complète de la scène opaque déclenchée par les lentilles de LED).
+      transparent: true,
+      opacity: rgb ? 0.5 : 0.88,
+      emissive: tint,
+      emissiveIntensity: rgb ? 0.04 : 0.16,
+    })
   })
-  // profil classique : collerette, corps cylindrique, dôme
-  const profile = [[0, 0.36], [0.2, 0.36], [0.2, 0.39], [0.17, 0.405], [0.17, 0.65]]
-  for (let i = 1; i <= 8; i++) {
-    const a = (i / 8) * (Math.PI / 2)
-    profile.push([0.17 * Math.cos(a), 0.65 + 0.17 * Math.sin(a)])
-  }
-  const geo = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(Math.max(0, r), y)), 36)
-  // méplat du côté cathode (+X) sur la collerette
-  const pos = geo.attributes.position
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i)
-    const y = pos.getY(i)
-    if (y < 0.4 && x > 0.18) pos.setX(i, 0.18)
-  }
-  pos.needsUpdate = true
-  geo.computeVertexNormals()
-  add(g, geo, epoxyMat, 0, 0, 0)
+  // profil classique : collerette, corps cylindrique, dôme (géométrie partagée, méplat du côté
+  // cathode (+X) sur la collerette)
+  const lensGeo = sharedGeo('led.lens', () => {
+    const profile = [[0, 0.36], [0.2, 0.36], [0.2, 0.39], [0.17, 0.405], [0.17, 0.65]]
+    for (let i = 1; i <= 8; i++) {
+      const a = (i / 8) * (Math.PI / 2)
+      profile.push([0.17 * Math.cos(a), 0.65 + 0.17 * Math.sin(a)])
+    }
+    const geo = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(Math.max(0, r), y)), 36)
+    const pos = geo.attributes.position
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i)
+      const y = pos.getY(i)
+      if (y < 0.4 && x > 0.18) pos.setX(i, 0.18)
+    }
+    pos.needsUpdate = true
+    geo.computeVertexNormals()
+    return geo
+  })
+  add(g, lensGeo, epoxyMat, 0, 0, 0)
   // armature interne visible à travers l'époxy
   if (rgb) {
-    box(g, 0.1, 0.06, 0.1, M.dark, 0, 0.5, 0)
+    add(g, sharedGeo('led.rgbChip', () => new THREE.BoxGeometry(0.1, 0.06, 0.1)), M.dark, 0, 0.5, 0)
     ;[[-0.03, 0xff3a2c], [0, 0x2fc45c], [0.03, 0x2f7fe6]].forEach(([x, c]) => {
-      const dot = ball(g, 0.018, new THREE.MeshBasicMaterial({ color: c }), x, 0.54, 0.02)
+      const dot = add(g, sharedGeo('led.dot', () => new THREE.SphereGeometry(0.018, 20, 14)), sharedMat(`led.dot:${c}`, () => new THREE.MeshBasicMaterial({ color: c })), x, 0.54, 0.02)
       dot.castShadow = false
     })
-    ;[-0.09, -0.03, 0.03, 0.09].forEach((x) => {
-      cyl(g, 0.02, 0.02, 0.38, M.tin, x, 0.19, 0, 10)
-      cyl(g, 0.028, 0.028, 0.05, M.tin, x, 0.33, 0, 10)
-    })
+    // 4 pattes et 4 épaulements en étain (fusionnés)
+    add(
+      g,
+      sharedGeo('led.rgbTin', () =>
+        mergeGeo(
+          [-0.09, -0.03, 0.03, 0.09].flatMap((x) => [
+            new THREE.CylinderGeometry(0.02, 0.02, 0.38, 10).translate(x, 0.19, 0),
+            new THREE.CylinderGeometry(0.028, 0.028, 0.05, 10).translate(x, 0.33, 0),
+          ]),
+        ),
+      ),
+      M.tin,
+    )
   } else {
-    // poteau et coupe métalliques
-    box(g, 0.045, 0.16, 0.045, M.tin, -0.05, 0.45, 0)
-    cyl(g, 0.06, 0.06, 0.03, M.silver, -0.05, 0.535, 0, 16)
-    box(g, 0.04, 0.12, 0.04, M.tin, 0.05, 0.43, 0)
-    ball(g, 0.03, M.silver, 0.05, 0.495, 0)
-    // pattes : anode plus longue (−X), cathode plus courte (+X)
-    cyl(g, 0.022, 0.022, 0.42, M.tin, -0.0635, 0.21, 0, 10)
-    cyl(g, 0.03, 0.03, 0.06, M.tin, -0.0635, 0.34, 0, 10)
-    cyl(g, 0.022, 0.022, 0.34, M.tin, 0.0635, 0.17, 0, 10)
-    cyl(g, 0.03, 0.03, 0.05, M.tin, 0.0635, 0.31, 0, 10)
+    // poteau, coupe et pattes en étain (un seul maillage fusionné)
+    add(
+      g,
+      sharedGeo('led.tin', () =>
+        mergeGeo([
+          new THREE.BoxGeometry(0.045, 0.16, 0.045).translate(-0.05, 0.45, 0),
+          new THREE.BoxGeometry(0.04, 0.12, 0.04).translate(0.05, 0.43, 0),
+          new THREE.CylinderGeometry(0.022, 0.022, 0.42, 10).translate(-0.0635, 0.21, 0),
+          new THREE.CylinderGeometry(0.03, 0.03, 0.06, 10).translate(-0.0635, 0.34, 0),
+          new THREE.CylinderGeometry(0.022, 0.022, 0.34, 10).translate(0.0635, 0.17, 0),
+          new THREE.CylinderGeometry(0.03, 0.03, 0.05, 10).translate(0.0635, 0.31, 0),
+        ]),
+      ),
+      M.tin,
+    )
+    // coupe et bille métalliques (argent) : un seul maillage fusionné
+    add(
+      g,
+      sharedGeo('led.silver', () =>
+        mergeGeo([
+          new THREE.CylinderGeometry(0.06, 0.06, 0.03, 16).translate(-0.05, 0.535, 0),
+          new THREE.SphereGeometry(0.03, 20, 14).translate(0.05, 0.495, 0),
+        ]),
+      ),
+      M.silver,
+    )
   }
   return g
 }
 
 // Résistance 220 Ω : corps beige galbé, 4 anneaux (rouge, rouge, marron, or), pattes horizontales.
+// Couches partagées d'une résistance (cache module) : corps beige galbé, anneaux (rouge, rouge,
+// marron, or) et pattes en étain, fusionnés par matière. Renvoie [géométrie, matériau] par
+// couche : buildResistor() les monte en maillages, la scène 3D les regroupe en InstancedMesh
+// pour ses 4 résistances identiques.
+let _resistorLayers = null
+export function resistorLayers() {
+  if (_resistorLayers) return _resistorLayers
+  const bodyGeo = sharedGeo('res.body', () =>
+    new THREE.LatheGeometry(
+      [[0, -0.18], [0.06, -0.18], [0.085, -0.16], [0.085, 0.16], [0.06, 0.18], [0, 0.18]].map(([r, h]) => new THREE.Vector2(Math.max(0, r), h)),
+      28,
+    ).rotateZ(Math.PI / 2),
+  )
+  const bandGeo = (xs) => mergeGeo(xs.map((x) => new THREE.CylinderGeometry(0.088, 0.088, 0.026, 28).rotateZ(Math.PI / 2).translate(x, 0, 0)))
+  const tinGeo = sharedGeo('res.tin', () =>
+    mergeGeo(
+      [-1, 1].flatMap((s) => [
+        new THREE.CylinderGeometry(0.018, 0.018, 0.14, 10).rotateZ(Math.PI / 2).translate(s * 0.24, 0, 0),
+        new THREE.CylinderGeometry(0.026, 0.026, 0.05, 10).rotateZ(Math.PI / 2).translate(s * 0.195, 0, 0),
+      ]),
+    ),
+  )
+  _resistorLayers = [
+    [bodyGeo, sharedMat('res.body', () => plastic(0xd9c9a3, { rough: 0.5, clear: 0.25 }))],
+    [sharedGeo('res.red', () => bandGeo([-0.1, -0.035])), sharedMat('res.red', () => plastic(0xd83a2e, { rough: 0.42, clear: 0.35 }))],
+    [sharedGeo('res.brown', () => bandGeo([0.03])), sharedMat('res.brown', () => plastic(0x6b3f22, { rough: 0.42, clear: 0.35 }))],
+    [sharedGeo('res.gold', () => bandGeo([0.095])), M.gold],
+    [tinGeo, M.tin],
+  ]
+  return _resistorLayers
+}
+
 export function buildResistor() {
   const g = new THREE.Group()
-  const bodyMat = plastic(0xd9c9a3, { rough: 0.5, clear: 0.25 })
-  const body = lathe(g, [[0, -0.18], [0.06, -0.18], [0.085, -0.16], [0.085, 0.16], [0.06, 0.18], [0, 0.18]], bodyMat, 0, 0, 0, 28)
-  body.rotation.z = Math.PI / 2
-  for (const [x, c] of [[-0.1, 0xd83a2e], [-0.035, 0xd83a2e], [0.03, 0x6b3f22], [0.095, 0xc9a25a]]) {
-    const band = cyl(g, 0.088, 0.088, 0.026, c === 0xc9a25a ? M.gold : plastic(c, { rough: 0.42, clear: 0.35 }), x, 0, 0, 28)
-    band.rotation.z = Math.PI / 2
-  }
-  for (const s of [-1, 1]) {
-    const leg = cyl(g, 0.018, 0.018, 0.14, M.tin, s * 0.24, 0, 0, 10)
-    leg.rotation.z = Math.PI / 2
-    const shoulder = cyl(g, 0.026, 0.026, 0.05, M.tin, s * 0.195, 0, 0, 10)
-    shoulder.rotation.z = Math.PI / 2
-  }
+  for (const [geo, mat] of resistorLayers()) add(g, geo, mat)
   return g
 }
 

@@ -496,19 +496,36 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     obj.position.set(...part.pos)
     obj.rotation.y = part.rot || 0
     prepareModel(obj, maxAniso)
-    if (part.id === 'led-rgb') {
-      obj.traverse((o) => {
-        if (o.isMesh && o.material && o.material.emissive) {
-          o.material.color.set(0x9a5cff)
-          o.material.emissive.set(0x8a3dff)
-          o.material.emissiveIntensity = 1.6
-          o.material.opacity = 0.92
-          o.material.needsUpdate = true
+    if (part.id === 'led-rgb' || part.id.startsWith('led-')) {
+      // Les matériaux des LED procédurales sont partagés entre les scènes et l'inventaire :
+      // on les clone avant de changer teinte/émissivité pour ne pas contaminer les autres vues.
+      // Le clone est marqué local pour être libéré avec la scène.
+      const local = new Map()
+      const localMat = (m) => {
+        if (!m || !m.emissive) return m
+        let c = local.get(m)
+        if (!c) {
+          c = m.clone()
+          c.userData = { ...(m.userData || {}), shared: false, local: true }
+          local.set(m, c)
         }
-      })
-    } else if (part.id.startsWith('led-')) {
+        return c
+      }
       obj.traverse((o) => {
-        if (o.isMesh && o.material && o.material.emissive) o.material.emissiveIntensity = 0.9
+        if (!o.isMesh || !o.material) return
+        o.material = Array.isArray(o.material) ? o.material.map(localMat) : localMat(o.material)
+        const m = Array.isArray(o.material) ? null : o.material
+        // Les pastilles internes (MeshBasicMaterial sans `emissive`) gardent leur couleur.
+        if (!m || !m.emissive) return
+        if (part.id === 'led-rgb') {
+          m.color.set(0x9a5cff)
+          m.emissive.set(0x8a3dff)
+          m.emissiveIntensity = 1.6
+          m.opacity = 0.92
+        } else {
+          m.emissiveIntensity = 0.9
+        }
+        m.needsUpdate = true
       })
     }
     scene.add(obj)
@@ -524,12 +541,13 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
       // Libère la géométrie du repli et ses matériaux locaux (les matériaux partagés sont conservés).
       old.traverse((o) => {
         if (!o.isMesh) return
-        o.geometry?.dispose?.()
+        if (!o.geometry?.userData?.shared) o.geometry?.dispose?.()
+        if (o.isInstancedMesh) o.dispose?.()
         const mats = Array.isArray(o.material) ? o.material : [o.material]
         for (const m of mats) {
           if (!m || !m.userData?.local) continue
           for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
-            if (m[k] && !SHARED_TEXTURE_SET.has(m[k])) m[k].dispose?.()
+            if (m[k] && !m[k].userData?.shared && !SHARED_TEXTURE_SET.has(m[k])) m[k].dispose?.()
           }
           m.dispose?.()
         }
@@ -870,8 +888,13 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     },
   })
 
+  // Distance cible du zoom fluide (molette / pincement / boutons) ; 0 = aucun zoom en cours.
+  let zoomTarget = 0
+  const zoomDir = new THREE.Vector3()
+
   function animateCamera(view, dur = 0.9) {
     quality.noteMotion()
+    zoomTarget = 0
     camAnim = {
       fromPos: camera.position.clone(),
       toPos: new THREE.Vector3(...view.pos),
@@ -887,7 +910,33 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     if (wiring) cancelWiring()
     quality.noteMotion()
   })
-  controls.addEventListener('change', schedule)
+  // Un changement de caméra (rotation amortie, zoom…) doit toujours déclencher un rendu : le zoom
+  // d'OrbitControls est appliqué immédiatement, donc `controls.update()` dans la boucle ne voit
+  // plus de mouvement et ne redessinerait rien sans ce drapeau.
+  controls.addEventListener('change', () => {
+    dirty = true
+    schedule()
+  })
+
+  // Zoom fluide à la molette / au pincement : la molette fixe une distance cible, la caméra la
+  // rejoint en quelques images. Le pincement (ctrl + molette) est traité ici aussi pour rester
+  // fluide et ne pas zoomer la page.
+  function onZoomWheel(event) {
+    if (disposed) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (camAnim) camAnim = null
+    if (wiring) cancelWiring()
+    const raw = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 100 : 1) * (event.ctrlKey ? 10 : 1)
+    const delta = Math.max(-320, Math.min(320, raw))
+    if (!delta) return
+    const dist = camera.position.distanceTo(controls.target)
+    // ~11 % par cran de molette (deltaY = 100), borné par minDistance / maxDistance.
+    zoomTarget = Math.max(controls.minDistance, Math.min(controls.maxDistance, (zoomTarget || dist) * Math.exp(delta * 0.0011)))
+    quality.noteMotion()
+    schedule()
+  }
+  container.addEventListener('wheel', onZoomWheel, { passive: false, capture: true })
 
   /* ---------- Animation de branchement (même chorégraphie que la scène station-météo) ---------- */
 
@@ -1064,6 +1113,7 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     cancelWireIn()
     if (wiring) cancelWiring()
     camAnim = null
+    zoomTarget = 0
     quality.noteMotion()
     const main = list[0]
     const home = VIEWS.hero
@@ -1283,8 +1333,25 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
       needsRender = true
       animating = true
     }
+    let zooming = false
+    if (zoomTarget) {
+      zoomDir.copy(camera.position).sub(controls.target)
+      const dist = zoomDir.length()
+      if (dist > 1e-4) {
+        // Lissage exponentiel : rapide au début, sans à-coup à l'arrivée.
+        let next = dist + (zoomTarget - dist) * (1 - Math.exp(-dt * 14))
+        if (Math.abs(next - zoomTarget) < 0.01) {
+          next = zoomTarget
+          zoomTarget = 0
+        }
+        camera.position.copy(controls.target).addScaledVector(zoomDir, next / dist)
+        zooming = true
+      } else {
+        zoomTarget = 0
+      }
+    }
     const moved = controls.update()
-    if (moved) needsRender = true
+    if (moved || zooming) needsRender = true
     const pop = updatePops(dt)
     if (pop.changed) needsRender = true
     if (pop.active) popPending = true
@@ -1293,7 +1360,7 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
       popPending = false
       if (!software) renderer.shadowMap.needsUpdate = true
     }
-    const busy = animating || moved || pop.active
+    const busy = animating || moved || zooming || pop.active
     let renderCost = 0
     if (needsRender) {
       quality.noteMotion()
@@ -1400,11 +1467,10 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
   function zoomBy(delta) {
     if (wiring) cancelWiring()
     camAnim = null
-    const dir = camera.position.clone().sub(controls.target)
-    const dist = Math.max(controls.minDistance, Math.min(controls.maxDistance, dir.length() + delta))
-    camera.position.copy(controls.target).add(dir.setLength(dist))
-    controls.update()
-    dirty = true
+    const dist = camera.position.distanceTo(controls.target)
+    // Même zoom fluide que la molette : on empile une distance cible au lieu de sauter.
+    zoomTarget = Math.max(controls.minDistance, Math.min(controls.maxDistance, (zoomTarget || dist) + delta))
+    quality.noteMotion()
     schedule()
   }
   function toggleWireframe() {
@@ -1434,17 +1500,20 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     io.disconnect()
     document.removeEventListener('visibilitychange', onVisibility)
     window.removeEventListener('pinpilot:themechange', onThemeChange)
+    container.removeEventListener('wheel', onZoomWheel, { capture: true })
     controls.dispose()
     env.dispose()
     scene.traverse((obj) => {
       if (!obj.isMesh) return
       if (!obj.geometry?.userData?.shared) obj.geometry?.dispose?.()
+      // InstancedMesh : libère le tampon d'instances (instanceMatrix), propre au maillage.
+      if (obj.isInstancedMesh) obj.dispose?.()
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material]
       for (const m of mats) {
         if (!m) continue
         if (m.userData && m.userData.local) {
           for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
-            if (m[k] && !SHARED_TEXTURE_SET.has(m[k])) m[k].dispose()
+            if (m[k] && !m[k].userData?.shared && !SHARED_TEXTURE_SET.has(m[k])) m[k].dispose()
           }
           m.dispose()
         }

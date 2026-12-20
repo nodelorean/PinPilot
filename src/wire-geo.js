@@ -1,21 +1,30 @@
-// Embout de fil unique (pastille + manchon soudés) partagé par les deux scènes 3D.
-// Un seul maillage par extrémité au lieu de deux : moins d'appels de rendu à chaque image.
+// Embout de fil unique (manchon moulé d'un fil jumper) partagé par les deux scènes 3D.
+// Un seul maillage par extrémité : nez arrondi au point de contact, puis manchon légèrement
+// conique qui rejoint l'isolant du fil (rayon 0,044) sans marche visible.
 import * as THREE from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 const cache = {}
 
 export function wireEndGeometry(software) {
   const key = software ? 'low' : 'hi'
   if (!cache[key]) {
-    const cap = new THREE.SphereGeometry(0.062, software ? 8 : 10, software ? 6 : 8)
-    const sleeve = new THREE.CylinderGeometry(0.068, 0.068, 0.19, software ? 8 : 10, 1)
-    sleeve.translate(0, 0.095, 0)
-    const merged = mergeGeometries([cap, sleeve])
-    merged.userData.shared = true
-    cap.dispose()
-    sleeve.dispose()
-    cache[key] = merged
+    // Profil de révolution [rayon, hauteur] : base (y = 0) au point de branchement, sommet
+    // fondu dans le tube du fil.
+    const profile = [
+      [0.0, 0.0],
+      [0.018, 0.002],
+      [0.032, 0.012],
+      [0.04, 0.028],
+      [0.05, 0.042],
+      [0.06, 0.06],
+      [0.059, 0.1],
+      [0.055, 0.14],
+      [0.048, 0.168],
+      [0.044, 0.19],
+    ]
+    const geo = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), software ? 8 : 14)
+    geo.userData.shared = true
+    cache[key] = geo
   }
   return cache[key]
 }

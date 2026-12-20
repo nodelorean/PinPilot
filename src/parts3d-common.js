@@ -2,6 +2,7 @@
 // 1 unité = 2 cm, +Y vers le haut, face avant vers +Z.
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 /* ---------- Aléa déterministe (textures reproductibles) ---------- */
 
@@ -13,6 +14,73 @@ export function rng(seed = 1) {
     s ^= s << 5
     return ((s >>> 0) % 100000) / 100000
   }
+}
+
+/* ---------- Caches de ressources partagées ---------- */
+// Une ressource partagée (géométrie, matériau, texture) est créée une seule fois puis réutilisée
+// par toutes les scènes, la visionneuse et les vignettes. Marquée `userData.shared`, elle n'est
+// jamais libérée par une scène (disposeObject / dispose la conservent).
+const _sharedGeo = new Map()
+const _sharedMat = new Map()
+const _sharedTex = new Map()
+
+export function sharedGeo(key, make) {
+  let g = _sharedGeo.get(key)
+  if (!g) {
+    g = make()
+    g.userData.shared = true
+    _sharedGeo.set(key, g)
+  }
+  return g
+}
+
+export function sharedMat(key, make) {
+  let m = _sharedMat.get(key)
+  if (!m) {
+    m = make()
+    m.userData.shared = true
+    _sharedMat.set(key, m)
+  }
+  return m
+}
+
+export function sharedTex(key, make) {
+  let t = _sharedTex.get(key)
+  if (!t) {
+    t = make()
+    t.userData.shared = true
+    _sharedTex.set(key, t)
+  }
+  return t
+}
+
+// Fusionne des géométries compatibles (mêmes attributs) en une seule : 1 appel de rendu au lieu de N.
+// Les géométries sources temporaires sont libérées.
+export function mergeGeo(list) {
+  const geos = list.filter(Boolean)
+  const merged = mergeGeometries(geos, false)
+  for (const g of geos) g.dispose()
+  return merged
+}
+
+// Matrice de transformation pour InstancedMesh : position, rotation (Euler XYZ), échelle.
+export function xform(x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
+  return new THREE.Matrix4().compose(
+    new THREE.Vector3(x, y, z),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)),
+    new THREE.Vector3(sx, sy, sz),
+  )
+}
+
+// Maillage instancié : une seule géométrie + un seul matériau pour N copies (1 appel de rendu).
+export function instanced(parent, geo, material, matrices, { castShadow = true, receiveShadow = true } = {}) {
+  const im = new THREE.InstancedMesh(geo, material, matrices.length)
+  for (let i = 0; i < matrices.length; i++) im.setMatrixAt(i, matrices[i])
+  im.instanceMatrix.needsUpdate = true
+  im.castShadow = castShadow
+  im.receiveShadow = receiveShadow
+  parent.add(im)
+  return im
 }
 
 /* ---------- Textures dessinées ---------- */
@@ -237,11 +305,12 @@ export function pcbTex({
 export function metal(color, rough = 0.28) {
   return new THREE.MeshStandardMaterial({
     color,
-    metalness: 0.95,
+    metalness: 1,
     roughness: rough,
     roughnessMap: brushedRough(),
     bumpMap: brushedRough(),
     bumpScale: 0.0015,
+    envMapIntensity: 1.15,
   })
 }
 
@@ -296,11 +365,13 @@ export function epoxy(color, opts = {}) {
 }
 
 export const M = {
-  gold: metal(0xd9b36a, 0.24),
-  tin: metal(0xc6cad0, 0.3),
-  silver: metal(0xcfd3d8, 0.22),
-  steel: metal(0xb9bec6, 0.32),
-  copper: metal(0xb5824e, 0.3),
+  // Rugosités satinées : les reflets de l'environnement restent lisibles sans effet miroir noir.
+  gold: metal(0xd9b36a, 0.34),
+  tin: metal(0xc6cad0, 0.36),
+  silver: metal(0xcfd3d8, 0.26),
+  steel: metal(0xb9bec6, 0.36),
+  copper: metal(0xb5824e, 0.36),
+  solder: metal(0xe2e6ea, 0.13),
   dark: plastic(0x1b1c1f, { rough: 0.5, clear: 0.25 }),
   black: plastic(0x111214, { rough: 0.46, clear: 0.3 }),
   charcoal: plastic(0x232428, { rough: 0.55, clear: 0.2 }),
@@ -316,6 +387,8 @@ export const M = {
   ceramic: ceramicMat(0xe9e2d0),
   rubber: rubber(0x17181b),
 }
+// Matériaux du kit partagés par toutes les pièces : jamais libérés par une scène.
+for (const m of Object.values(M)) m.userData.shared = true
 
 /* ---------- Formes de base ---------- */
 
@@ -340,6 +413,25 @@ export const ball = (p, r, m, x, y, z, sx = 1, sy = 1, sz = 1) => {
 export function wire(p, pts, radius, m, seg = 24) {
   const curve = new THREE.CatmullRomCurve3(pts.map((q) => new THREE.Vector3(...q)))
   return add(p, new THREE.TubeGeometry(curve, seg, radius, 7, false), m)
+}
+
+let _filletGeo = null
+// Ménisque de soudure (étain) autour d'une patte traversante carrée (0,05 de côté) : base
+// étalée sur la pastille, gorge concave qui remonte le long de la patte (axe Y, base à y = 0).
+export function solderFilletGeometry() {
+  if (!_filletGeo) {
+    const profile = [
+      [0.062, 0],
+      [0.052, 0.006],
+      [0.044, 0.016],
+      [0.039, 0.03],
+      [0.036, 0.048],
+      [0.035, 0.058],
+    ]
+    _filletGeo = new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(r, h)), 12)
+    _filletGeo.userData.shared = true
+  }
+  return _filletGeo
 }
 
 // Solide de révolution autour de l'axe Y : profil [rayon, hauteur] du bas vers le haut.
@@ -394,23 +486,31 @@ export function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath()
 }
 
-export function label(parent, tex, w, h, x, y, z, { rx = 0, ry = 0, rz = 0, transparent = false, rough = 0.5, emissive = 0, emissiveIntensity = 0 } = {}) {
-  const mat = new THREE.MeshStandardMaterial({
-    map: tex,
-    roughness: rough,
-    metalness: 0,
-    transparent,
-    depthWrite: !transparent,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
-  })
-  if (emissive) {
-    mat.emissive = new THREE.Color(0xffffff)
-    mat.emissiveMap = tex
-    mat.emissiveIntensity = emissiveIntensity
+export function label(parent, tex, w, h, x, y, z, { rx = 0, ry = 0, rz = 0, transparent = false, rough = 0.5, emissive = 0, emissiveIntensity = 0, key = null } = {}) {
+  // Avec `key`, le matériau et la géométrie sont mis en cache et partagés (texture déjà partagée
+  // par l'appelant via sharedTex) : aucune recréation d'une scène à l'autre.
+  const makeMat = () => {
+    const mat = new THREE.MeshStandardMaterial({
+      map: tex,
+      roughness: rough,
+      metalness: 0,
+      transparent,
+      depthWrite: !transparent,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    })
+    if (emissive) {
+      mat.emissive = new THREE.Color(0xffffff)
+      mat.emissiveMap = tex
+      mat.emissiveIntensity = emissiveIntensity
+    }
+    return mat
   }
-  const m = add(parent, new THREE.PlaneGeometry(w, h), mat, x, y, z)
+  const mat = key ? sharedMat(`label:${key}`, makeMat) : makeMat()
+  const geoKey = `plane:${w}x${h}`
+  const geo = key ? sharedGeo(geoKey, () => new THREE.PlaneGeometry(w, h)) : new THREE.PlaneGeometry(w, h)
+  const m = add(parent, geo, mat, x, y, z)
   m.rotation.set(rx, ry, rz)
   m.castShadow = false
   return m
@@ -431,33 +531,39 @@ export function pinLabelTex(labels, { color = '#f4f1e8', w = 512, h = 96, size =
   })
 }
 
-export function pinLabels(g, labels, x0, spacing, y, z, { w = 512, h = 96, size = 44, rx = -Math.PI / 2, color = '#f4f1e8' } = {}) {
-  const tex = pinLabelTex(labels, { color, w, h, size })
+export function pinLabels(g, labels, x0, spacing, y, z, { w = 512, h = 96, size = 44, rx = -Math.PI / 2, color = '#f4f1e8', key = null } = {}) {
+  const makeTex = () => pinLabelTex(labels, { color, w, h, size })
+  const tex = key ? sharedTex(`pinlabel:${key}`, makeTex) : makeTex()
   const width = spacing * labels.length
-  return label(g, tex, width, width * (h / w), x0 + (spacing * (labels.length - 1)) / 2, y, z, { rx, transparent: true })
+  const planeW = width
+  const planeH = width * (h / w)
+  return label(g, tex, planeW, planeH, x0 + (spacing * (labels.length - 1)) / 2, y, z, { rx, transparent: true, key: key ? `${key}:${planeW}x${planeH}` : null })
 }
 
 /* ---------- Circuits imprimés ---------- */
 
 // Plaque de circuit horizontale + texture de circuit sur la face du dessus.
-export function pcbBoard(g, w, d, y, thickness, { color = 0x1f4f9c, tex = null, r = 0.03 } = {}) {
-  const slab = rbox(g, w, thickness, d, r, pcbMat(color), 0, y, 0)
+const pcbTopMat = (tex) =>
+  new THREE.MeshStandardMaterial({
+    map: tex,
+    roughness: 0.42,
+    metalness: 0.05,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  })
+
+export function pcbBoard(g, w, d, y, thickness, { color = 0x1f4f9c, tex = null, r = 0.03, key = null } = {}) {
+  // Avec `key`, plaque et face sont des ressources partagées (créées une seule fois).
+  const slabMat = key ? sharedMat(`${key}.slabMat`, () => pcbMat(color)) : pcbMat(color)
+  const slabGeo = key ? sharedGeo(`${key}.slabGeo:${w}:${thickness}:${d}:${r}`, () => new RoundedBoxGeometry(w, thickness, d, 3, r)) : new RoundedBoxGeometry(w, thickness, d, 3, r)
+  const slab = add(g, slabGeo, slabMat, 0, y, 0)
   if (tex) {
-    const top = add(
-      g,
-      new THREE.PlaneGeometry(w - 0.03, d - 0.03),
-      new THREE.MeshStandardMaterial({
-        map: tex,
-        roughness: 0.42,
-        metalness: 0.05,
-        polygonOffset: true,
-        polygonOffsetFactor: -1,
-        polygonOffsetUnits: -1,
-      }),
-      0,
-      y + thickness / 2 + 0.0015,
-      0,
-    )
+    const pw = w - 0.03
+    const pd = d - 0.03
+    const topGeo = key ? sharedGeo(`plane:${pw}x${pd}`, () => new THREE.PlaneGeometry(pw, pd)) : new THREE.PlaneGeometry(pw, pd)
+    const topMat = key ? sharedMat(`${key}.topMat`, () => pcbTopMat(tex)) : pcbTopMat(tex)
+    const top = add(g, topGeo, topMat, 0, y + thickness / 2 + 0.0015, 0)
     top.rotation.x = -Math.PI / 2
     top.castShadow = false
     top.receiveShadow = true
@@ -466,29 +572,29 @@ export function pcbBoard(g, w, d, y, thickness, { color = 0x1f4f9c, tex = null, 
 }
 
 // Texture de circuit sur une face verticale tournée vers +Z.
-export function pcbFace(g, w, h, x, y, z, tex) {
-  const m = add(
-    g,
-    new THREE.PlaneGeometry(w - 0.03, h - 0.03),
-    new THREE.MeshStandardMaterial({
-      map: tex,
-      roughness: 0.42,
-      metalness: 0.05,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    }),
-    x,
-    y,
-    z,
-  )
+export function pcbFace(g, w, h, x, y, z, tex, key = null) {
+  const pw = w - 0.03
+  const ph = h - 0.03
+  const mat = key ? sharedMat(`${key}.faceMat`, () => pcbTopMat(tex)) : pcbTopMat(tex)
+  const geo = key ? sharedGeo(`plane:${pw}x${ph}`, () => new THREE.PlaneGeometry(pw, ph)) : new THREE.PlaneGeometry(pw, ph)
+  const m = add(g, geo, mat, x, y, z)
   m.castShadow = false
   m.receiveShadow = true
   return m
 }
 
 // Trous de fixation : perçage sombre et bague dorée sur la surface (yTop = dessus de la carte).
-export function mountingHoles(g, pts, yTop, { ring = true, r = 0.045 } = {}) {
+export function mountingHoles(g, pts, yTop, { ring = true, r = 0.045, key = null } = {}) {
+  // Avec `key` : un InstancedMesh pour les perçages et un pour les bagues dorées.
+  if (key) {
+    const holeGeo = sharedGeo(`mhole:${r}`, () => new THREE.CylinderGeometry(r, r, 0.06, 14))
+    instanced(g, holeGeo, M.dark, pts.map(([x, z]) => xform(x, yTop - 0.02, z)), { castShadow: false })
+    if (ring) {
+      const ringGeo = sharedGeo(`mring:${r}`, () => new THREE.RingGeometry(r * 0.95, r * 1.55, 20))
+      instanced(g, ringGeo, M.gold, pts.map(([x, z]) => xform(x, yTop + 0.011, z, -Math.PI / 2, 0, 0)), { castShadow: false })
+    }
+    return
+  }
   for (const [x, z] of pts) {
     const h = cyl(g, r, r, 0.06, M.dark, x, yTop - 0.02, z, 14)
     h.castShadow = false
@@ -516,40 +622,74 @@ export function pinHeader(g, xs, { z, yPcb, top = 0.11, up = 0.1, down = 0.28, p
 }
 
 // Petit composant traversant : résistance miniature avec anneaux de couleur.
+// Géométries et matériaux partagés (cache par dimensions) ; corps, anneaux de même couleur et
+// pattes sont fusionnés par matière : 5 appels de rendu au lieu de 8.
 export function miniResistor(g, x, y, z, { len = 0.18, r = 0.035, rotY = 0, bands = [0xd83a2e, 0xd83a2e, 0x6b3f22, 0xc9a25a] } = {}) {
   const grp = new THREE.Group()
   grp.position.set(x, y, z)
   grp.rotation.y = rotY
   g.add(grp)
-  const body = cyl(grp, r, r, len, M.ceramic, 0, 0, 0, 14)
-  body.rotation.z = Math.PI / 2
-  for (const s of [-1, 1]) {
-    const cap = ball(grp, r, M.ceramic, (s * len) / 2, 0, 0, 0.5, 1, 1)
-    cap.castShadow = false
-  }
+  const k = `${len}:${r}`
+  // Corps céramique : cylindre et deux bouts bombés (même matière → un seul maillage).
+  const bodyGeo = sharedGeo(`miniRes.body:${k}`, () =>
+    mergeGeo([
+      new THREE.CylinderGeometry(r, r, len, 14).rotateZ(Math.PI / 2),
+      new THREE.SphereGeometry(r, 20, 14).scale(0.5, 1, 1).translate(-len / 2, 0, 0),
+      new THREE.SphereGeometry(r, 20, 14).scale(0.5, 1, 1).translate(len / 2, 0, 0),
+    ]),
+  )
+  add(grp, bodyGeo, M.ceramic)
+  // Anneaux : un maillage par couleur (les anneaux identiques sont fusionnés).
   const n = bands.length
+  const byColor = new Map()
   bands.forEach((c, i) => {
     const bx = -len * 0.32 + (i * len * 0.64) / Math.max(1, n - 1)
-    const band = cyl(grp, r * 1.04, r * 1.04, len * 0.09, plastic(c, { rough: 0.45, clear: 0.3 }), bx, 0, 0, 14)
-    band.rotation.z = Math.PI / 2
+    if (!byColor.has(c)) byColor.set(c, [])
+    byColor.get(c).push(bx)
   })
-  for (const s of [-1, 1]) {
-    const leg = cyl(grp, r * 0.42, r * 0.42, len * 0.5, M.tin, s * (len * 0.72), 0, 0, 8)
-    leg.rotation.z = Math.PI / 2
+  for (const [c, xs] of byColor) {
+    const bandGeo = sharedGeo(`miniRes.band:${k}:${c}:${xs.join(',')}`, () =>
+      mergeGeo(xs.map((bx) => new THREE.CylinderGeometry(r * 1.04, r * 1.04, len * 0.09, 14).rotateZ(Math.PI / 2).translate(bx, 0, 0))),
+    )
+    // Anneau de tolérance doré : même métal que les autres anneaux dorés (M.gold).
+    const bandMat = c === 0xc9a25a ? M.gold : sharedMat(`band:${c}`, () => plastic(c, { rough: 0.45, clear: 0.3 }))
+    add(grp, bandGeo, bandMat)
   }
+  // Pattes en étain (fusionnées).
+  const legsGeo = sharedGeo(`miniRes.legs:${k}`, () =>
+    mergeGeo(
+      [-1, 1].map((s) => new THREE.CylinderGeometry(r * 0.42, r * 0.42, len * 0.5, 8).rotateZ(Math.PI / 2).translate(s * len * 0.72, 0, 0)),
+    ),
+  )
+  add(grp, legsGeo, M.tin)
   return grp
 }
 
 // Condensateur électrolytique miniature : boîtier noir, manchon, dessus aluminium et croix de sécurité.
+// Géométries et matériaux partagés (cache par dimensions) ; 3 maillages par condensateur.
 export function miniCapacitor(g, x, y, z, { r = 0.09, h = 0.2, color = 0x1b1c21 } = {}) {
   const grp = new THREE.Group()
   grp.position.set(x, y, z)
   g.add(grp)
-  const can = cyl(grp, r, r, h, plastic(color, { rough: 0.4, clear: 0.4 }), 0, h / 2, 0, 20)
-  can.castShadow = true
-  cyl(grp, r * 0.9, r * 0.9, 0.012, M.silver, 0, h + 0.006, 0, 20)
-  box(grp, r * 1.1, 0.006, 0.012, M.dark, 0, h + 0.014, 0)
-  box(grp, 0.012, 0.006, r * 1.1, M.dark, 0, h + 0.014, 0)
-  box(grp, r * 0.28, h * 0.86, 0.008, M.silver, -r * 0.72, h * 0.5, r * 0.72)
+  const k = `${r}:${h}:${color}`
+  const canGeo = sharedGeo(`miniCap.can:${k}`, () => new THREE.CylinderGeometry(r, r, h, 20).translate(0, h / 2, 0))
+  const canMat = sharedMat(`cap.plastic:${color}`, () => plastic(color, { rough: 0.4, clear: 0.4 }))
+  add(grp, canGeo, canMat)
+  // Dessus aluminium + trait de polarité (même matière).
+  const silverGeo = sharedGeo(`miniCap.silver:${k}`, () =>
+    mergeGeo([
+      new THREE.CylinderGeometry(r * 0.9, r * 0.9, 0.012, 20).translate(0, h + 0.006, 0),
+      new THREE.BoxGeometry(r * 0.28, h * 0.86, 0.008).translate(-r * 0.72, h * 0.5, r * 0.72),
+    ]),
+  )
+  add(grp, silverGeo, M.silver)
+  // Croix de sécurité gravée sur le dessus (deux barres fusionnées).
+  const crossGeo = sharedGeo(`miniCap.cross:${k}`, () =>
+    mergeGeo([
+      new THREE.BoxGeometry(r * 1.1, 0.006, 0.012).translate(0, h + 0.014, 0),
+      new THREE.BoxGeometry(0.012, 0.006, r * 1.1).translate(0, h + 0.014, 0),
+    ]),
+  )
+  add(grp, crossGeo, M.dark)
   return grp
 }
