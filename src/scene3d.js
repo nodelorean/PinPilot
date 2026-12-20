@@ -5,12 +5,17 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { loadModel, normalizeModel, preloadModels } from './modelcache.js'
-import { createStudioEnvironment, preloadStudioEnvironment, MODEL_ENV_INTENSITY, ENV_INTENSITY } from './env-hdri.js'
+import { createStudioEnvironment, preloadStudioEnvironment, warmStudioEnvironment, releaseWarmEnvironment, MODEL_ENV_INTENSITY, ENV_INTENSITY } from './env-hdri.js'
+import { precompileScene } from './scene-precompile.js'
+import { waitForIdlePaint } from './paint-wait.js'
+import { warmUpGpu } from './gpu-warmup.js'
+import { prewarmRenderer, peekWarmRenderer, takeWarmRenderer, createRendererWithFallback, noteSceneStart, warmNeeded, isUserBusy, scheduleReplenish, getRendererCaps } from './warm-renderer.js'
 import { buildDht, buildHcsr, buildLed, buildPot, buildResistor } from './parts3d.js'
 import { rng } from './parts3d-common.js'
 import { tableTexture, tableTextureDark } from './table-texture.js'
 import { wireEndGeometry } from './wire-geo.js'
 import { createSceneQuality } from './scene-quality.js'
+import { isLowPower, applyLowPowerRenderer, simplifyMaterials } from './low-power.js'
 
 const BB = { x: 1.4, z: 0.2 }
 const ARDUINO = { x: -4.55, z: 0.2 }
@@ -51,26 +56,33 @@ function sharedTexture(key, make) {
 }
 
 // Appelé pendant un temps mort : les modèles GLB sont déjà en cache à l'ouverture du guide.
+let warmScheduled = false
 export function preloadScene() {
   preloadModels(['arduino', 'breadboard', 'lcd', 'leds'])
+  // Rendu logiciel : ni HDRI, ni renderer d'avance, ni PMREM au repos.
+  if (isLowPower()) return
   preloadStudioEnvironment()
-}
-
-// Détecte un WebGL logiciel (SwiftShader, llvmpipe…) pour alléger la scène.
-function probeGPU() {
-  try {
-    const canvas = document.createElement('canvas')
-    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl')
-    if (!gl) return { ok: false, lowPower: true }
-    const ext = gl.getExtension('WEBGL_debug_renderer_info')
-    const name = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : ''
-    const lowPower = /swiftshader|llvmpipe|software|basic render/i.test(name)
-    const lose = gl.getExtension('WEBGL_lose_context')
-    if (lose) lose.loseContext()
-    return { ok: true, lowPower }
-  } catch {
-    return { ok: false, lowPower: true }
-  }
+  if (warmScheduled) return
+  warmScheduled = true
+  // Une fois le processus GPU amorcé (Web Worker), prépare un renderer et convertit le HDRI
+  // pendant un temps mort : au clic sur la 3D, contexte et environnement sont déjà prêts.
+  warmUpGpu().then(() => {
+    // Si une scène vient d'être ouverte (clic précoce), ne pas créer un second contexte en parallèle.
+    if (!warmNeeded()) return
+    // Le préchauffage (surtout la conversion PMREM du HDRI, ~200 ms) attend un vrai temps calme :
+    // pendant un défilement ou une interaction, il est repoussé pour ne pas créer d'à-coup.
+    const startWarm = () => {
+      if (!warmNeeded()) return
+      if (isUserBusy(350)) {
+        window.setTimeout(startWarm, 200)
+        return
+      }
+      const renderer = prewarmRenderer() || peekWarmRenderer()
+      if (renderer) warmStudioEnvironment(renderer)
+    }
+    if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(startWarm, { timeout: 700 })
+    else window.setTimeout(startWarm, 400)
+  })
 }
 
 const colX = (c) => -2.2 + c * 0.25
@@ -104,8 +116,9 @@ function canvasTexture(width, height, draw) {
 
 /* ---------- Textures dessinées ---------- */
 
-function breadboardTexture() {
-  const K = 2 // 2048 × 664 : trous et repères nets même de près
+function breadboardTexture(software = false) {
+  // 2048 × 664 sur GPU (trous et repères nets même de près) ; 1024 × 332 en rendu logiciel.
+  const K = software ? 1 : 2
   return canvasTexture(1024 * K, 332 * K, (ctx, W, H) => {
     // Mappage UV réel du GLB : u = (x + 4,13) / 8,26 et v = (z + 1,37) / 2,74, inversé sur le canevas.
     // Les trous dessinés coïncident ainsi avec les points d'arrivée des fils (colX, RAIL, ROWS).
@@ -694,9 +707,13 @@ const WIRE_COUNT = (geo) => (geo.index ? geo.index.count : geo.attributes.positi
 function buildWire(colorHex, points, stepIndex, software) {
   const pts = plugBreadboard(points)
   const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.5)
-  const segs = Math.max(software ? 18 : 26, Math.round(curve.getLength() * 8))
-  const geo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS, software ? 8 : 10, false)
-  const material = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.3, metalness: 0.05, transparent: true, opacity: 1 })
+  const segs = Math.max(software ? 12 : 26, Math.round(curve.getLength() * (software ? 5 : 8)))
+  const geo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS, software ? 6 : 10, false)
+  // Rendu logiciel : matériau Lambert (léger) créé d'emblée pour que userData.materials reste
+  // la référence utilisée par setWireGlow (l'opacité des fils hors étape passe à 0,22).
+  const material = software
+    ? new THREE.MeshLambertMaterial({ color: colorHex, transparent: true, opacity: 1 })
+    : new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.3, metalness: 0.05, transparent: true, opacity: 1 })
   const group = new THREE.Group()
   const tube = new THREE.Mesh(geo, material)
   tube.castShadow = true
@@ -712,7 +729,7 @@ function buildWire(colorHex, points, stepIndex, software) {
     depthWrite: false,
     toneMapped: false,
   })
-  const glowGeo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS + 0.042, software ? 5 : 7, false)
+  const glowGeo = new THREE.TubeGeometry(curve, software ? Math.max(8, Math.round(segs * 0.7)) : segs, WIRE_RADIUS + 0.042, software ? 4 : 7, false)
   const glow = new THREE.Mesh(glowGeo, glowMat)
   glow.visible = false
   glow.renderOrder = 2
@@ -923,43 +940,70 @@ const THEME_LIGHTS = {
   dark: { hemi: 0.44, key: 2.15, fill: 0.3, rim: 0.85, rimColor: 0xbfe0ff, env: 0.62, exposure: 0.96 },
 }
 
-export function createScene({ container, calloutLayer, steps, onFirstFrame, onContextLost, onWiringState, showAll = false }) {
-  const gpu = probeGPU()
-  if (!gpu.ok) return null
-  // Rendu logiciel (SwiftShader, WARP, Basic Render Driver…) : même qualité d'image qu'un GPU,
-  // mais résolution réduite pendant les mouvements puis affinée dès que la caméra se pose.
-  const software = gpu.lowPower
-  const dpr = window.devicePixelRatio || 1
-  // Légère super-résolution pour des bords nets (1,4 à 2×). En rendu logiciel : 1,5× au repos,
-  // 1× pendant les mouvements (qualité adaptative ci-dessous).
-  const fullRatio = software ? 1.5 : Math.min(2, Math.max(1.4, dpr * 1.3))
+// Cède le fil principal entre deux étapes de construction : l'interface reste réactive
+// (onglets, défilement, clic sur une autre vue) pendant que la scène 3D se prépare.
+const yieldToMain = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-  // Plusieurs tentatives : certains pilotes refusent antialias ou high-performance.
-  let renderer = null
-  const attempts = [
-    { antialias: true, powerPreference: software ? 'default' : 'high-performance' },
-    { antialias: true, powerPreference: 'default' },
-    { antialias: false, powerPreference: 'default' },
-    { antialias: false, powerPreference: 'low-power' },
-  ]
-  for (const opts of attempts) {
-    try {
-      renderer = new THREE.WebGLRenderer(opts)
-      break
-    } catch {
-      /* essai suivant */
-    }
+export async function createScene({ container, calloutLayer, steps, onFirstFrame, onContextLost, onWiringState, showAll = false, isCancelled }) {
+  const cancelled = () => (typeof isCancelled === 'function' ? Boolean(isCancelled()) : false)
+  noteSceneStart()
+  // Renderer préchauffé pendant un temps mort si possible ; sinon on attend la fin de l'amorçage GPU.
+  let renderer = takeWarmRenderer()
+  if (!renderer) {
+    await warmUpGpu()
+    if (cancelled()) return null
+    renderer = createRendererWithFallback()
+    if (!renderer) return null
+    // Création à froid (lien direct, clic très précoce) : prépare une réserve pour les
+    // prochains changements de guide.
+    scheduleReplenish()
   }
   if (!renderer) return null
+  renderer.debug.checkShaderErrors = false
+  // Rendu logiciel (SwiftShader, WARP, Basic Render Driver…) : même qualité d'image qu'un GPU,
+  // mais résolution réduite pendant les mouvements puis affinée dès que la caméra se pose.
+  // Capacités lues au préchauffage (ou ici une seule fois) : aucun contexte WebGL jetable n'est créé.
+  const caps = getRendererCaps(renderer)
+  const software = caps.software || isLowPower()
+  const dpr = window.devicePixelRatio || 1
+  // Légère super-résolution pour des bords nets (1,4 à 2×). En rendu logiciel : 1× fixe.
+  const fullRatio = software ? 1 : Math.min(2, Math.max(1.4, dpr * 1.3))
 
-  renderer.setPixelRatio(fullRatio)
-  renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = THREE.PCFShadowMap
-  renderer.shadowMap.autoUpdate = false
+  let disposed = false
+  let env = null
+  const createdCallouts = []
+  // Abandon en cours de construction (changement d'onglet, de guide ou fermeture de la vue 3D) :
+  // libère le contexte et les ressources déjà créées.
+  const abortPartial = () => {
+    disposed = true
+    if (env) env.dispose()
+    releaseWarmEnvironment(renderer)
+    for (const el of createdCallouts) el.remove()
+    try {
+      renderer.dispose()
+      renderer.forceContextLoss()
+    } catch {
+      /* contexte déjà perdu */
+    }
+    renderer.domElement.remove()
+    return null
+  }
+
+  // Compte à rebours lancé dès le début : laisse la vue (guide / aperçu) finir sa première peinture
+  // pendant que la scène se construit et compile ses shaders, sans temps mort supplémentaire.
+  const paintReady = waitForIdlePaint()
+
+  if (software) {
+    // Rendu logiciel : pas de passe d'ombres, résolution 1× (voir low-power.js).
+    applyLowPowerRenderer(renderer)
+  } else {
+    renderer.shadowMap.enabled = true
+    renderer.shadowMap.type = THREE.PCFShadowMap
+    renderer.shadowMap.autoUpdate = false
+  }
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.06
   renderer.domElement.setAttribute('aria-hidden', 'true')
-  container.appendChild(renderer.domElement)
 
   renderer.domElement.addEventListener('webglcontextlost', (event) => {
     event.preventDefault()
@@ -988,13 +1032,19 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   controls.target.set(...VIEWS.hero.target)
 
   // Environnement PBR : HDRI studio (RGBELoader + PMREMGenerator) avec repli immédiat, identique GPU / rendu logiciel.
-  const env = createStudioEnvironment(renderer, scene, { intensity: ENV_INTENSITY.guide })
+  if (cancelled()) return abortPartial()
+  await yieldToMain()
+  if (cancelled()) return abortPartial()
+
+  // Environnement PBR : HDRI déjà décodé (préchargé) → conversion directe, sans repli coûteux.
+  // En rendu logiciel, aucun PMREM : les lumières directes sont renforcées à la place.
+  env = createStudioEnvironment(renderer, scene, { intensity: ENV_INTENSITY.guide, skip: software })
   const hemi = new THREE.HemisphereLight(0xfff6e8, 0x9a8a76, 0.62)
   scene.add(hemi)
   const key = new THREE.DirectionalLight(0xfff0dc, 2.5)
   key.position.set(5, 11, 8)
-  key.castShadow = true
-  key.shadow.mapSize.set(software ? 1024 : 2048, software ? 1024 : 2048)
+  key.castShadow = !software
+  key.shadow.mapSize.set(software ? 512 : 2048, software ? 512 : 2048)
   key.shadow.camera.left = -9
   key.shadow.camera.right = 9
   key.shadow.camera.top = 9
@@ -1012,10 +1062,14 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   rim.position.set(-4, 5, -10)
   scene.add(rim)
 
+  if (cancelled()) return abortPartial()
+  await yieldToMain()
+  if (cancelled()) return abortPartial()
+
   // Tapis de travail : version papier claire et version nuit quadrillée, prêtes toutes les deux.
   const tableTexLight = sharedTexture('table', tableTexture)
   const tableTexDark = sharedTexture('table-dark', tableTextureDark)
-  const tableAniso = Math.min(software ? 4 : 8, renderer.capabilities.getMaxAnisotropy())
+  const tableAniso = Math.min(software ? 1 : 8, caps.maxAniso)
   tableTexLight.anisotropy = tableAniso
   tableTexDark.anisotropy = tableAniso
   MAT.table.map = startDark ? tableTexDark : tableTexLight
@@ -1029,11 +1083,15 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   table.userData.noWireframe = true
   scene.add(table)
 
+  if (cancelled()) return abortPartial()
+  await yieldToMain()
+  if (cancelled()) return abortPartial()
+
   // Textures et pièces
-  const bbTex = sharedTexture('breadboard', breadboardTexture)
+  const bbTex = sharedTexture('breadboard', () => breadboardTexture(software))
   const unoTex = sharedTexture('arduino', arduinoTexture)
   const lcdTex = sharedTexture('lcd', lcdTexture)
-  const maxAniso = Math.min(software ? 4 : 16, renderer.capabilities.getMaxAnisotropy())
+  const maxAniso = Math.min(software ? 1 : 16, caps.maxAniso)
   for (const tex of [bbTex, unoTex, lcdTex]) tex.anisotropy = maxAniso
 
   // LED procédurales : affichage immédiat, remplacées par les LED réelles au chargement.
@@ -1054,16 +1112,18 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   for (const p of Object.values(parts)) scene.add(p)
 
   // Écran LCD dynamique, posé devant le module (procédural ou réel), avec vitre brillante.
-  const lcdScreen = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.2, 0.9),
-    new THREE.MeshPhysicalMaterial({ map: lcdTex, emissive: 0xffffff, emissiveMap: lcdTex, emissiveIntensity: 0.32, roughness: 0.14, clearcoat: 1, clearcoatRoughness: 0.05 }),
-  )
+  const lcdScreenMat = software
+    ? new THREE.MeshStandardMaterial({ map: lcdTex, emissive: 0xffffff, emissiveMap: lcdTex, emissiveIntensity: 0.5, roughness: 0.32, metalness: 0 })
+    : new THREE.MeshPhysicalMaterial({ map: lcdTex, emissive: 0xffffff, emissiveMap: lcdTex, emissiveIntensity: 0.32, roughness: 0.14, clearcoat: 1, clearcoatRoughness: 0.05 })
+  const lcdScreen = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.9), lcdScreenMat)
   lcdScreen.position.set(LCD_CENTER.x, LCD_CENTER.y, LCD_SCREEN_Z)
   lcdScreen.userData.noWireframe = true
   scene.add(lcdScreen)
   const lcdGlass = new THREE.Mesh(
     new THREE.PlaneGeometry(3.24, 0.94),
-    new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.04, metalness: 0, clearcoat: 1, transparent: true, opacity: 0.07, depthWrite: false }),
+    software
+      ? new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.05, depthWrite: false, toneMapped: false })
+      : new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.04, metalness: 0, clearcoat: 1, transparent: true, opacity: 0.07, depthWrite: false }),
   )
   lcdGlass.position.set(LCD_CENTER.x, LCD_CENTER.y, LCD_SCREEN_Z + 0.006)
   lcdGlass.userData.noWireframe = true
@@ -1089,6 +1149,10 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   rLcd.position.set(1.55, 0.3, -0.25)
   rLcd.rotation.y = Math.PI / 2
   scene.add(rLcd)
+
+  if (cancelled()) return abortPartial()
+  await yieldToMain()
+  if (cancelled()) return abortPartial()
 
   // Chaque fil, pièce et légende est rattaché à une étape par son identifiant (data.js).
   const stepIndexById = Object.fromEntries(steps.map((s, i) => [s.id, i]))
@@ -1134,6 +1198,11 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
     if (calloutLayer) calloutLayer.appendChild(el)
     return { step, pos: new THREE.Vector3(...pos), el }
   })
+  createdCallouts.push(...callouts.map((c) => c.el))
+
+  if (cancelled()) return abortPartial()
+  await yieldToMain()
+  if (cancelled()) return abortPartial()
 
   // État et animation : rendu à la demande, uniquement quand quelque chose change.
   let currentStep = 0
@@ -1148,7 +1217,7 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   let popPending = false
   let firstFrame = false
   let lastTime = performance.now()
-  let disposed = false
+  let canRender = false
 
   // Montage progressif : chaque pièce n'apparaît qu'à partir de l'étape où elle est nécessaire.
   // Les étapes viennent de data.js (step.parts) : si l'ordre change, l'apparition suit.
@@ -1226,7 +1295,7 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
       it.shown = true
     }
     dirty = true
-    renderer.shadowMap.needsUpdate = true
+    if (!software) renderer.shadowMap.needsUpdate = true
   }
 
   function updatePops(dt) {
@@ -1277,6 +1346,7 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
     const old = parts[key]
     scene.remove(old)
     disposeObject(old)
+    if (software) simplifyMaterials(real, THREE, { lambert: true })
     parts[key] = real
     scene.add(real)
     if (wireframe) {
@@ -1308,18 +1378,20 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
       }
     }
     dirty = true
-    renderer.shadowMap.needsUpdate = true
+    if (!software) renderer.shadowMap.needsUpdate = true
     schedule()
   }
 
   // Chargement automatique des modèles réels ; en cas d'échec, la pièce procédurale reste affichée.
-  buildRealBreadboard(bbTex, maxAniso).then((m) => swapPart('breadboard', m)).catch(() => {})
-  buildRealArduino(maxAniso).then((m) => swapPart('arduino', m)).catch(() => {})
-  buildRealLCD(maxAniso).then((m) => swapPart('lcd', m)).catch(() => {})
-  buildRealLeds(maxAniso).then((m) => swapPart('leds', m)).catch(() => {})
+  const realModelsReady = Promise.allSettled([
+    buildRealBreadboard(bbTex, maxAniso).then((m) => swapPart('breadboard', m)),
+    buildRealArduino(maxAniso).then((m) => swapPart('arduino', m)),
+    buildRealLCD(maxAniso).then((m) => swapPart('lcd', m)),
+    buildRealLeds(maxAniso).then((m) => swapPart('leds', m)),
+  ])
 
   function schedule() {
-    if (!raf && !disposed) raf = requestAnimationFrame(loop)
+    if (!raf && !disposed && canRender) raf = requestAnimationFrame(loop)
   }
 
   function applyThemeColors() {
@@ -1335,16 +1407,17 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
     }
     MAT.table.color.setHex(0xffffff)
     const tune = THEME_LIGHTS[dark ? 'dark' : 'light']
-    hemi.intensity = tune.hemi
+    // Sans environnement PMREM (rendu logiciel), les lumières directes prennent le relais.
+    hemi.intensity = tune.hemi + (software ? 0.5 : 0)
     hemi.color.setHex(dark ? 0xb6ccda : 0xfff6e8)
     hemi.groundColor.setHex(dark ? 0x22342c : 0x9a8a76)
-    key.intensity = tune.key
+    key.intensity = tune.key + (software ? 0.35 : 0)
     key.color.setHex(dark ? 0xffe2c2 : 0xfff0dc)
-    fill.intensity = tune.fill
-    rim.intensity = tune.rim
+    fill.intensity = tune.fill + (software ? 0.3 : 0)
+    rim.intensity = tune.rim + (software ? 0.15 : 0)
     rim.color.setHex(tune.rimColor)
     env.setIntensity(tune.env)
-    renderer.toneMappingExposure = tune.exposure
+    renderer.toneMappingExposure = tune.exposure + (software ? 0.06 : 0)
     dirty = true
     schedule()
   }
@@ -1784,7 +1857,7 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
     else if (popPending) {
       // Ombres recalculées une seule fois, à la fin de la pose des pièces (au lieu de chaque image).
       popPending = false
-      renderer.shadowMap.needsUpdate = true
+      if (!software) renderer.shadowMap.needsUpdate = true
     }
     const busy = animating || moved || pop.active
     let renderCost = 0
@@ -1819,9 +1892,36 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
     dirty = true
     schedule()
   }
+  // Prépare l'environnement et compile les shaders pendant que la vue se peint : les liaisons
+  // de programmes se font en parallèle (KHR_parallel_shader_compile) sans bloquer l'interface.
+  // Rendu logiciel : matériaux clearcoat/physiques remplacés par des MeshStandardMaterial.
+  if (software) {
+    simplifyMaterials(scene, THREE, { lambert: true })
+    // Le tapis a été converti en Lambert : applyThemeColors doit piloter le matériau réellement rendu.
+    MAT.table = table.material
+  }
+  if (cancelled()) return abortPartial()
+  await env.ready
+  if (cancelled()) return abortPartial()
+  // Les modèles GLB remplacent les replis procéduraux avant la compilation : leurs matériaux
+  // sont compilés avec les autres et la première image montre déjà les modèles réels.
+  // En rendu logiciel, on n'attend pas les GLB : la scène s'affiche tout de suite avec les replis
+  // (déjà détaillés), puis les modèles réels arrivent sans bloquer la première image.
+  if (!software) await Promise.race([realModelsReady, new Promise((resolve) => setTimeout(resolve, 1500))])
+  if (cancelled()) return abortPartial()
+  await precompileScene(renderer, scene, camera)
+  if (cancelled()) return abortPartial()
+
+  // La vue a eu le temps de se peindre : dimensionner le canvas WebGL n'attend plus le GPU.
+  await paintReady
+  if (cancelled()) return abortPartial()
+  renderer.setPixelRatio(fullRatio)
+
   const ro = new ResizeObserver(resize)
   ro.observe(container)
   resize()
+  // Le canvas n'est inséré qu'une fois dimensionné : aucun redimensionnement de calque déjà composé.
+  container.appendChild(renderer.domElement)
 
   const io = new IntersectionObserver(
     (entries) => {
@@ -1924,7 +2024,8 @@ export function createScene({ container, calloutLayer, steps, onFirstFrame, onCo
   }
 
   // Les ombres ne sont calculées qu'une fois : la scène et la lumière sont fixes.
-  renderer.shadowMap.needsUpdate = true
+  canRender = true
+  if (!software) renderer.shadowMap.needsUpdate = true
   schedule()
 
   return { setStep, setCamera, resetCamera, setAutoRotate, zoomBy, playWiring, canPlayWiring, toggleWireframe, toggleCallouts, resize, dispose, lowPower: software }

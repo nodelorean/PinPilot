@@ -3,8 +3,13 @@
 // de parts3d.js, fils par étape, montage progressif, animation de branchement et caméras.
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { loadModel, normalizeModel } from './modelcache.js'
-import { createStudioEnvironment, MODEL_ENV_INTENSITY, ENV_INTENSITY } from './env-hdri.js'
+import { loadModel, normalizeModel, preloadModels } from './modelcache.js'
+import { createStudioEnvironment, preloadStudioEnvironment, releaseWarmEnvironment, MODEL_ENV_INTENSITY, ENV_INTENSITY } from './env-hdri.js'
+import { precompileScene } from './scene-precompile.js'
+import { waitForIdlePaint } from './paint-wait.js'
+import { warmUpGpu } from './gpu-warmup.js'
+import { takeWarmRenderer, createRendererWithFallback, noteSceneStart, scheduleReplenish, getRendererCaps } from './warm-renderer.js'
+import { applyLowPowerRenderer, simplifyMaterials, isLowPower } from './low-power.js'
 import { buildPart } from './parts3d.js'
 import { rng } from './parts3d-common.js'
 import { tableTexture, tableTextureDark } from './table-texture.js'
@@ -17,20 +22,12 @@ const WIRE_HEX = { red: 0xe23b2e, black: 0x26262b, yellow: 0xf5c21e, orange: 0xf
 const FOV = 34
 const BASE_ASPECT = 1.6
 
-function probeGPU() {
-  try {
-    const canvas = document.createElement('canvas')
-    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl')
-    if (!gl) return { ok: false, lowPower: true }
-    const ext = gl.getExtension('WEBGL_debug_renderer_info')
-    const name = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : ''
-    const lowPower = /swiftshader|llvmpipe|software|basic render/i.test(name)
-    const lose = gl.getExtension('WEBGL_lose_context')
-    if (lose) lose.loseContext()
-    return { ok: true, lowPower }
-  } catch {
-    return { ok: false, lowPower: true }
-  }
+// Appelé pendant un temps mort : les modèles et le HDRI sont déjà en cache à l'ouverture d'un guide.
+export function preloadScene() {
+  preloadModels(['arduino', 'breadboard'])
+  // Rendu logiciel : pas de téléchargement ni de conversion PMREM du HDRI au repos.
+  if (isLowPower()) return
+  preloadStudioEnvironment()
 }
 
 const easeOutCubic = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3)
@@ -69,11 +66,13 @@ function sharedTexture(key, make) {
 }
 
 // Texture de breadboard du modèle réel (mêmes trous et rails que l'inventaire).
-function breadboardTexture() {
+function breadboardTexture(software = false) {
   const c = document.createElement('canvas')
-  c.width = 1024
-  c.height = 512
+  // Rendu logiciel : texture dessinée à moitié résolution (mêmes coordonnées via ctx.scale).
+  c.width = software ? 512 : 1024
+  c.height = software ? 256 : 512
   const ctx = c.getContext('2d')
+  if (software) ctx.scale(0.5, 0.5)
   ctx.fillStyle = '#e3d9c5'
   ctx.fillRect(0, 0, 1024, 512)
   ctx.fillStyle = '#c9bfa8'
@@ -251,45 +250,74 @@ const THEME_LIGHTS = {
   dark: { hemi: 0.44, key: 2.15, fill: 0.3, rim: 0.85, rimColor: 0xbfe0ff, env: 0.62, exposure: 0.96 },
 }
 
-export function createScene({ container, calloutLayer, projectId, steps = [], onFirstFrame, onContextLost, onWiringState, showAll = false }) {
+// Cède le fil principal entre deux étapes de construction : l'interface reste réactive
+// (onglets, défilement, clic sur une autre vue) pendant que la scène 3D se prépare.
+const yieldToMain = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+export async function createScene({ container, calloutLayer, projectId, steps = [], onFirstFrame, onContextLost, onWiringState, showAll = false, isCancelled }) {
+  const cancelled = () => (typeof isCancelled === 'function' ? Boolean(isCancelled()) : false)
   const plan = buildProjectScene(projectId, steps)
   if (!plan) return null
-  const gpu = probeGPU()
-  if (!gpu.ok) return null
-  const software = gpu.lowPower
-
-  const dpr = window.devicePixelRatio || 1
-  // Légère super-résolution pour des bords nets (1,4 à 2×). En rendu logiciel : 1,5× au repos,
-  // 1× pendant les mouvements (qualité adaptative ci-dessous).
-  const fullRatio = software ? 1.5 : Math.min(2, Math.max(1.4, dpr * 1.3))
-  let renderer = null
-  const attempts = [
-    { antialias: true, powerPreference: software ? 'default' : 'high-performance' },
-    { antialias: true, powerPreference: 'default' },
-    { antialias: false, powerPreference: 'default' },
-    { antialias: false, powerPreference: 'low-power' },
-  ]
-  for (const opts of attempts) {
-    try {
-      renderer = new THREE.WebGLRenderer(opts)
-      break
-    } catch {
-      /* essai suivant */
-    }
+  noteSceneStart()
+  // Renderer préchauffé pendant un temps mort si possible ; sinon on attend la fin de l'amorçage GPU.
+  let renderer = takeWarmRenderer()
+  if (!renderer) {
+    await warmUpGpu()
+    if (cancelled()) return null
+    renderer = createRendererWithFallback()
+    if (!renderer) return null
+    // Création à froid (lien direct, clic très précoce) : prépare une réserve pour les
+    // prochains changements de guide.
+    scheduleReplenish()
   }
   if (!renderer) return null
+  renderer.debug.checkShaderErrors = false
+  // Capacités lues au préchauffage (ou ici une seule fois) : aucun contexte WebGL jetable n'est créé.
+  const caps = getRendererCaps(renderer)
+  const software = caps.software || isLowPower()
 
-  renderer.setPixelRatio(fullRatio)
-  renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = THREE.PCFShadowMap
-  renderer.shadowMap.autoUpdate = false
+  const dpr = window.devicePixelRatio || 1
+  // Légère super-résolution pour des bords nets (1,4 à 2×). En rendu logiciel : 1× fixe.
+  const fullRatio = software ? 1 : Math.min(2, Math.max(1.4, dpr * 1.3))
+
+  let disposed = false
+  let env = null
+  const createdCallouts = []
+  // Abandon en cours de construction (changement d'onglet, de guide ou fermeture de la vue 3D) :
+  // libère le contexte et les ressources déjà créées.
+  const abortPartial = () => {
+    disposed = true
+    if (env) env.dispose()
+    releaseWarmEnvironment(renderer)
+    for (const el of createdCallouts) el.remove()
+    try {
+      renderer.dispose()
+      renderer.forceContextLoss()
+    } catch {
+      /* contexte déjà perdu */
+    }
+    renderer.domElement.remove()
+    return null
+  }
+
+  // Compte à rebours lancé dès le début : laisse la vue finir sa première peinture pendant que la
+  // scène se construit et compile ses shaders, sans temps mort supplémentaire.
+  const paintReady = waitForIdlePaint()
+
+  if (software) {
+    // Rendu logiciel : pas de passe d'ombres, résolution 1× (voir low-power.js).
+    applyLowPowerRenderer(renderer)
+  } else {
+    renderer.shadowMap.enabled = true
+    renderer.shadowMap.type = THREE.PCFShadowMap
+    renderer.shadowMap.autoUpdate = false
+  }
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.06
   renderer.domElement.setAttribute('aria-hidden', 'true')
   renderer.domElement.style.width = '100%'
   renderer.domElement.style.height = '100%'
   renderer.domElement.style.display = 'block'
-  container.appendChild(renderer.domElement)
 
   renderer.domElement.addEventListener('webglcontextlost', (event) => {
     event.preventDefault()
@@ -307,7 +335,7 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 140)
   camera.position.set(...VIEWS.hero.pos)
 
-  const maxAniso = Math.min(software ? 4 : 8, renderer.capabilities.getMaxAnisotropy())
+  const maxAniso = Math.min(software ? 1 : 8, caps.maxAniso)
 
   const controls = new OrbitControls(camera, renderer.domElement)
   controls.enableDamping = true
@@ -323,13 +351,20 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
   controls.target.set(...VIEWS.hero.target)
 
   // Environnement PBR : HDRI studio (RGBELoader + PMREMGenerator) avec repli immédiat, mêmes réglages que la scène station-météo.
-  const env = createStudioEnvironment(renderer, scene, { intensity: ENV_INTENSITY.guide })
+  if (cancelled()) return abortPartial()
+  await yieldToMain()
+  if (cancelled()) return abortPartial()
+
+  // Environnement PBR : HDRI déjà décodé (préchargé) → conversion directe, sans repli coûteux.
+  // HDRI déjà décodé (préchargé) → conversion directe. En rendu logiciel, aucun PMREM :
+  // les lumières directes sont renforcées à la place.
+  env = createStudioEnvironment(renderer, scene, { intensity: ENV_INTENSITY.guide, skip: software })
   const hemi = new THREE.HemisphereLight(0xfff6e8, 0x9a8a76, 0.62)
   scene.add(hemi)
   const key = new THREE.DirectionalLight(0xfff0dc, 2.5)
   key.position.set(5, 12, 9)
-  key.castShadow = true
-  key.shadow.mapSize.set(software ? 1024 : 2048, software ? 1024 : 2048)
+  key.castShadow = !software
+  key.shadow.mapSize.set(software ? 512 : 2048, software ? 512 : 2048)
   const shadowSpan = Math.max(9, radius * 1.15)
   key.shadow.camera.left = -shadowSpan
   key.shadow.camera.right = shadowSpan
@@ -347,12 +382,16 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
   rim.position.set(-4, 5, -10)
   scene.add(rim)
 
+  if (cancelled()) return abortPartial()
+  await yieldToMain()
+  if (cancelled()) return abortPartial()
+
   // Tapis de travail : version papier claire et version nuit quadrillée, prêtes toutes les deux.
   const tableTexLight = sharedTexture('table', tableTexture)
   const tableTexDark = sharedTexture('table-dark', tableTextureDark)
   tableTexLight.anisotropy = maxAniso
   tableTexDark.anisotropy = maxAniso
-  const tableMat = new THREE.MeshStandardMaterial({ map: startDark ? tableTexDark : tableTexLight, roughness: 0.9, metalness: 0.02, color: 0xffffff })
+  let tableMat = new THREE.MeshStandardMaterial({ map: startDark ? tableTexDark : tableTexLight, roughness: 0.9, metalness: 0.02, color: 0xffffff })
   tableMat.userData.local = true
   const table = new THREE.Mesh(new THREE.PlaneGeometry(48, 32), tableMat)
   table.rotation.x = -Math.PI / 2
@@ -360,6 +399,10 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
   table.receiveShadow = true
   table.userData.noWireframe = true
   scene.add(table)
+
+  if (cancelled()) return abortPartial()
+  await yieldToMain()
+  if (cancelled()) return abortPartial()
 
   /* ---------- Pièces et montage progressif ---------- */
 
@@ -476,55 +519,59 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
       })
     }
     dirty = true
-    renderer.shadowMap.needsUpdate = true
+    if (!software) renderer.shadowMap.needsUpdate = true
     schedule()
   }
 
-  let disposed = false
-  loadModel('arduino')
-    .then((model) => {
-      if (disposed) {
-        disposeModel(model)
-        return
-      }
-      // Normalisation Box3 : largeur 3,43 unités, centre XZ et base à y = 0 (même échelle que le guide station).
-      const fitted = normalizeModel(model, { target: 3.43, mode: 'width', center: true, sitOnGround: true })
-      prepareModel(fitted, maxAniso)
-      markLocalMaterials(fitted)
-      replaceGroupChildren(arduinoGroup, fitted)
-    })
-    .catch(() => {})
-
-  loadModel('breadboard')
-    .then((model) => {
-      if (disposed) {
-        disposeModel(model)
-        return
-      }
-      const plate = new THREE.Group()
-      const bbTex = sharedTexture('breadboard', breadboardTexture)
-      bbTex.anisotropy = maxAniso
-      const meshes = []
-      // On collecte d'abord : déplacer un mesh pendant traverse() fausse la boucle.
-      model.traverse((o) => {
-        if (o.isMesh && o.material && o.material.name === 'Breadboard') meshes.push(o)
+  // Modèles réels : chargés en parallèle, puis attendus (au plus 1,5 s) avant la compilation
+  // des shaders pour que la première image montre déjà les modèles définitifs.
+  const realModelsReady = Promise.allSettled([
+    loadModel('arduino')
+      .then((model) => {
+        if (disposed) {
+          disposeModel(model)
+          return
+        }
+        // Normalisation Box3 : largeur 3,43 unités, centre XZ et base à y = 0 (même échelle que le guide station).
+        const fitted = normalizeModel(model, { target: 3.43, mode: 'width', center: true, sitOnGround: true })
+        prepareModel(fitted, maxAniso)
+        if (software) simplifyMaterials(fitted, THREE, { lambert: true })
+        markLocalMaterials(fitted)
+        replaceGroupChildren(arduinoGroup, fitted)
       })
-      for (const o of meshes) {
-        o.material.map = bbTex
-        o.material.color.setHex(0xcdc0a6)
-        o.material.roughness = 0.9
-        o.material.metalness = 0
-        o.material.needsUpdate = true
-        plate.add(o)
-      }
-      if (!plate.children.length) return
-      // Normalisation Box3 : emprise 8,25 × 2,75 et épaisseur 0,22 (fils alignés sur la surface).
-      const fitted = normalizeModel(plate, { target: { width: 8.25, height: 0.22, depth: 2.75 }, sitOnGround: true })
-      prepareModel(fitted, maxAniso)
-      markLocalMaterials(fitted)
-      replaceGroupChildren(breadboardGroup, fitted)
-    })
-    .catch(() => {})
+      .catch(() => {}),
+    loadModel('breadboard')
+      .then((model) => {
+        if (disposed) {
+          disposeModel(model)
+          return
+        }
+        const plate = new THREE.Group()
+        const bbTex = sharedTexture(software ? 'breadboard-low' : 'breadboard', () => breadboardTexture(software))
+        bbTex.anisotropy = maxAniso
+        const meshes = []
+        // On collecte d'abord : déplacer un mesh pendant traverse() fausse la boucle.
+        model.traverse((o) => {
+          if (o.isMesh && o.material && o.material.name === 'Breadboard') meshes.push(o)
+        })
+        for (const o of meshes) {
+          o.material.map = bbTex
+          o.material.color.setHex(0xcdc0a6)
+          o.material.roughness = 0.9
+          o.material.metalness = 0
+          o.material.needsUpdate = true
+          plate.add(o)
+        }
+        if (!plate.children.length) return
+        // Normalisation Box3 : emprise 8,25 × 2,75 et épaisseur 0,22 (fils alignés sur la surface).
+        const fitted = normalizeModel(plate, { target: { width: 8.25, height: 0.22, depth: 2.75 }, sitOnGround: true })
+        prepareModel(fitted, maxAniso)
+        if (software) simplifyMaterials(fitted, THREE, { lambert: true })
+        markLocalMaterials(fitted)
+        replaceGroupChildren(breadboardGroup, fitted)
+      })
+      .catch(() => {}),
+  ])
 
   // Pose d'une pièce en cours d'apparition : elle descend du dessus et grossit jusqu'à sa place.
   function applyPop(it, k) {
@@ -562,7 +609,7 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
       it.shown = true
     }
     dirty = true
-    renderer.shadowMap.needsUpdate = true
+    if (!software) renderer.shadowMap.needsUpdate = true
   }
 
   function updatePops(dt) {
@@ -587,20 +634,28 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
     return { active, changed }
   }
 
+  if (cancelled()) return abortPartial()
+  await yieldToMain()
+  if (cancelled()) return abortPartial()
+
   /* ---------- Fils ---------- */
 
-  const WIRE_RADIUS = 0.044
+  const WIRE_RADIUS = 0.055
   const WIRE_COUNT = (geo) => (geo.index ? geo.index.count : geo.attributes.position.count)
 
   function buildWire(colorHex, points, step) {
     const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.5)
-    const segs = Math.max(software ? 18 : 26, Math.round(curve.getLength() * 8))
-    const geo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS, software ? 8 : 10, false)
-    const material = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.3, metalness: 0.05, transparent: true, opacity: 1 })
+    const segs = Math.max(software ? 12 : 26, Math.round(curve.getLength() * (software ? 5 : 8)))
+    const geo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS, software ? 6 : 10, false)
+    // Rendu logiciel : matériau Lambert créé d'emblée pour que userData.materials reste la
+    // référence utilisée par setWireGlow (opacité 0,22 pour les fils hors étape).
+    const material = software
+      ? new THREE.MeshLambertMaterial({ color: colorHex, transparent: true, opacity: 1 })
+      : new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.3, metalness: 0.05, transparent: true, opacity: 1 })
     material.userData.local = true
     const group = new THREE.Group()
     const tube = new THREE.Mesh(geo, material)
-    tube.castShadow = true
+    tube.castShadow = !software
     tube.renderOrder = 1
     group.add(tube)
 
@@ -613,7 +668,7 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
       toneMapped: false,
     })
     glowMat.userData.local = true
-    const glowGeo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS + 0.042, software ? 5 : 7, false)
+    const glowGeo = new THREE.TubeGeometry(curve, software ? Math.max(8, Math.round(segs * 0.65)) : segs, WIRE_RADIUS + 0.042, software ? 4 : 7, false)
     const glow = new THREE.Mesh(glowGeo, glowMat)
     glow.visible = false
     glow.renderOrder = 2
@@ -630,7 +685,7 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
       const conn = new THREE.Mesh(endGeo, material)
       conn.position.set(p[0], p[1], p[2])
       conn.quaternion.setFromUnitVectors(up, dir)
-      conn.castShadow = true
+      conn.castShadow = !software
       group.add(conn)
       return [conn]
     }
@@ -694,9 +749,14 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
     if (calloutLayer) {
       calloutLayer.appendChild(el)
       calloutEls.push(el)
+      createdCallouts.push(el)
     }
     return { step: l.step, pos: new THREE.Vector3(...l.pos), el }
   })
+
+  if (cancelled()) return abortPartial()
+  await yieldToMain()
+  if (cancelled()) return abortPartial()
 
   /* ---------- État et animation ---------- */
 
@@ -713,9 +773,10 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
   let popPending = false
   let firstFrame = false
   let lastTime = performance.now()
+  let canRender = false
 
   function schedule() {
-    if (!raf && !disposed) raf = requestAnimationFrame(loop)
+    if (!raf && !disposed && canRender) raf = requestAnimationFrame(loop)
   }
 
   function applyThemeColors() {
@@ -731,16 +792,17 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
     }
     tableMat.color.setHex(0xffffff)
     const tune = THEME_LIGHTS[dark ? 'dark' : 'light']
-    hemi.intensity = tune.hemi
+    // Sans environnement PMREM (rendu logiciel), les lumières directes prennent le relais.
+    hemi.intensity = tune.hemi + (software ? 0.5 : 0)
     hemi.color.setHex(dark ? 0xb6ccda : 0xfff6e8)
     hemi.groundColor.setHex(dark ? 0x22342c : 0x9a8a76)
-    key.intensity = tune.key
+    key.intensity = tune.key + (software ? 0.35 : 0)
     key.color.setHex(dark ? 0xffe2c2 : 0xfff0dc)
-    fill.intensity = tune.fill
-    rim.intensity = tune.rim
+    fill.intensity = tune.fill + (software ? 0.3 : 0)
+    rim.intensity = tune.rim + (software ? 0.15 : 0)
     rim.color.setHex(tune.rimColor)
     env.setIntensity(tune.env)
-    renderer.toneMappingExposure = tune.exposure
+    renderer.toneMappingExposure = tune.exposure + (software ? 0.06 : 0)
     dirty = true
     schedule()
   }
@@ -911,7 +973,7 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
     if (a.t >= a.total) {
       wireIn = null
       tip.visible = false
-      renderer.shadowMap.needsUpdate = true
+      if (!software) renderer.shadowMap.needsUpdate = true
     }
     dirty = true
     schedule()
@@ -1123,7 +1185,7 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
     }
     const incoming = wires.filter((w) => w.userData.step === currentStep)
     if (incoming.length) startWireIn(incoming)
-    renderer.shadowMap.needsUpdate = true
+    if (!software) renderer.shadowMap.needsUpdate = true
     dirty = true
     schedule()
   }
@@ -1181,7 +1243,7 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
     else if (popPending) {
       // Ombres recalculées une seule fois, à la fin de la pose des pièces (au lieu de chaque image).
       popPending = false
-      renderer.shadowMap.needsUpdate = true
+      if (!software) renderer.shadowMap.needsUpdate = true
     }
     const busy = animating || moved || pop.active
     let renderCost = 0
@@ -1214,9 +1276,32 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
     dirty = true
     schedule()
   }
+  // Prépare l'environnement et compile les shaders pendant que la vue se peint : les liaisons
+  // de programmes se font en parallèle (KHR_parallel_shader_compile) sans bloquer l'interface.
+  if (software) {
+    simplifyMaterials(scene, THREE, { lambert: true })
+    // Le tapis a été converti en Lambert : applyThemeColors doit piloter le matériau réellement rendu.
+    tableMat = table.material
+  }
+  if (cancelled()) return abortPartial()
+  await env.ready
+  if (cancelled()) return abortPartial()
+  // En rendu logiciel, on n'attend pas les GLB : la scène s'affiche tout de suite avec les replis
+  // (déjà détaillés), puis les modèles réels arrivent et sont simplifiés à leur tour.
+  if (!software) await Promise.race([realModelsReady, new Promise((resolve) => setTimeout(resolve, 1500))])
+  if (cancelled()) return abortPartial()
+  await precompileScene(renderer, scene, camera)
+  if (cancelled()) return abortPartial()
+  // La vue a eu le temps de se peindre : dimensionner le canvas WebGL n'attend plus le GPU.
+  await paintReady
+  if (cancelled()) return abortPartial()
+  renderer.setPixelRatio(fullRatio)
+
   const ro = new ResizeObserver(resize)
   ro.observe(container)
   resize()
+  // Le canvas n'est inséré qu'une fois dimensionné : aucun redimensionnement de calque déjà composé.
+  container.appendChild(renderer.domElement)
 
   const io = new IntersectionObserver(
     (entries) => {
@@ -1329,7 +1414,8 @@ export function createScene({ container, calloutLayer, projectId, steps = [], on
     renderer.domElement.remove()
   }
 
-  renderer.shadowMap.needsUpdate = true
+  if (!software) renderer.shadowMap.needsUpdate = true
+  canRender = true
   schedule()
 
   return { setStep, setCamera, resetCamera, setAutoRotate, zoomBy, playWiring, canPlayWiring, toggleWireframe, toggleCallouts, resize, dispose, lowPower: software }

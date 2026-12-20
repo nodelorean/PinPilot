@@ -3,8 +3,14 @@
 // la résolution de rendu baisse par paliers pendant le mouvement, puis revient à la
 // netteté maximale dès que la scène se pose. Le seuil tient compte de la fréquence réelle
 // de l'écran (mesurée au repos) pour ne pas pénaliser un écran 30 Hz ou un rAF bridé.
-export function createSceneQuality({ renderer, container, fullRatio, isDisposed, onChange }) {
-  let ratio = fullRatio
+import { isLowPower } from './low-power.js'
+
+export function createSceneQuality({ renderer, container, fullRatio: initialFullRatio, isDisposed, onChange }) {
+  // Rendu logiciel : résolution 1× fixe, jamais de suréchantillonnage ni de retour en haute
+  // résolution (chaque pixel coûte cher en SwiftShader).
+  const locked = isLowPower()
+  const fullRatio = locked ? 1 : initialFullRatio
+  let ratio = initialFullRatio
   let hiTimer = 0
   let frameAvg = 0
   let renderAvg = 0
@@ -38,12 +44,14 @@ export function createSceneQuality({ renderer, container, fullRatio, isDisposed,
     measureLast = now
     if (measureCount < 6) requestAnimationFrame(measureRefresh)
   }
-  requestAnimationFrame(measureRefresh)
+  if (locked) apply(1)
+  else requestAnimationFrame(measureRefresh)
 
   // Début d'un mouvement : annule le retour différé en pleine résolution. Si le dernier
   // rendu à l'arrêt était déjà coûteux (rendu logiciel), on repasse à 1× tout de suite
   // pour que le mouvement démarre sans image à-coup.
   function noteMotion() {
+    if (locked) return
     if (hiTimer) {
       window.clearTimeout(hiTimer)
       hiTimer = 0
@@ -61,6 +69,7 @@ export function createSceneQuality({ renderer, container, fullRatio, isDisposed,
   // Appelé après chaque image : rawDt = intervalle réel entre images, renderCost = durée
   // de renderer.render(). Les à-coups isolés (capture, ramasse-miettes) sont ignorés.
   function sample(rawDt, renderCost, busy, rendered) {
+    if (locked) return
     if (rendered) lastRenderCost = renderCost
     if (busy) {
       noteMotion()

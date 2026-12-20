@@ -2666,4 +2666,275 @@ html[data-theme="dark"] .wg-fact-list dt { font-size: 0.62rem; }
 html[data-theme="dark"] .viz-eyebrow { font-size: 0.64rem; }
 html[data-theme="dark"] .cad-callout__label { font-size: 0.64rem; }
 
+/* ---------- Mobile : carte d'étape 3D compacte ----------
+   Sur petit écran, la carte ne doit pas manger le cadre 3D : largeur contenue,
+   titre sur une ligne, sous-titre et légende resserrés, tout en restant lisible (≥ 10 px). */
+
+@media (max-width: 760px) {
+  html[data-theme="dark"] .viewport__hud {
+    top: 10px;
+    left: 10px;
+    max-width: min(184px, calc(100% - 20px));
+    padding: 8px 10px 9px;
+    border-radius: 15px;
+    -webkit-backdrop-filter: blur(16px) saturate(160%);
+    backdrop-filter: blur(16px) saturate(160%);
+  }
+
+  html[data-theme="dark"] .hud-top {
+    gap: 6px;
+  }
+
+  html[data-theme="dark"] .hud-dash,
+  html[data-theme="dark"] .hud-top .hud-dash {
+    width: 6px;
+    height: 6px;
+  }
+
+  html[data-theme="dark"] .hud-title {
+    font-size: 0.78rem;
+    line-height: 1.12;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  html[data-theme="dark"] .hud-sub {
+    margin-top: 3px;
+    font-size: 0.625rem;
+    line-height: 1.3;
+    letter-spacing: 0.06em;
+  }
+
+  html[data-theme="dark"] .hud-steprow {
+    gap: 5px;
+    margin-top: 7px;
+    padding-top: 6px;
+  }
+
+  html[data-theme="dark"] .hud-kicker {
+    font-size: 0.625rem;
+    letter-spacing: 0.14em;
+  }
+
+  html[data-theme="dark"] .hud-step {
+    font-size: 1.45rem;
+    line-height: 0.9;
+  }
+
+  html[data-theme="dark"] .hud-total {
+    font-size: 0.625rem;
+  }
+
+  html[data-theme="dark"] .hud-legend {
+    max-width: none;
+    margin-top: 5px;
+    padding-left: 8px;
+    font-size: 0.65rem;
+    line-height: 1.35;
+    letter-spacing: 0.02em;
+  }
+
+  html[data-theme="dark"] .hud-legend::before {
+    top: 0.2em;
+    width: 2.5px;
+    height: 0.85em;
+  }
+}
+
+@media (max-width: 380px) {
+  html[data-theme="dark"] .viewport__hud {
+    top: 9px;
+    left: 9px;
+    max-width: min(172px, calc(100% - 18px));
+    padding: 7px 9px 8px;
+    border-radius: 14px;
+  }
+
+  html[data-theme="dark"] .hud-title {
+    font-size: 0.72rem;
+  }
+
+  html[data-theme="dark"] .hud-step {
+    font-size: 1.35rem;
+  }
+}
+
+/* ---------- Mode « sans accélération matérielle » (rendu logiciel) ----------
+   Activé par la classe `low-power` posée sur <html> (src/low-power.js) quand le navigateur
+   n'utilise pas le GPU (SwiftShader, llvmpipe, WARP…). Objectif : interface fluide en
+   composition logicielle — aucun flou d'arrière-plan, surfaces opaques, ombres et animations
+   décoratives neutralisées. Le thème sombre, les couleurs et la hiérarchie restent identiques. */
+
+html.low-power[data-theme="dark"] *,
+html.low-power[data-theme="dark"] *::before,
+html.low-power[data-theme="dark"] *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  animation-duration: 0.001ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  transition-delay: 0s !important;
+  scroll-behavior: auto !important;
+}
+
+html.low-power[data-theme="dark"] ::backdrop {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html.low-power[data-theme="dark"] {
+  --lg-grad: linear-gradient(135deg, #0d1915 0%, #090d0c 100%);
+  --lg-grad-strong: linear-gradient(135deg, #101c17 0%, #090d0c 100%);
+  --lg-blur: none;
+  --lg-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  --glass-bg: #0a0f0d;
+  --glass-bg-strong: #0c1210;
+  --shadow-soft: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  --shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --shadow-pill: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  --shadow-lift: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --shadow-dark: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+/* Fond de page fixe et dégradés radiaux lourds : fond noir simple, deux halos discrets non fixés. */
+html.low-power[data-theme="dark"] body {
+  background-color: #000000;
+  background-image:
+    radial-gradient(1100px 620px at 6% -70px, rgba(38, 122, 90, 0.18), transparent 70%),
+    radial-gradient(820px 520px at 96% -40px, rgba(232, 122, 62, 0.07), transparent 70%);
+  background-repeat: no-repeat;
+  background-attachment: scroll;
+  background-size: auto;
+}
+
+/* Surfaces en verre : fonds opaques sombres équivalents (le flou est coupé plus haut). */
+html.low-power[data-theme="dark"] .site-header {
+  background: #080c0b;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 2px 10px rgba(0, 0, 0, 0.5);
+}
+
+html.low-power[data-theme="dark"] .tabs {
+  background: #0d1512;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+html.low-power[data-theme="dark"] .banner {
+  background-color: #070b0a;
+  background-image: linear-gradient(135deg, #0c1814 0%, #070a09 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+html.low-power[data-theme="dark"] .banner::after {
+  display: none;
+}
+
+html.low-power[data-theme="dark"] .panel,
+html.low-power[data-theme="dark"] .progress-card {
+  background: #0b1210;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+html.low-power[data-theme="dark"] .project-card--featured {
+  background-color: #080c0b;
+  background-image: linear-gradient(135deg, #0d1915 0%, #070a09 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+html.low-power[data-theme="dark"] .project-card:not(.project-card--featured),
+html.low-power[data-theme="dark"] .kit-card {
+  background: #0a100e;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+html.low-power[data-theme="dark"] .viewport-panel {
+  background: linear-gradient(160deg, #0c1211 0%, #060909 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+html.low-power[data-theme="dark"] .viewport__hud {
+  background: #0b1310;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+html.low-power[data-theme="dark"] .viewport__controls {
+  background: #0a100e;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+html.low-power[data-theme="dark"] .hud-btn {
+  background: #0e1713;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+html.low-power[data-theme="dark"] .hud-dash,
+html.low-power[data-theme="dark"] .hud-step,
+html.low-power[data-theme="dark"] .banner::before,
+html.low-power[data-theme="dark"] .progress-card::before {
+  text-shadow: none;
+  box-shadow: none;
+}
+
+html.low-power[data-theme="dark"] .chat-panel {
+  background: #0a0f0d;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+html.low-power[data-theme="dark"] .stepbar {
+  background: #0b1210;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+html.low-power[data-theme="dark"] .wg-card,
+html.low-power[data-theme="dark"] .viz-card,
+html.low-power[data-theme="dark"] .share-modal__card {
+  background-color: #080c0b;
+  background-image: linear-gradient(135deg, #0d1915 0%, #070a09 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+html.low-power[data-theme="dark"] .toast,
+html.low-power[data-theme="dark"] .skip-link {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+html.low-power[data-theme="dark"] .intro__skip {
+  background: #0d1411;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+html.low-power[data-theme="dark"] .intro__cta {
+  background-image: none;
+  background-color: #0e1713;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 6px 16px rgba(0, 0, 0, 0.5);
+}
+
+html.low-power[data-theme="dark"] .intro__video {
+  filter: none;
+}
+
+html.low-power[data-theme="dark"] .intro.is-leaving {
+  filter: none;
+  transform: none;
+}
+
+/* Filtres et ombres décoratives coûteux en composition logicielle. */
+html.low-power[data-theme="dark"] .brand__mark,
+html.low-power[data-theme="dark"] .hero-board,
+html.low-power[data-theme="dark"] .part-card__thumb,
+html.low-power[data-theme="dark"] .project-card__preview--thumb img,
+html.low-power[data-theme="dark"] .project-card__preview--thumb:hover img {
+  filter: none;
+}
+
+html.low-power[data-theme="dark"] .part-card__name,
+html.low-power[data-theme="dark"] .kit-card:hover,
+html.low-power[data-theme="dark"] .project-card:not(.project-card--featured):hover,
+html.low-power[data-theme="dark"] .project-card--featured:hover,
+html.low-power[data-theme="dark"] .banner:hover {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
 /* CSS-END */

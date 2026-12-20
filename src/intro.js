@@ -1,7 +1,7 @@
 /* Intro plein écran (vidéo /intro.mp4) + cooldown d'1 minute au rafraîchissement.
    Le script inline de index.html pose déjà `intro-skip` ou `intro-open` sur <html> avant le premier rendu. */
 
-const DURATION_HINT = 10.026667
+const DURATION_HINT = 10
 const CTA_LEAD = 3.45 // le bouton « Entrer sur le site » apparaît quand le plan final se pose (≈ 6,6 s)
 
 const root = document.documentElement

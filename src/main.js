@@ -3,6 +3,8 @@ import '@fontsource-variable/jetbrains-mono'
 import './style.css'
 import './luxury.css'
 import './intro.js'
+import { warmUpGpu } from './gpu-warmup.js'
+import { isLowPower } from './low-power.js'
 import {
   parts,
   extraParts,
@@ -710,17 +712,19 @@ function initScene(guide = activeGuide()) {
 
   const loader = guideId === DEFAULT_GUIDE_ID ? import('./scene3d.js') : import('./scene3d-generic.js')
   loader
-    .then(({ createScene }) => {
+    .then(async ({ createScene }) => {
       if (!alive()) {
         window.clearTimeout(watchdog)
         return
       }
       try {
-        scene = createScene({
+        // Construction progressive : la scène se construit par étapes sans bloquer l'interface.
+        const built = await createScene({
           container,
           calloutLayer: $('#callout-layer'),
           projectId: guideId,
           steps: guide.steps,
+          isCancelled: () => !alive(),
           onFirstFrame: () => {
             if (!alive()) return
             window.clearTimeout(watchdog)
@@ -737,14 +741,26 @@ function initScene(guide = activeGuide()) {
             updateWiringButton()
           },
         })
-        if (scene && alive()) {
-          scene.setStep(state.stepIndex)
-          scene.resize()
-          updateWiringButton()
-        } else {
+        if (!alive()) {
+          if (built && typeof built.dispose === 'function') {
+            try {
+              built.dispose()
+            } catch {
+              /* scène déjà libérée */
+            }
+          }
+          window.clearTimeout(watchdog)
+          return
+        }
+        if (!built) {
           window.clearTimeout(watchdog)
           setFallback(true)
+          return
         }
+        scene = built
+        scene.setStep(state.stepIndex)
+        scene.resize()
+        updateWiringButton()
       } catch (err) {
         console.error(err)
         window.clearTimeout(watchdog)
@@ -1138,16 +1154,18 @@ function initVizScene(id, guide) {
   }, 9000)
   const loader = id === DEFAULT_GUIDE_ID ? import('./scene3d.js') : import('./scene3d-generic.js')
   loader
-    .then(({ createScene }) => {
+    .then(async ({ createScene }) => {
       if (!alive()) return
-      let scene = null
+      let built = null
       try {
-        scene = createScene({
+        // Construction progressive : la scène se construit par étapes sans bloquer l'interface.
+        built = await createScene({
           container,
           calloutLayer: $('#viz-callouts', vizDialog),
           projectId: id,
           steps: guide.steps,
           showAll: true,
+          isCancelled: () => !alive(),
           onFirstFrame: () => {
             if (!alive()) return
             vizState.firstFrame = true
@@ -1163,28 +1181,30 @@ function initVizScene(id, guide) {
         })
       } catch (err) {
         console.error(err)
-        scene = null
-      }
-      if (!scene) {
-        if (alive()) vizSetFallback(true)
-        return
+        built = null
       }
       if (!alive()) {
-        try {
-          scene.dispose()
-        } catch {
-          /* ignoré */
+        if (built && typeof built.dispose === 'function') {
+          try {
+            built.dispose()
+          } catch {
+            /* ignoré */
+          }
         }
         return
       }
-      vizState.scene = scene
+      if (!built) {
+        vizSetFallback(true)
+        return
+      }
+      vizState.scene = built
       try {
         // Montage complet : tous les fils et toutes les pièces, vue d'ensemble, rotation douce.
-        scene.setStep(guide.steps.length - 1)
-        scene.toggleCallouts()
-        scene.setAutoRotate(vizState.autoRotate)
-        scene.resize()
-        scene.setCamera('hero', vizHeroZoom())
+        built.setStep(guide.steps.length - 1)
+        built.toggleCallouts()
+        built.setAutoRotate(vizState.autoRotate)
+        built.resize()
+        built.setCamera('hero', vizHeroZoom())
       } catch (err) {
         console.error(err)
       }
@@ -1596,6 +1616,8 @@ if (progressBadge) progressBadge.textContent = `${state.validated.size}/${active
 renderInventory()
 updateTabs()
 updateChatPlaceholder()
+// Amorce le processus GPU dans un Web Worker : le premier clic sur la 3D ne paie plus son démarrage.
+window.setTimeout(warmUpGpu, 0)
 window.requestAnimationFrame(() => updatePillIndicator(true))
 if (document.fonts && document.fonts.ready) {
   document.fonts.ready.then(() => updatePillIndicator(true))
@@ -1614,12 +1636,22 @@ function preloadHeavyModules() {
   if (conn && (conn.saveData || /(^|-)2g$/.test(conn.effectiveType || ''))) return
   preloadStarted = true
   loadChatModule()
-  import('./scene3d.js')
-    .then((mod) => {
-      if (mod.preloadScene) mod.preloadScene()
-    })
-    .catch(() => {})
-  import('./scene3d-generic.js').catch(() => {})
+  // La détection du rendu logiciel se fait hors fil principal : on attend son résultat avant
+  // de charger three.js. En rendu logiciel, pas de préchargement des gros modules 3D ni du HDRI
+  // au repos ; ils se chargent à la demande à l'ouverture du guide pour garder l'inventaire réactif.
+  warmUpGpu().then(() => {
+    if (isLowPower()) return
+    import('./scene3d.js')
+      .then((mod) => {
+        if (mod.preloadScene) mod.preloadScene()
+      })
+      .catch(() => {})
+    import('./scene3d-generic.js')
+      .then((mod) => {
+        if (mod.preloadScene) mod.preloadScene()
+      })
+      .catch(() => {})
+  })
 }
 const preloadTargets =
   '[data-tab="guide"],[data-action="open-project-3d"],[data-action="open-project-guide"],[data-action="launch-guide"],[data-action="resume-guide"],[data-action="viz-guide"]'
@@ -1629,5 +1661,5 @@ const onPreloadIntent = (event) => {
 }
 document.addEventListener('pointerover', onPreloadIntent, { passive: true })
 document.addEventListener('pointerdown', onPreloadIntent, { passive: true })
-if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(() => preloadHeavyModules(), { timeout: 3500 })
+if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(() => preloadHeavyModules(), { timeout: 1200 })
 else window.setTimeout(preloadHeavyModules, 1800)

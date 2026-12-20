@@ -4,25 +4,12 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { buildPart } from './parts3d.js'
 import { loadModel, normalizeModel } from './modelcache.js'
 import { createStudioEnvironment, MODEL_ENV_INTENSITY, ENV_INTENSITY } from './env-hdri.js'
+import { isSoftwareRenderer } from './gpu-warmup.js'
+import { isLowPower, applyLowPowerRenderer, simplifyMaterials } from './low-power.js'
+import { createViewRenderer } from './warm-renderer.js'
 
 const CAM_DIR = new THREE.Vector3(0.8, 0.6, 1.25).normalize()
 const CAM_DIST = 4.55
-
-function probeGPU() {
-  try {
-    const canvas = document.createElement('canvas')
-    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl')
-    if (!gl) return { ok: false, lowPower: true }
-    const ext = gl.getExtension('WEBGL_debug_renderer_info')
-    const name = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : ''
-    const lowPower = /swiftshader|llvmpipe|software|basic render/i.test(name)
-    const lose = gl.getExtension('WEBGL_lose_context')
-    if (lose) lose.loseContext()
-    return { ok: true, lowPower }
-  } catch {
-    return { ok: false, lowPower: true }
-  }
-}
 
 function screenTexture() {
   const c = document.createElement('canvas')
@@ -229,15 +216,16 @@ function contactShadowTexture() {
   return new THREE.CanvasTexture(c)
 }
 
-function setupScene(renderer) {
+function setupScene(renderer, software = false) {
   const scene = new THREE.Scene()
   // Environnement PBR : HDRI studio (RGBELoader + PMREMGenerator) avec repli immédiat.
-  scene.userData.env = createStudioEnvironment(renderer, scene, { intensity: ENV_INTENSITY.viewer })
-  scene.add(new THREE.HemisphereLight(0xfff6e8, 0x8a7a66, 0.85))
+  // En rendu logiciel : aucun PMREM, lumières directes renforcées.
+  scene.userData.env = createStudioEnvironment(renderer, scene, { intensity: ENV_INTENSITY.viewer, skip: software })
+  scene.add(new THREE.HemisphereLight(0xfff6e8, 0x8a7a66, software ? 1.25 : 0.85))
   const key = new THREE.DirectionalLight(0xfff1dd, 2.6)
   key.position.set(3.4, 5.6, 4.4)
-  key.castShadow = true
-  key.shadow.mapSize.set(1024, 1024)
+  key.castShadow = !software
+  key.shadow.mapSize.set(software ? 512 : 1024, software ? 512 : 1024)
   key.shadow.camera.left = -2.4
   key.shadow.camera.right = 2.4
   key.shadow.camera.top = 2.4
@@ -247,10 +235,10 @@ function setupScene(renderer) {
   key.shadow.bias = -0.0004
   key.shadow.normalBias = 0.02
   scene.add(key)
-  const fill = new THREE.DirectionalLight(0xd6e4ff, 0.8)
+  const fill = new THREE.DirectionalLight(0xd6e4ff, software ? 1.0 : 0.8)
   fill.position.set(-4.5, 2.6, 3.2)
   scene.add(fill)
-  const rim = new THREE.DirectionalLight(0xffffff, 1.0)
+  const rim = new THREE.DirectionalLight(0xffffff, software ? 1.15 : 1.0)
   rim.position.set(-1.6, 3.6, -4.2)
   scene.add(rim)
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), new THREE.ShadowMaterial({ opacity: 0.2 }))
@@ -286,33 +274,29 @@ function normalizePart(group, scene) {
 /* ---------- Visionneuse interactive (inventaire) ---------- */
 
 export async function createPartViewer() {
-  const gpu = probeGPU()
-  if (!gpu.ok) return null
-  // Rendu logiciel : même qualité qu'un GPU, résolution 1× pendant le glisser puis affinée au repos.
-  const software = gpu.lowPower
+  // Renderer créé par warm-renderer.js (même chemin silencieux que les scènes 3D) : en rendu
+  // logiciel le contexte est créé directement, et sans WebGL la fiche garde son illustration.
+  const preLow = isLowPower()
+  const renderer = createViewRenderer({ alpha: true })
+  if (!renderer) return null
+  // Rendu logiciel : résolution 1× fixe, sans ombres ni PMREM ; sinon qualité GPU habituelle.
+  const software = preLow || isSoftwareRenderer(renderer)
   const dpr = window.devicePixelRatio || 1
-  const fullRatio = Math.min(2, Math.max(1.5, dpr * 1.5))
-  let renderer = null
-  try {
-    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: software ? 'default' : 'high-performance' })
-  } catch {
-    try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
-    } catch {
-      return null
-    }
+  const fullRatio = software ? 1 : Math.min(2, Math.max(1.5, dpr * 1.5))
+  let ratio = fullRatio
+  if (software) applyLowPowerRenderer(renderer)
+  else {
+    renderer.setPixelRatio(ratio)
+    renderer.shadowMap.enabled = true
+    renderer.shadowMap.type = THREE.PCFShadowMap
   }
-  let ratio = software ? 1 : fullRatio
-  renderer.setPixelRatio(ratio)
-  renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = THREE.PCFShadowMap
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.08
   const canvas = renderer.domElement
   canvas.className = 'part-viewer__canvas'
   canvas.setAttribute('aria-hidden', 'true')
-  const maxAniso = Math.min(software ? 4 : 8, renderer.capabilities.getMaxAnisotropy())
-  const scene = setupScene(renderer)
+  const maxAniso = Math.min(software ? 1 : 8, renderer.capabilities.getMaxAnisotropy())
+  const scene = setupScene(renderer, software)
   const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 40)
   camera.position.copy(CAM_DIR).multiplyScalar(CAM_DIST)
   camera.lookAt(0, 0, 0)
@@ -407,6 +391,7 @@ export async function createPartViewer() {
       if (group) disposePart(group)
       return
     }
+    if (software) simplifyMaterials(group, THREE, { lambert: true })
     if (current) {
       scene.remove(current)
       disposePart(current)
@@ -462,42 +447,4 @@ export async function createPartViewer() {
   }
 
   return { canvas, mount, dispose }
-}
-
-/* ---------- Vignettes (générées une fois pour l'inventaire) ---------- */
-
-let thumbStudio = null
-
-async function getThumbStudio(size) {
-  if (thumbStudio) return thumbStudio
-  const gpu = probeGPU()
-  if (!gpu.ok) return null
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true })
-  renderer.setPixelRatio(1)
-  renderer.setSize(size, size, false)
-  renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = THREE.PCFShadowMap
-  renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.08
-  const scene = setupScene(renderer)
-  const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 40)
-  camera.position.copy(CAM_DIR).multiplyScalar(CAM_DIST)
-  camera.lookAt(0, 0, 0)
-  thumbStudio = { renderer, scene, camera, maxAniso: Math.min(8, renderer.capabilities.getMaxAnisotropy()) }
-  return thumbStudio
-}
-
-export async function renderPartThumbnail(part, size = 320) {
-  const studio = await getThumbStudio(size)
-  if (!studio) return null
-  const { renderer, scene, camera, maxAniso } = studio
-  const group = await buildDisplayPart(part, maxAniso)
-  if (!group) return null
-  const root = normalizePart(group, scene)
-  scene.add(root)
-  renderer.render(scene, camera)
-  const url = renderer.domElement.toDataURL('image/webp', 0.92)
-  scene.remove(root)
-  disposePart(root)
-  return url
 }
