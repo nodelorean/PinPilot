@@ -459,11 +459,6 @@ html[data-theme="dark"] .tabs {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 8px 32px rgba(0, 0, 0, 0.5);
 }
 
-html[data-theme="dark"] .tabs__indicator {
-  background: linear-gradient(180deg, #f39a64 0%, #e87a3e 52%, #d16428 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 6px 20px -6px rgba(232, 122, 62, 0.6);
-}
-
 html[data-theme="dark"] .tab {
   color: #8e8e93;
   font-family: var(--font-sans);
@@ -3240,6 +3235,460 @@ html[data-theme="dark"] .idea-panel--bar textarea {
   html[data-theme="dark"] .guide-switch__select {
     width: 260px;
   }
+}
+
+/* ==========================================================================
+   v8.4 — Liquid Glass orange sur les 3 onglets, suggestions d'idées, allègement
+   ========================================================================== */
+
+/* ---------- Suggestions « Idées pour toi » sous la barre « Vérifier une idée » ---------- */
+
+/* Le bloc est posé dans #idea-suggest-mount (enfant direct de la grille de la barre) : il occupe
+   toute la largeur, sous le champ et les boutons. */
+.idea-panel--bar > #idea-suggest-mount,
+.idea-suggest {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.idea-suggest {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.idea-suggest[hidden] {
+  display: none;
+}
+
+html[data-theme="dark"] .idea-suggest__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #8e8e93;
+}
+
+html[data-theme="dark"] .idea-suggest__label svg {
+  width: 13px;
+  height: 13px;
+  color: #e8956a;
+}
+
+.idea-suggest__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-width: 0;
+}
+
+html[data-theme="dark"] .idea-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  max-width: 100%;
+  padding: 6px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(22, 58, 44, 0.2) 0%, rgba(12, 16, 15, 0.34) 100%);
+  color: #c2c2c8;
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.3s ease, border-color 0.3s ease, background 0.3s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html[data-theme="dark"] .idea-chip__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-theme="dark"] .idea-chip__meta {
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: #8e8e93;
+  transition: color 0.3s ease;
+}
+
+html[data-theme="dark"] .idea-chip:hover {
+  color: #f5f5f7;
+  border-color: rgba(130, 210, 175, 0.32);
+  background: linear-gradient(135deg, rgba(26, 64, 49, 0.32) 0%, rgba(12, 16, 15, 0.5) 100%);
+  transform: translateY(-1px);
+}
+
+html[data-theme="dark"] .idea-chip:hover .idea-chip__meta {
+  color: #e8956a;
+}
+
+html[data-theme="dark"] .idea-chip:focus-visible {
+  outline: 2px solid #e87a3e;
+  outline-offset: 2px;
+}
+
+/* ---------- Liquid Glass orange : la barre des 3 onglets ---------- */
+
+html[data-theme="dark"] .tabs {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.035) 44%, rgba(255, 255, 255, 0) 100%),
+    linear-gradient(135deg, rgba(34, 74, 58, 0.34) 0%, rgba(8, 12, 11, 0.62) 100%);
+  -webkit-backdrop-filter: blur(24px) saturate(190%) brightness(1.08);
+  backdrop-filter: blur(24px) saturate(190%) brightness(1.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.42),
+    inset 0 12px 16px -12px rgba(255, 255, 255, 0.24),
+    0 14px 34px -14px rgba(0, 0, 0, 0.9),
+    0 22px 44px -30px rgba(232, 122, 62, 0.5);
+}
+
+/* La pastille orange : le verre liquide qui suit l'onglet actif.
+   Calque 1 : reflet blanc en haut (specular) ; calque 2 : corps orange translucide où le fond
+   flouté reste visible (flou d'arrière-plan du calque) ; calque 3 : profondeur orange en bas.
+   Pas de pseudo-élément ici : le calque d'arrière-plan floute déjà la pastille, un
+   pseudo-élément ne serait pas flouté. Les liserés passent par des ombres internes. */
+html[data-theme="dark"] .tabs .tabs__indicator {
+  z-index: 1;
+  border-radius: 999px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.6) 0%, rgba(255, 255, 255, 0.14) 32%, rgba(255, 255, 255, 0) 54%),
+    linear-gradient(180deg, rgba(246, 140, 84, 0.9) 0%, rgba(232, 122, 62, 0.8) 48%, rgba(208, 98, 42, 0.86) 100%);
+  -webkit-backdrop-filter: blur(18px) saturate(210%) brightness(1.14);
+  backdrop-filter: blur(18px) saturate(210%) brightness(1.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.78),
+    inset 0 2px 5px rgba(255, 255, 255, 0.34),
+    inset 0 -3px 5px rgba(120, 38, 8, 0.55),
+    inset 0 0 0 1px rgba(255, 232, 212, 0.42),
+    0 8px 24px -8px rgba(232, 122, 62, 0.66),
+    0 0 0 1px rgba(120, 40, 10, 0.3),
+    0 0 30px -10px rgba(255, 150, 90, 0.5);
+  will-change: transform, width;
+}
+
+html[data-theme="dark"] .tab {
+  transition: color 0.3s cubic-bezier(0.22, 1, 0.36, 1), text-shadow 0.3s ease;
+}
+
+html[data-theme="dark"] .tab:hover {
+  text-shadow: 0 0 14px rgba(255, 255, 255, 0.28);
+}
+
+html[data-theme="dark"] .tab.is-active {
+  color: #1a0d06;
+  text-shadow: 0 1px 0 rgba(255, 236, 218, 0.42);
+}
+
+html[data-theme="dark"] .tab.is-active .tab__icon svg {
+  filter: drop-shadow(0 1px 0 rgba(255, 236, 218, 0.4));
+}
+
+html[data-theme="dark"] .tab.is-active .tab__badge {
+  background: rgba(26, 12, 4, 0.16);
+  border: 1px solid rgba(255, 240, 225, 0.36);
+  color: #1a0d06;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+
+/* Onglets du milieu et de droite : le verre glisse avec des coins plus ronds sur les changements. */
+@supports (transition-timing-function: linear(0, 1)) {
+  html[data-theme="dark"] .tabs .tabs__indicator {
+    transition-timing-function: linear(
+      0 0%, 0.06 14%, 0.34 34%, 0.68 54%, 0.9 72%, 1 86%, 1.03 91%, 1 96%, 1 100%
+    );
+  }
+}
+
+/* ---------- Allègement : moins de bruit visuel, plus d'air ---------- */
+
+/* Fond de page : traces PCB et halos plus discrets. */
+html[data-theme="dark"] body {
+  background-image:
+    radial-gradient(56% 46% at 6% -6%, rgba(38, 122, 90, 0.18), transparent 64%),
+    radial-gradient(46% 38% at 96% 0%, rgba(232, 122, 62, 0.07), transparent 66%),
+    linear-gradient(180deg, #020303 0%, #000 46%);
+  background-size: auto, auto, auto;
+}
+
+/* En-tête : bordure basse plus douce, pas de liseré orange agressif. */
+html[data-theme="dark"] .site-header::before {
+  background: linear-gradient(90deg, rgba(232, 122, 62, 0.5) 0%, rgba(130, 210, 175, 0.2) 34%, transparent 80%);
+}
+
+html[data-theme="dark"] .brand__mark {
+  filter: drop-shadow(0 6px 14px rgba(232, 122, 62, 0.22));
+}
+
+/* Titres de section : mêmes tailles, sous-titres plus discrets. */
+html[data-theme="dark"] .section-head__title p {
+  color: #86868c;
+}
+
+html[data-theme="dark"] .page--montages .section-head--catalog {
+  margin-bottom: 22px;
+}
+
+/* Héros de l'accueil : halo orange du coin haut droit plus discret. */
+html[data-theme="dark"] .page--montages .banner {
+  background-image:
+    radial-gradient(52% 70% at 90% 2%, rgba(232, 122, 62, 0.1), transparent 58%),
+    radial-gradient(64% 86% at 0% 104%, rgba(28, 92, 68, 0.38), transparent 62%),
+    linear-gradient(135deg, rgba(22, 58, 44, 0.28) 0%, rgba(12, 16, 15, 0.56) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 24px 70px -36px rgba(0, 0, 0, 0.95);
+}
+
+html[data-theme="dark"] .page--montages .banner::after {
+  opacity: 0.2;
+}
+
+/* Carte vedette : un seul halo (vert), liseré haut discret, ombre plus légère. */
+html[data-theme="dark"] .project-card--featured {
+  border-color: rgba(130, 210, 175, 0.16);
+  background-image:
+    radial-gradient(80% 100% at 0% 104%, rgba(28, 92, 68, 0.38), transparent 62%),
+    linear-gradient(135deg, rgba(22, 58, 44, 0.26) 0%, rgba(12, 16, 15, 0.58) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 26px 70px -40px rgba(0, 0, 0, 0.95);
+}
+
+html[data-theme="dark"] .project-card--featured::before {
+  background: linear-gradient(90deg, rgba(232, 122, 62, 0.6), rgba(130, 210, 175, 0.26) 36%, transparent 80%);
+  opacity: 0.75;
+}
+
+html[data-theme="dark"] .project-card__screen.featured-preview {
+  background: radial-gradient(90% 70% at 50% 0%, rgba(38, 104, 78, 0.18), transparent 68%), rgba(5, 8, 7, 0.62);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* Cartes du catalogue : même verre, ombre plus discrète ; survol sans halo. */
+html[data-theme="dark"] .project-card:not(.project-card--featured) {
+  background: linear-gradient(135deg, rgba(22, 58, 44, 0.16) 0%, rgba(12, 16, 15, 0.42) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 12px 30px -18px rgba(0, 0, 0, 0.75);
+}
+
+html[data-theme="dark"] .project-card:not(.project-card--featured):hover {
+  background: linear-gradient(135deg, rgba(26, 64, 49, 0.26) 0%, rgba(12, 16, 15, 0.5) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 22px 44px -24px rgba(0, 0, 0, 0.9);
+}
+
+html[data-theme="dark"] .project-card__desc {
+  color: #8e8e93;
+}
+
+html[data-theme="dark"] .project-card--featured .project-card__desc {
+  color: #9a9aa1;
+}
+
+html[data-theme="dark"] .project-card__meta {
+  border-top-color: rgba(255, 255, 255, 0.07);
+}
+
+/* Inventaire : kits et pièces plus calmes (moins de glow, bordures plus fines). */
+html[data-theme="dark"] .kit-card,
+html[data-theme="dark"] .kit-card:nth-child(2),
+html[data-theme="dark"] .kit-card:nth-child(3),
+html[data-theme="dark"] .kit-card:nth-child(4) {
+  border-color: rgba(130, 210, 175, 0.1);
+  background: linear-gradient(135deg, rgba(22, 58, 44, 0.16) 0%, rgba(12, 16, 15, 0.4) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 10px 26px -18px rgba(0, 0, 0, 0.75);
+}
+
+html[data-theme="dark"] .kit-card:hover {
+  border-color: rgba(130, 210, 175, 0.26);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 16px 34px -20px rgba(0, 0, 0, 0.85);
+}
+
+html[data-theme="dark"] .kit-card.is-active {
+  border-color: rgba(232, 122, 62, 0.34);
+  background: linear-gradient(135deg, rgba(32, 78, 60, 0.36) 0%, rgba(12, 16, 15, 0.6) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 0 0 1px rgba(232, 122, 62, 0.1), 0 16px 36px -22px rgba(0, 0, 0, 0.85);
+}
+
+html[data-theme="dark"] .kit-card__desc,
+html[data-theme="dark"] .kit-card.is-active .kit-card__desc {
+  color: #8e8e93;
+}
+
+html[data-theme="dark"] .kit-card__count,
+html[data-theme="dark"] .kit-card.is-active .kit-card__count {
+  color: #c9957a;
+}
+
+html[data-theme="dark"] .part-card {
+  border-color: rgba(130, 210, 175, 0.08);
+  background: linear-gradient(160deg, rgba(20, 46, 36, 0.14) 0%, rgba(10, 13, 12, 0.42) 100%);
+}
+
+html[data-theme="dark"] .part-card:hover {
+  border-color: rgba(130, 210, 175, 0.24);
+  background: linear-gradient(160deg, rgba(26, 60, 46, 0.22) 0%, rgba(10, 13, 12, 0.48) 100%);
+}
+
+/* Panneaux : liseré haut un peu plus doux, pour que les cartes ressortent. */
+html[data-theme="dark"] .panel,
+html[data-theme="dark"] .progress-card {
+  border-color: rgba(130, 210, 175, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 10px 34px -22px rgba(0, 0, 0, 0.8);
+}
+
+/* Guide 3D : liseré orange de la carte de progression et halo du stepper plus discrets. */
+html[data-theme="dark"] .progress-card::before {
+  background: linear-gradient(180deg, #f2955f, rgba(232, 122, 62, 0.06));
+  box-shadow: none;
+}
+
+html[data-theme="dark"] .progress-card__bar span {
+  background: linear-gradient(90deg, #cf6429 0%, #e87a3e 60%, #f6a477 100%);
+  box-shadow: 0 0 10px rgba(232, 122, 62, 0.32);
+}
+
+html[data-theme="dark"] .step-dot {
+  border-color: rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+html[data-theme="dark"] .step-dot.is-current,
+html[data-theme="dark"] .step-dot.is-current:hover {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36), 0 4px 12px -6px rgba(232, 122, 62, 0.45);
+}
+
+html[data-theme="dark"] .step-dot.is-current::after {
+  border-color: rgba(232, 122, 62, 0.45);
+}
+
+html[data-theme="dark"] .hud-chip.is-active,
+html[data-theme="dark"] .hud-chip.is-active:hover {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36), 0 4px 12px -6px rgba(232, 122, 62, 0.42);
+}
+
+html[data-theme="dark"] .step-panel {
+  background:
+    radial-gradient(110% 70% at 100% 0%, rgba(240, 183, 60, 0.045), transparent 58%),
+    linear-gradient(180deg, rgba(25, 42, 34, 0.97) 0%, rgba(16, 27, 22, 0.95) 100%);
+}
+
+html[data-theme="dark"] .step-panel__intro {
+  color: #a3a3aa;
+}
+
+/* Guide 3D : séparateurs internes du panneau d'étape plus discrets. */
+html[data-theme="dark"] .block {
+  border-color: rgba(255, 255, 255, 0.06);
+}
+
+html[data-theme="dark"] .block__title {
+  color: #a3a3aa;
+}
+
+/* Boutons secondaires du guide : moins de reflets. */
+html[data-theme="dark"] .viewport__controls .hud-chip:not(.is-active) {
+  background: rgba(255, 255, 255, 0.025);
+}
+
+/* ---------- Suggestions et 3 onglets : petits écrans ---------- */
+
+@media (max-width: 760px) {
+  .idea-suggest {
+    align-items: stretch;
+    gap: 8px;
+    padding-top: 10px;
+  }
+
+  /* Rangée défilante horizontale : la page ne déborde pas, seules les puces défilent. */
+  .idea-suggest__chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    max-width: 100%;
+    margin: 0 -16px;
+    padding: 2px 16px 6px;
+    scroll-snap-type: x proximity;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 12px, #000 calc(100% - 16px), transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0, #000 12px, #000 calc(100% - 16px), transparent 100%);
+  }
+
+  .idea-suggest__chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  html[data-theme="dark"] .idea-chip {
+    flex: 0 0 auto;
+    scroll-snap-align: start;
+    padding: 8px 13px;
+  }
+}
+
+@media (max-width: 560px) {
+  html[data-theme="dark"] .tabs .tabs__indicator {
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.1) 36%, rgba(255, 255, 255, 0) 56%),
+      linear-gradient(180deg, #f59b64 0%, #e87a3e 50%, #d2642a 100%);
+  }
+}
+
+/* ---------- Mouvement réduit : pas de glissement de la lentille ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme="dark"] .idea-chip:hover {
+    transform: none;
+  }
+}
+
+/* ---------- Sans accélération matérielle : verre orange opaque, sans flou ni reflet lourd ---------- */
+
+html.low-power[data-theme="dark"] .tabs {
+  background: #0d1512;
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 2px 8px rgba(0, 0, 0, 0.5);
+}
+
+html.low-power[data-theme="dark"] .tabs .tabs__indicator {
+  background: linear-gradient(180deg, #f08d52 0%, #e87a3e 52%, #d66a2f 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 -1px 0 rgba(100, 32, 6, 0.45);
+}
+
+html.low-power[data-theme="dark"] .tabs .tabs__indicator::before,
+html.low-power[data-theme="dark"] .tabs .tabs__indicator::after {
+  display: none;
+}
+
+html.low-power[data-theme="dark"] .page--montages .banner {
+  background-image: linear-gradient(135deg, #0c1814 0%, #070a09 100%);
+}
+
+html.low-power[data-theme="dark"] .project-card--featured {
+  background-image: linear-gradient(135deg, #0d1915 0%, #070a09 100%);
+}
+
+html.low-power[data-theme="dark"] .project-card__screen.featured-preview,
+html.low-power[data-theme="dark"] .project-card:not(.project-card--featured),
+html.low-power[data-theme="dark"] .kit-card,
+html.low-power[data-theme="dark"] .part-card {
+  background-image: none;
+}
+
+html.low-power[data-theme="dark"] .idea-chip,
+html.low-power[data-theme="dark"] .idea-chip:hover {
+  background: #0c1411;
+  transform: none;
 }
 
 /* CSS-END */

@@ -1,5 +1,5 @@
 // Gabarits HTML des trois onglets (Montages, Inventaire et Guide 3D).
-import { parts, partsById, categories, kits, projects, wireColors, shareStepEnabled } from './data.js'
+import { parts, partsById, categories, kits, projects, wireColors, shareStepEnabled, suggestIdeas } from './data.js'
 import { getGuide, catalogGuides } from './guides.js'
 import { partArt } from './art.js'
 import { icons, stageArt } from './ui-art.js'
@@ -442,6 +442,34 @@ export function ideaResultTemplate(result, view) {
       }</p>`
   }
 
+  // Idée suggérée : accroche, montage proche (fiche « Aperçu ») et pièces à prévoir.
+  if (result.type === 'suggest') {
+    const idea = result.idea
+    const target = idea ? projects.find((p) => p.id === idea.projectId) : null
+    if (!idea || !target) return '<p class="idea-result__note">Cette idée n\'est plus disponible. Choisis-en une autre.</p>'
+    const rows = target.required
+      .map((id) => {
+        const has = view.owned.has(id)
+        return `<li class="${has ? 'is-ok' : 'is-missing'}">${has ? icons.check : icons.x}<span>${partName(id)}</span></li>`
+      })
+      .join('')
+    const missing = target.required.filter((id) => !view.owned.has(id))
+    return `
+      <div class="idea-result__head">
+        <span class="idea-result__label">Idée suggérée</span>
+        ${compatBadge(missing)}
+      </div>
+      <h3>${escapeHtml(idea.label)}</h3>
+      <p class="idea-result__desc">${escapeHtml(idea.hint)}</p>
+      <p class="idea-result__note">Montage le plus proche : <strong>${escapeHtml(target.title)}</strong> (${escapeHtml(target.difficulty)}, ${escapeHtml(target.time)}).</p>
+      <ul class="idea-parts">${rows}</ul>
+      <p class="idea-result__note">${missing.length ? `Il manque : ${missing.map(partName).join(', ')}.` : 'Tu as toutes les pièces pour le réaliser.'} Sa fiche décrit le montage de base et son code : adapte-le pour ton idée.</p>
+      <div class="idea-actions">
+        <button class="btn btn--dark btn--sm" type="button" data-action="open-project-apercu" data-project="${target.id}">${icons.bulb}<span>Voir la fiche « Aperçu »</span></button>
+        ${getGuide(target.id) ? `<button class="btn btn--ghost btn--sm" type="button" data-action="open-project-guide" data-project="${target.id}">${icons.cube}<span>Ouvrir le guide 3D</span></button>` : ''}
+      </div>`
+  }
+
   if (result.type === 'inspire') {
     if (!result.items.length) {
       return `
@@ -540,6 +568,7 @@ export function catalogTemplate(view) {
               <button class="btn btn--ghost" type="button" data-action="inspire-me">${icons.sparkles}<span>Inspire-moi</span></button>
             </div>
           </div>
+          <div id="idea-suggest-mount"></div>
           <div class="idea-result" id="idea-result" hidden></div>
         </div>
       </section>
@@ -567,6 +596,34 @@ export function catalogTemplate(view) {
         </header>
         <div class="projects-grid" id="projects-grid">${projectsGridTemplate(view)}</div>
       </section>
+    </div>`
+}
+
+// Puces « Idées pour toi » proposées sous la barre « Vérifier une idée » (5 au plus).
+// kind 'project' : data-action="suggest-idea" ouvre le guide 3D ; kind 'idea' : ouvre la fiche « Aperçu » du montage proche.
+export function suggestIdeasTemplate(view) {
+  const ideas = suggestIdeas(view.owned, { activeGuideId: view.activeGuideId, limit: 5 })
+  if (!ideas.length) return ''
+  const chips = ideas
+    .map((it) => {
+      const label = it.kind === 'idea' ? it.label : it.projectTitle || it.label
+      const meta =
+        it.kind !== 'idea' && it.missing.length
+          ? `· manque ${it.missing.length} pièce${it.missing.length > 1 ? 's' : ''}`
+          : `· ${it.time}`
+      const title =
+        it.kind === 'idea'
+          ? `${it.label} — ${it.hint} (ouvre la fiche « ${it.projectTitle} »)`
+          : it.missing.length
+            ? `Il manque : ${it.missing.join(', ')}`
+            : it.hint || it.label
+      return `<button class="idea-chip idea-chip--${it.kind}" type="button" data-action="suggest-idea" data-kind="${it.kind}" data-suggest="${escapeHtml(it.id)}" data-project="${escapeHtml(it.projectId)}" title="${escapeHtml(title)}" aria-label="${escapeHtml(`Suggérer : ${label}`)}"><span class="idea-chip__label">${escapeHtml(label)}</span><span class="idea-chip__meta">${escapeHtml(meta)}</span></button>`
+    })
+    .join('')
+  return `
+    <div class="idea-suggest" id="idea-suggest" role="group" aria-label="Idées suggérées selon tes pièces">
+      <span class="idea-suggest__label">${icons.sparkles}<span>Idées pour toi</span></span>
+      <div class="idea-suggest__chips">${chips}</div>
     </div>`
 }
 

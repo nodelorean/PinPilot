@@ -1807,3 +1807,528 @@ void loop() {
     ],
   },
 }
+// Bras robotisé programmable : deux servos pilotés au joystick, enregistrement
+// d'une séquence puis rejeu en boucle. Guide complet pour le catalogue.
+export const guideBrasProgrammable = {
+  utility:
+    "Pour montrer la robotique en action : le bras copie tes gestes au joystick, mémorise une séquence de mouvements puis la rejoue tout seul, comme une petite chaîne de montage. Idéal pour un atelier, une démo ou un exposé.",
+  learn: [
+    'Piloter deux servomoteurs avec la bibliothèque Servo (angles 0 à 180°)',
+    "Lire deux axes analogiques d'un joystick (A0, A1) et un bouton poussoir",
+    'Enregistrer des positions dans un tableau et les rejouer avec millis()',
+    'Afficher un état sur un écran LCD 1602 en mode 4 bits',
+  ],
+  intro:
+    "Un bras à deux servos qui suit le joystick, enregistre jusqu'à 20 positions et rejoue la séquence en boucle. Les LED, l'écran et le buzzer montrent chaque mode.",
+  libraries: [
+    { name: 'LiquidCrystal', by: 'incluse dans l’IDE Arduino', builtin: true },
+    { name: 'Servo', by: 'incluse dans l’IDE Arduino', builtin: true },
+  ],
+  code: `/*
+  PinPilot — Bras robotisé programmable
+  ------------------------------------------------------------------
+  Matériel : Arduino UNO R3, 2 servos SG90 (D9 épaule, D10 pince),
+             joystick (A0 = X, A1 = Y, bouton D2), bouton Enregistrer (D3),
+             bouton Rejouer (D4), LED verte (D5), LED jaune (D6),
+             LED rouge (D7), buzzer actif (D8), écran LCD 1602
+             (RS D12, E D11, D4 D13, D5 A2, D6 A3, D7 A4), potentiomètre.
+  Bibliothèques à installer : LiquidCrystal, Servo.
+
+  Fonctionnement :
+  - Mode PRET (LED verte) : le joystick pilote le bras.
+      * axe X (A0) -> angle du servo épaule (0 à 180°)
+      * axe Y (A1) -> ouverture de la pince (0 à 180°)
+  - Un appui sur le bouton du joystick (D2) ou sur « Enregistrer » (D3)
+    démarre l'enregistrement : chaque position est mémorisée toutes
+    les 0,5 s (20 positions maximum). La LED jaune clignote.
+  - Un nouvel appui sur « Enregistrer » termine la séquence.
+  - Un appui sur « Rejouer » (D4) rejoue la séquence en boucle
+    (LED rouge clignotante) ; un nouvel appui l'arrête.
+*/
+
+#include <Servo.h>
+#include <LiquidCrystal.h>
+
+// ---------- Broches ----------
+const int SERVO_EPAULE = 9;
+const int SERVO_PINCE  = 10;
+const int JOY_X = A0;
+const int JOY_Y = A1;
+const int JOY_BTN = 2;
+const int BTN_REC = 3;
+const int BTN_PLAY = 4;
+const int LED_VERTE = 5;
+const int LED_JAUNE = 6;
+const int LED_ROUGE = 7;
+const int BUZZER = 8;
+
+// LCD en mode 4 bits : RS, E, D4, D5, D6, D7
+LiquidCrystal lcd(12, 11, 13, A2, A3, A4);
+Servo epaule;
+Servo pince;
+
+// ---------- Réglages ----------
+const int MAX_POSITIONS = 20;      // nombre de positions mémorisées
+const unsigned long PAS_REC = 500; // ms entre deux positions enregistrées
+const unsigned long PAS_PLAY = 600; // ms entre deux positions rejouées
+const int ZONE_MORTE = 60;         // zone morte du joystick (sur 1023)
+
+// ---------- État ----------
+enum Mode { PRET, ENREGISTRE, REJOUER };
+Mode mode = PRET;
+
+int positions[MAX_POSITIONS][2]; // [i][0] = épaule, [i][1] = pince
+int nbPositions = 0;
+int indexRejeu = 0;
+
+unsigned long dernierPas = 0;
+unsigned long dernierClignotement = 0;
+bool clignote = false;
+bool btnRecPrecedent = HIGH;
+bool btnPlayPrecedent = HIGH;
+
+// Convertit la lecture du joystick (0..1023) en angle (0..180°)
+int angleDepuisJoystick(int lecture) {
+  if (lecture > 512 - ZONE_MORTE && lecture < 512 + ZONE_MORTE) return -1; // zone morte
+  return map(lecture, 0, 1023, 0, 180);
+}
+
+void afficherEtat(int x, int y) {
+  lcd.setCursor(0, 0);
+  if (mode == PRET) lcd.print("BRAS PRET       ");
+  else if (mode == ENREGISTRE) lcd.print("ENREGISTRE      ");
+  else lcd.print("REJOUER         ");
+  lcd.setCursor(0, 1);
+  lcd.print("X:");
+  lcd.print(x);
+  lcd.print(" Y:");
+  lcd.print(y);
+  lcd.print("   ");
+}
+
+void bip(int duree) {
+  digitalWrite(BUZZER, HIGH);
+  delay(duree);
+  digitalWrite(BUZZER, LOW);
+}
+
+void setup() {
+  pinMode(JOY_BTN, INPUT_PULLUP);
+  pinMode(BTN_REC, INPUT_PULLUP);
+  pinMode(BTN_PLAY, INPUT_PULLUP);
+  pinMode(LED_VERTE, OUTPUT);
+  pinMode(LED_JAUNE, OUTPUT);
+  pinMode(LED_ROUGE, OUTPUT);
+  pinMode(BUZZER, OUTPUT);
+
+  epaule.attach(SERVO_EPAULE);
+  pince.attach(SERVO_PINCE);
+  epaule.write(90);
+  pince.write(90);
+
+  lcd.begin(16, 2);
+  lcd.print("BRAS PRET");
+  digitalWrite(LED_VERTE, HIGH);
+  bip(80);
+}
+
+void loop() {
+  unsigned long maintenant = millis();
+
+  // Lecture des boutons (appui = niveau BAS)
+  bool btnRec = digitalRead(BTN_REC) == LOW || digitalRead(JOY_BTN) == LOW;
+  bool btnPlay = digitalRead(BTN_PLAY) == LOW;
+  bool frontRec = btnRec && !btnRecPrecedent;
+  bool frontPlay = btnPlay && !btnPlayPrecedent;
+  btnRecPrecedent = btnRec;
+  btnPlayPrecedent = btnPlay;
+
+  // --- Changements de mode ---
+  if (frontRec) {
+    if (mode == ENREGISTRE) {
+      mode = PRET;
+      bip(150);
+    } else {
+      mode = ENREGISTRE;
+      nbPositions = 0;
+      dernierPas = maintenant;
+      bip(60);
+    }
+  }
+  if (frontPlay) {
+    if (mode == REJOUER) {
+      mode = PRET;
+      bip(150);
+    } else if (nbPositions > 0) {
+      mode = REJOUER;
+      indexRejeu = 0;
+      dernierPas = maintenant;
+      bip(60);
+    }
+  }
+
+  // --- Comportement selon le mode ---
+  if (mode == PRET) {
+    digitalWrite(LED_VERTE, HIGH);
+    digitalWrite(LED_JAUNE, LOW);
+    digitalWrite(LED_ROUGE, LOW);
+
+    int aX = angleDepuisJoystick(analogRead(JOY_X));
+    int aY = angleDepuisJoystick(analogRead(JOY_Y));
+    if (aX >= 0) epaule.write(aX);
+    if (aY >= 0) pince.write(aY);
+    afficherEtat(epaule.read(), pince.read());
+  } else if (mode == ENREGISTRE) {
+    digitalWrite(LED_VERTE, LOW);
+    digitalWrite(LED_ROUGE, LOW);
+    if (maintenant - dernierClignotement >= 250) {
+      dernierClignotement = maintenant;
+      clignote = !clignote;
+      digitalWrite(LED_JAUNE, clignote);
+    }
+
+    int aX = angleDepuisJoystick(analogRead(JOY_X));
+    int aY = angleDepuisJoystick(analogRead(JOY_Y));
+    if (aX >= 0) epaule.write(aX);
+    if (aY >= 0) pince.write(aY);
+
+    if (maintenant - dernierPas >= PAS_REC && nbPositions < MAX_POSITIONS) {
+      dernierPas = maintenant;
+      positions[nbPositions][0] = epaule.read();
+      positions[nbPositions][1] = pince.read();
+      nbPositions++;
+      bip(30);
+    }
+    afficherEtat(epaule.read(), pince.read());
+  } else { // REJOUER
+    digitalWrite(LED_VERTE, LOW);
+    digitalWrite(LED_JAUNE, LOW);
+    if (maintenant - dernierClignotement >= 250) {
+      dernierClignotement = maintenant;
+      clignote = !clignote;
+      digitalWrite(LED_ROUGE, clignote);
+    }
+    if (maintenant - dernierPas >= PAS_PLAY) {
+      dernierPas = maintenant;
+      epaule.write(positions[indexRejeu][0]);
+      pince.write(positions[indexRejeu][1]);
+      afficherEtat(positions[indexRejeu][0], positions[indexRejeu][1]);
+      indexRejeu++;
+      if (indexRejeu >= nbPositions) indexRejeu = 0; // boucle
+    }
+  }
+}`,
+  steps: [
+    {
+      id: 'preparer',
+      title: 'Préparer le poste',
+      intro:
+        "Débranche le câble USB de l'Arduino, pose-le à gauche et la breadboard à droite, gorge horizontale. Repère les rails + (ligne rouge) et − (ligne bleue) du haut. Sort les deux servos, le joystick, les deux boutons, le buzzer, l'écran LCD et le potentiomètre.",
+      parts: [
+        { id: 'uno', qty: 1 },
+        { id: 'breadboard', qty: 1 },
+      ],
+      wires: [],
+      checks: [
+        "L'Arduino est débranché et posé à gauche de la breadboard.",
+        'Tu repères le rail + (ligne rouge) et le rail − (ligne bleue) du haut.',
+        'La breadboard est orientée avec la gorge horizontale.',
+      ],
+      tip: 'Le bras a deux servos : le premier fait tourner l’épaule, le second ouvre et ferme la pince.',
+      troubles: [
+        {
+          q: 'Je ne sais pas où brancher les servos',
+          a: 'Chaque servo a trois fils : orange (signal) vers une broche PWM, rouge vers le rail +, marron vers le rail −.',
+        },
+      ],
+    },
+    {
+      id: 'alim',
+      title: 'Alimenter la breadboard : 5 V et masse',
+      intro:
+        "Relie la broche 5V de l'Arduino au rail + du haut avec un fil rouge, puis une broche GND au rail − du haut avec un fil noir. Les servos, le joystick, les LED et l'écran prendront leur courant sur ces deux rails.",
+      parts: [{ id: 'wires-mm', qty: 2 }],
+      wires: [
+        { from: 'Arduino · broche 5V', to: 'Rail + du haut (ligne rouge)', color: 'red' },
+        { from: 'Arduino · broche GND', to: 'Rail − du haut (ligne bleue)', color: 'black' },
+      ],
+      checks: [
+        'Le fil rouge relie 5V au rail +.',
+        'Le fil noir relie GND au rail −.',
+        'Les deux fils sont enfoncés à fond dans les rails.',
+      ],
+      tip: 'Tous les composants (servos, joystick, LED, LCD) prennent leur alimentation sur ces deux rails : vérifie-les avant d’aller plus loin.',
+      troubles: [
+        {
+          q: 'Rien ne s’allume',
+          a: 'Vérifie que le rouge arrive bien sur le rail + et le noir sur le rail −, puis rebranche le câble USB.',
+        },
+      ],
+    },
+    {
+      id: 'servos',
+      title: 'Poser et câbler les deux servos',
+      intro:
+        "Place les deux servos à droite de la breadboard : le servo 1 (épaule) en haut, le servo 2 (pince) juste en dessous. Pour chacun, relie le fil orange (signal) à l'Arduino, le rouge au rail + et le marron au rail −. Le servo 1 sur D9, le servo 2 sur D10.",
+      parts: [
+        { id: 'servo', qty: 2 },
+        { id: 'wires-mm', qty: 6 },
+      ],
+      wires: [
+        { from: 'Arduino · D9 (PWM)', to: 'Servo 1 (épaule) · fil orange (signal)', color: 'orange' },
+        { from: 'Servo 1 (épaule) · fil rouge (5 V)', to: 'Rail + du haut (ligne rouge)', color: 'red' },
+        { from: 'Servo 1 (épaule) · fil brun (GND)', to: 'Rail − du haut (ligne bleue)', color: 'black' },
+        { from: 'Arduino · D10 (PWM)', to: 'Servo 2 (pince) · fil orange (signal)', color: 'orange' },
+        { from: 'Servo 2 (pince) · fil rouge (5 V)', to: 'Rail + du haut (ligne rouge)', color: 'red' },
+        { from: 'Servo 2 (pince) · fil brun (GND)', to: 'Rail − du haut (ligne bleue)', color: 'black' },
+      ],
+      checks: [
+        'Le signal du servo 1 (épaule) arrive sur D9 et celui du servo 2 (pince) sur D10.',
+        'Les deux fils rouges arrivent au rail +, les deux marrons au rail −.',
+        'D9 et D10 sont des broches PWM (marquées ~).',
+      ],
+      tip: 'D9 et D10 sont des broches PWM (marquées ~) : c’est elles qui envoient la position au servo.',
+      troubles: [
+        {
+          q: 'Un servo tremble ou ne bouge pas',
+          a: 'Vérifie le fil marron sur le rail −, le rouge sur le rail + et que le signal est bien sur D9 ou D10. Un servo bloqué consomme beaucoup : évite un hub USB faible.',
+        },
+      ],
+    },
+    {
+      id: 'joystick',
+      title: 'Poser et câbler le joystick',
+      intro:
+        "Plante le joystick sur la breadboard, manche vers le haut. Relie VCC au rail +, GND au rail −, VRx à A0, VRy à A1 et SW à D2. Les deux axes pilotent le bras et la pince, le bouton SW sert à lancer l’enregistrement.",
+      parts: [{ id: 'joystick', qty: 1 }],
+      wires: [
+        { from: 'Joystick · +5V', to: 'Rail + du haut (ligne rouge)', color: 'red' },
+        { from: 'Joystick · GND', to: 'Rail − du haut (ligne bleue)', color: 'black' },
+        { from: 'Joystick · VRx', to: 'Arduino · A0', color: 'yellow' },
+        { from: 'Joystick · VRy', to: 'Arduino · A1', color: 'green' },
+        { from: 'Joystick · SW', to: 'Arduino · D2', color: 'blue' },
+      ],
+      checks: [
+        'VRx arrive sur A0 et VRy sur A1.',
+        'SW arrive sur D2.',
+        'VCC et GND sont reliés aux rails + et −.',
+      ],
+      tip: 'Le joystick, c’est deux potentiomètres croisés : A0 lit l’axe gauche-droite, A1 lit l’axe haut-bas.',
+      troubles: [
+        {
+          q: 'Le bras ne réagit pas au joystick',
+          a: 'Vérifie que VRx arrive sur A0 et VRy sur A1, et que le joystick est bien alimenté (VCC au rail +, GND au rail −).',
+        },
+      ],
+    },
+    {
+      id: 'boutons',
+      title: 'Poser les boutons Enregistrer et Rejouer',
+      intro:
+        "Plante les deux boutons poussoirs à cheval sur la gorge centrale de la breadboard. Bouton « Enregistrer » : une patte sur D3, l’autre au rail −. Bouton « Rejouer » : une patte sur D4, l’autre au rail −.",
+      parts: [
+        { id: 'button', qty: 2 },
+        { id: 'wires-mm', qty: 4 },
+      ],
+      wires: [
+        { from: 'Bouton Enregistrer · patte 1', to: 'Arduino · D3', color: 'green' },
+        { from: 'Bouton Enregistrer · patte 2 (en diagonale)', to: 'Rail − du haut (ligne bleue)', color: 'black' },
+        { from: 'Bouton Rejouer · patte 1', to: 'Arduino · D4', color: 'blue' },
+        { from: 'Bouton Rejouer · patte 2 (en diagonale)', to: 'Rail − du haut (ligne bleue)', color: 'black' },
+      ],
+      checks: [
+        'Les pattes 1 des boutons arrivent sur D3 (Enregistrer) et D4 (Rejouer).',
+        'Les autres pattes arrivent au rail −.',
+        'Les boutons sont enfoncés à cheval sur la gorge centrale.',
+      ],
+      tip: 'Le code utilise INPUT_PULLUP : un appui met la broche à LOW, pas besoin de résistance.',
+      troubles: [
+        {
+          q: 'Un bouton déclenche tout seul',
+          a: 'Vérifie qu’il est bien enfoncé à cheval sur la gorge : les pattes d’un même côté sont reliées entre elles par la breadboard.',
+        },
+      ],
+    },
+    {
+      id: 'leds',
+      title: 'Poser les trois LED d’état',
+      intro:
+        "Chaque LED passe par sa propre résistance 220 Ω. LED verte : D5 → résistance → anode (patte longue), cathode (patte courte) au rail −. LED jaune : D6 → résistance → anode, cathode au rail −. LED rouge : D7 → résistance → anode, cathode au rail −.",
+      parts: [
+        { id: 'led-green', qty: 1 },
+        { id: 'led-yellow', qty: 1 },
+        { id: 'led-red', qty: 1 },
+        { id: 'resistor', qty: 3 },
+        { id: 'wires-mm', qty: 6 },
+      ],
+      wires: [
+        { from: 'Arduino · D5', to: 'Résistance 220 Ω (LED verte) · patte libre', color: 'orange' },
+        { from: 'Résistance 220 Ω (LED verte) · autre patte', to: 'LED verte · anode (patte longue)', color: 'green' },
+        { from: 'LED verte · cathode (patte courte)', to: 'Rail − du haut (ligne bleue)', color: 'black' },
+        { from: 'Arduino · D6', to: 'Résistance 220 Ω (LED jaune) · patte libre', color: 'orange' },
+        { from: 'Résistance 220 Ω (LED jaune) · autre patte', to: 'LED jaune · anode (patte longue)', color: 'yellow' },
+        { from: 'LED jaune · cathode (patte courte)', to: 'Rail − du haut (ligne bleue)', color: 'black' },
+        { from: 'Arduino · D7', to: 'Résistance 220 Ω (LED rouge) · patte libre', color: 'orange' },
+        { from: 'Résistance 220 Ω (LED rouge) · autre patte', to: 'LED rouge · anode (patte longue)', color: 'red' },
+        { from: 'LED rouge · cathode (patte courte)', to: 'Rail − du haut (ligne bleue)', color: 'black' },
+      ],
+      checks: [
+        'Chaque LED a sa propre résistance 220 Ω.',
+        'Les pattes longues (anodes) sont côté résistance.',
+        'Les cathodes arrivent au rail −.',
+      ],
+      tip: 'Vert = prêt, jaune = enregistrement, rouge = rejeu : un coup d’œil suffit pour savoir ce que fait le bras.',
+      troubles: [
+        {
+          q: 'Une LED ne s’allume pas',
+          a: 'La LED est peut-être à l’envers ou sur une mauvaise colonne : la patte longue doit être du côté de la résistance.',
+        },
+      ],
+    },
+    {
+      id: 'buzzer',
+      title: 'Poser le buzzer',
+      intro:
+        "Plante le buzzer actif sur la breadboard : la patte + (la plus longue) arrive sur D8, la patte − (la plus courte) au rail −. Il bipe à chaque position enregistrée.",
+      parts: [{ id: 'buzzer-on', qty: 1 }],
+      wires: [
+        { from: 'Buzzer actif · patte + (longue)', to: 'Arduino · D8', color: 'orange' },
+        { from: 'Buzzer actif · patte − (courte)', to: 'Rail − du haut (ligne bleue)', color: 'black' },
+      ],
+      checks: [
+        'La patte + (longue) arrive sur D8.',
+        'La patte − (courte) arrive au rail −.',
+      ],
+      tip: 'Le buzzer bipe à chaque position enregistrée : tu peux enregistrer sans regarder l’écran.',
+      troubles: [
+        {
+          q: 'Pas de son',
+          a: 'Vérifie la polarité : la patte longue (+) vers D8, la patte courte (−) vers le rail −.',
+        },
+      ],
+    },
+    {
+      id: 'lcd',
+      title: 'Poser et câbler l’écran LCD',
+      intro:
+        "Pose l’écran LCD 1602 au-dessus de la breadboard et le potentiomètre de contraste à côté. Relie VSS au rail −, VDD au rail +, V0 au curseur (patte du milieu) du potentiomètre, dont les pattes 1 et 3 vont au rail + et au rail −. Puis RS → D12, RW → rail −, E → D11, D4 → D13, D5 → A2, D6 → A3, D7 → A4, A → rail + et K → rail −.",
+      parts: [
+        { id: 'lcd', qty: 1 },
+        { id: 'pot', qty: 1 },
+        { id: 'wires-mm', qty: 14 },
+      ],
+      wires: [
+        { from: 'LCD · broche 1 (VSS)', to: 'Rail − du haut (ligne bleue)', color: 'black' },
+        { from: 'LCD · broche 2 (VDD)', to: 'Rail + du haut (ligne rouge)', color: 'red' },
+        { from: 'LCD · broche 3 (V0)', to: 'Potentiomètre · colonne 2 (rangée f)', color: 'yellow' },
+        { from: 'Potentiomètre · colonne 1 (rangée f)', to: 'Rail + du haut (ligne rouge)', color: 'red' },
+        { from: 'Potentiomètre · colonne 3 (rangée f)', to: 'Rail − du haut (ligne bleue)', color: 'black' },
+        { from: 'LCD · broche 4 (RS)', to: 'Arduino · D12', color: 'green' },
+        { from: 'LCD · broche 5 (RW)', to: 'Rail − du haut (ligne bleue)', color: 'black' },
+        { from: 'LCD · broche 6 (E)', to: 'Arduino · D11', color: 'yellow' },
+        { from: 'LCD · broche 11 (D4)', to: 'Arduino · D13', color: 'blue' },
+        { from: 'LCD · broche 12 (D5)', to: 'Arduino · A2', color: 'green' },
+        { from: 'LCD · broche 13 (D6)', to: 'Arduino · A3', color: 'yellow' },
+        { from: 'LCD · broche 14 (D7)', to: 'Arduino · A4', color: 'blue' },
+        { from: 'LCD · broche 15 (A) · rétroéclairage', to: 'Rail + du haut (ligne rouge)', color: 'red' },
+        { from: 'LCD · broche 16 (K) · masse du rétroéclairage', to: 'Rail − du haut (ligne bleue)', color: 'black' },
+      ],
+      checks: [
+        'VSS au rail −, VDD au rail + et V0 sur le curseur du potentiomètre.',
+        'RS → D12, E → D11, D4 → D13, D5 → A2, D6 → A3, D7 → A4.',
+        'A et K (rétroéclairage) arrivent au rail + et au rail −.',
+      ],
+      tip: 'L’écran est câblé en mode 4 bits, comme la station météo : 6 fils de données au lieu de 11.',
+      troubles: [
+        {
+          q: 'Écran allumé mais vide',
+          a: 'Tourne doucement le potentiomètre de contraste. Vérifie aussi que V0 arrive bien sur la patte du milieu.',
+        },
+      ],
+    },
+    {
+      id: 'code',
+      title: 'Téléverser le code',
+      intro:
+        "Installe les bibliothèques LiquidCrystal et Servo (elles sont fournies avec l’IDE, sinon via le Gestionnaire de bibliothèques), ouvre le code du projet, choisis la carte Arduino Uno et le port, puis téléverse.",
+      parts: [],
+      wires: [],
+      checks: [
+        'Les bibliothèques LiquidCrystal et Servo sont reconnues.',
+        'La carte Arduino Uno et le port sont sélectionnés.',
+        'Le téléversement se termine sans erreur.',
+      ],
+      tip: 'Branche l’USB après avoir vérifié tout le câblage : un fil mal placé peut abîmer un servo.',
+      troubles: [
+        {
+          q: 'Erreur de téléversement',
+          a: 'Vérifie le port COM, la carte et ferme le moniteur série avant de téléverser.',
+        },
+      ],
+    },
+    {
+      id: 'test-pret',
+      title: 'Tester le mode PRÊT',
+      intro:
+        "À l’allumage : la LED verte s’allume, l’écran affiche « BRAS PRET » puis les angles X et Y. Pousse le joystick à gauche et à droite : l’épaule tourne. Pousse-le en avant et en arrière : la pince s’ouvre et se ferme. Au centre, rien ne bouge.",
+      parts: [],
+      wires: [],
+      checks: [
+        'La LED verte est allumée.',
+        'L’écran affiche BRAS PRET puis X et Y.',
+        'Les deux servos suivent le joystick, et restent immobiles au centre.',
+      ],
+      tip: 'Bouge doucement le joystick : le bras suit en temps réel. Si un axe tourne à l’envers, inverse son sens dans le code (remplace map(lecture, 0, 1023, 0, 180) par map(lecture, 0, 1023, 180, 0)).',
+      troubles: [
+        {
+          q: 'Le servo part en butée',
+          a: 'Triple le servo après avoir vérifié que VRx et VRy arrivent bien sur A0 et A1 ; élargis la zone morte (ZONE_MORTE) si le joystick ne revient pas parfaitement au centre.',
+        },
+        {
+          q: 'L’écran montre des caractères bizarres',
+          a: 'Vérifie les fils RS, E et D4–D7 (D12, D11, D13, A2, A3, A4) et le contraste V0.',
+        },
+      ],
+    },
+    {
+      id: 'test-enregistrer',
+      title: 'Enregistrer une séquence',
+      intro:
+        "Appuie sur « Enregistrer » (ou sur le bouton du joystick) : la LED jaune clignote et l’écran affiche ENREGISTRE. Fais 5 à 10 mouvements avec le joystick : chaque position est mémorisée toutes les 0,5 s, un bip le confirme. Réappuie pour terminer la séquence.",
+      parts: [],
+      wires: [],
+      checks: [
+        'La LED jaune clignote pendant l’enregistrement.',
+        'Un bip à chaque position mémorisée.',
+        'L’écran affiche ENREGISTRE puis BRAS PRET après avoir terminé.',
+      ],
+      tip: '20 positions maximum : fais des mouvements lents et marqués.',
+      troubles: [
+        {
+          q: 'Rien ne s’enregistre',
+          a: 'Vérifie le bouton Enregistrer sur D3 et sa patte au rail −, puis le bouton SW du joystick sur D2.',
+        },
+      ],
+    },
+    {
+      id: 'test-rejouer',
+      title: 'Rejouer la séquence',
+      intro:
+        "Appuie sur « Rejouer » : la LED rouge clignote et le bras rejoue la séquence en boucle, position par position. Réappuie pour arrêter le rejeu et revenir au mode PRÊT.",
+      parts: [],
+      wires: [],
+      checks: [
+        'La LED rouge clignote pendant le rejeu.',
+        'Le bras rejoue les mouvements enregistrés, en boucle.',
+        'Un appui sur « Rejouer » arrête le rejeu et rallume la LED verte.',
+      ],
+      tip: 'Change PAS_PLAY dans le code pour accélérer ou ralentir le rejeu.',
+      troubles: [
+        {
+          q: 'Le rejeu ne fait rien',
+          a: 'Aucune position n’a été enregistrée : recommence l’étape précédente (attends au moins un bip avant de rejouer).',
+        },
+      ],
+    },
+  ],
+}

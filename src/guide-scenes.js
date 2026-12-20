@@ -1,11 +1,19 @@
-// Mises en page 3D et résolution des fils pour les 13 guides pas à pas du catalogue.
+// Mises en page 3D et résolution des fils pour les 14 guides pas à pas du catalogue.
 // Module pur (aucun import de Three) : testable en Node.
 // Repère : 1 unité = 2 cm ; breadboard centrée en BB (1.4, 0.2), surface à y ≈ 0,22 ;
 // Arduino Uno à (-4.55, 0, 0.2). Les x/z des pièces sont relatifs au centre de la breadboard.
 
 const BB = { x: 1.4, z: 0.2 }
 const ARDUINO = { x: -4.55, z: 0.2 }
-const LCD_CENTER = { x: -0.1, y: 1.35, z: -0.5 }
+// LCD 1602 réel (lcd-display-module.glb) : 4,0 × 1,8 × 0,65, posé sur sa barrette à 0,45 du sol.
+// Avancé de 0,24 par rapport à la station météo : le module laisse ainsi les rails du haut
+// (z = −1,04 et −0,88) et une allée de câbles libres derrière lui, au lieu de les recouvrir.
+const LCD_CENTER = { x: -0.1, y: 1.35, z: -0.26 }
+// Barrette porteuse noire du LCD : 2,12 × 0,25 × 0,27, posée sur la breadboard (y 0,22 → 0,47)
+// sous les 16 douilles (mêmes cotes que le maillage de scene3d-generic.js).
+const LCD_STAND = { x: 0.48, z: 0.33, y: 0.22, w: 2.12, h: 0.25, d: 0.27 }
+// Hauteur des 16 broches du LCD (sous le module, juste au-dessus de la barrette).
+const LCD_PIN_Y = 0.575
 
 const colX = (c) => -2.2 + c * 0.25
 // Prises des barrettes du modèle réel de l'Arduino (mêmes coordonnées que la scène station-météo).
@@ -137,10 +145,28 @@ export const guideScenes = {
     screen: ['Score: 12  18s', 'Attrape !'],
     parts: [
       { id: 'pot', x: -3.35, z: 0.54 },
-      { id: 'led-green', x: 2.5, z: 0.5 },
-      R(2.5, 0.86, 'led-green'),
-      { id: 'buzzer-on', x: 3.3, z: -0.3 },
-      { id: 'joystick', x: 5.5, z: 0.45 },
+      { id: 'buzzer-on', x: 1.2, z: 0.2 },
+      { id: 'led-green', x: 2.2, z: 0.72 },
+      R(2.2, 1.06, 'led-green'),
+      { id: 'joystick', x: 3.2, z: -0.72 },
+    ],
+  },
+  'bras-programmable': {
+    screen: ['PRET   Bras pret', 'Memo 0/0   ▶'],
+    parts: [
+      { id: 'pot', x: -3.35, z: 0.54 },
+      { id: 'button', x: 1.0, z: -0.95, label: 'Bouton Enregistrer' },
+      { id: 'button', x: 1.0, z: -0.25, label: 'Bouton Rejouer' },
+      { id: 'buzzer-on', x: 1.95, z: -0.95 },
+      { id: 'led-green', x: 0.95, z: 0.68 },
+      R(0.95, 1.04, 'led-green'),
+      { id: 'led-yellow', x: 1.95, z: 0.68 },
+      R(1.95, 1.04, 'led-yellow'),
+      { id: 'led-red', x: 2.95, z: 0.68 },
+      R(2.95, 1.04, 'led-red'),
+      { id: 'joystick', x: 5.05, z: 0.0 },
+      { id: 'servo', x: 5.0, z: -1.2, label: 'Servo 1 (épaule)' },
+      { id: 'servo', x: 5.0, z: 1.2, label: 'Servo 2 (pince)' },
     ],
   },
 }
@@ -266,8 +292,28 @@ const PART_EXTENT = {
   ir: [1.15, 1.05],
 }
 
-// Broches du LCD procédural (buildLcdFallback) posé à LCD_CENTER (x, 1.35 - 0.9, z).
-const LCD_PIN = (n) => [LCD_CENTER.x - 1.55 + (n - 1) * 0.1275, 0.55, LCD_CENTER.z + 0.1]
+// Module LCD 1602 réel (lcd-display-module.glb) centré sur LCD_CENTER : 4,0 × 1,8 × 0,65.
+// La rangée de 16 broches est sur le bord avant (z = LCD_CENTER.z + 0,33), broche 1 à droite
+// (comme sur la station météo).
+const LCD_PIN = (n) => [LCD_CENTER.x + 1.5375 - (n - 1) * 0.1275, LCD_PIN_Y, LCD_CENTER.z + LCD_STAND.z]
+
+// Boîtes 3D monde du LCD : module réel (4,08 × 1,88) et sa barrette porteuse noire.
+// Partagées par le routeur (buildProjectScene) et par l'agent d'audit (scripts/audit-wires.mjs).
+function lcdWorldBoxes() {
+  return [
+    { key: 'lcd', x0: LCD_CENTER.x - 2.04, x1: LCD_CENTER.x + 2.04, y0: LCD_CENTER.y - 0.93, y1: LCD_CENTER.y + 0.95, z0: LCD_CENTER.z - 0.34, z1: LCD_CENTER.z + 0.34 },
+    {
+      key: 'lcd-stand',
+      x0: LCD_CENTER.x + LCD_STAND.x - LCD_STAND.w / 2,
+      x1: LCD_CENTER.x + LCD_STAND.x + LCD_STAND.w / 2,
+      y0: LCD_STAND.y,
+      y1: LCD_STAND.y + LCD_STAND.h,
+      z0: LCD_CENTER.z + LCD_STAND.z - LCD_STAND.d / 2,
+      z1: LCD_CENTER.z + LCD_STAND.z + LCD_STAND.d / 2,
+    },
+  ]
+}
+const LCD_BOXES = lcdWorldBoxes()
 
 function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v))
@@ -280,24 +326,25 @@ function isFinitePoint(p) {
 /* ---------- Obstacles et routage des fils ---------- */
 
 const WIRE_RADIUS = 0.055
-const CRUISE_Y = 0.52 // hauteur de croisière des fils au-dessus de la breadboard
+const CRUISE_Y = 0.52 // hauteur de croisière de la première couche
 const GRID_STEP = 0.05
 const GRID_CLEAR = 0.17 // rayon du fil + jeu latéral confortable
-// Une pièce dont le sommet dépasse ce seuil bloque le passage à hauteur de croisière.
-const BLOCK_TOP = CRUISE_Y - WIRE_RADIUS - 0.02
 
-/* Routage des fils sans contact :
-   - chaque fil routé trace son axe de croisière dans une carte de chaleur : noyau à moins de
-     HEAT_CORE_R (pénalité très forte, un autre fil ne longe ni ne traverse cette zone),
-     couronne jusqu'à HEAT_RING_R (petite pénalité : les fils peuvent cheminer en parallèle à
-     distance suffisante, ≥ 0,13, sans se toucher) ;
-   - les raccourcis (lineFree) refusent le noyau : le lissage ne ramène jamais un fil contre
-     un autre ; la couronne reste autorisée (voies parallèles propres) ;
-   - les portes de sortie sont placées sur des centres de cases espacés (PORT_SEP) pour que
-     deux broches voisines (0,125–0,13) ou deux fils d'une même broche sortent sur des voies
-     distinctes, et de préférence hors des zones déjà parcourues ;
-   - si aucun chemin n'évite les noyaux, A* les traverse quand même (coût élevé) : le routage
-     aboutit toujours et les croisements restent les plus courts possibles. */
+/* Routage des fils sans contact, sur plusieurs couches :
+   - six hauteurs de croisière (CRUISE_Y + l × LAYER_STEP) : l'écart vertical 0,16 dépasse le
+     diamètre d'un fil (0,11), donc deux fils de couches différentes ne se touchent jamais ;
+   - chaque fil garde sa couche de bout en bout ; une pièce ne bloque une couche que si son
+     sommet dépasse la hauteur de croisière de cette couche : les fils passent au-dessus des
+     composants bas, et au-dessus de l'Arduino sur la dernière couche ;
+   - sur une même couche, chaque fil routé trace son axe dans une carte de chaleur : noyau à
+     moins de HEAT_CORE_R (interdit en mode strict), couronne jusqu'à HEAT_RING_R (petit
+     surcoût : deux fils peuvent cheminer en parallèle sans se toucher) ;
+   - les portes de sortie, les raccords broche → porte et la colonne de descente d'une porte
+     sont réservés dans la carte de chaleur : aucun autre fil ne passe dessous ni dessus ;
+   - hors de l'emprise du matériel (breadboard, Arduino, pièces), chaque pas coûte beaucoup
+     plus cher : les fils restent au-dessus du montage au lieu de faire le tour de la table ;
+   - si aucune couche n'offre de passage strict, A* passe en mode souple (coût élevé) : le
+     routage aboutit toujours. */
 const PORT_SEP = 0.12
 const HEAT_CORE_R = 0.14
 const HEAT_RING_R = 0.23
@@ -306,12 +353,17 @@ const HEAT_RING = 0.05
 const HEAT_PENALTY = 14
 const SHORTCUT_MAX_HEAT = 0.4
 const HEAT_MAX = 2
-// Deux couches de croisière (0,52 et 0,69) : deux fils de couches différentes ne se touchent
-// jamais (écart vertical 0,17 > diamètre 0,11), ce qui permet de croiser ou de superposer
-// proprement les trajets dans les guides denses sans collision.
-const LAYER_COUNT = 2
-const LAYER_STEP = 0.17
+// Six couches de croisière : 0,52 · 0,68 · 0,84 · 1,00 · 1,16 · 1,32.
+const LAYER_COUNT = 6
+const LAYER_STEP = 0.16
 const layerY = (layer) => CRUISE_Y + layer * LAYER_STEP
+// Sommet de pièce franchissable par une couche (rayon du fil + jeu de 0,02).
+const layerClear = (layer) => layerY(layer) - WIRE_RADIUS - 0.02
+const SOFT_COST = 3.2 // multiplicateur de coût hors de l'emprise du matériel
+const RISER_CLEAR = 0.13 // écart vertical minimal entre un fil et le raccord d'un autre fil
+const DOCK = 0.28 // longueur du tronçon par lequel un fil quitte sa porte, dans l'axe de la broche
+const QUAY_R = 0.145 // rayon des abords d'une porte, que les voies de croisière évitent
+const QUAY_COST = 5 // surcoût d'un pas dans les abords d'une porte
 
 function segDist2(px, pz, x0, z0, x1, z1) {
   const dx = x1 - x0
@@ -401,9 +453,39 @@ const PART_ROUTE_RECTS = {
   ],
 }
 
-// Grille 2D (x, z) à hauteur de croisière : cases bloquées par les pièces, carte de chaleur
-// laissée par les fils déjà routés (noyau dur + couronne), chemin A* qui évite les noyaux.
-function createWireRouter(rects, hint) {
+// Boîtes 3D monde d'une pièce posée : boîtes locales PART_BOXES tournées (rot) et translatées
+// à sa position [x, y, z]. Partagées par le routeur et par scripts/audit-wires.mjs.
+function pieceBoxes(piece) {
+  const boxes = PART_BOXES[piece.id]
+  if (!boxes) return []
+  const r = piece.rot || 0
+  const c = Math.cos(r)
+  const s = Math.sin(r)
+  const [px, py, pz] = piece.pos
+  const out = []
+  for (const bx of boxes) {
+    let ax0 = Infinity
+    let ax1 = -Infinity
+    let az0 = Infinity
+    let az1 = -Infinity
+    for (const [x, z] of [[bx[0], bx[4]], [bx[0], bx[5]], [bx[1], bx[4]], [bx[1], bx[5]]]) {
+      const wx = px + x * c + z * s
+      const wz = pz - x * s + z * c
+      ax0 = Math.min(ax0, wx)
+      ax1 = Math.max(ax1, wx)
+      az0 = Math.min(az0, wz)
+      az1 = Math.max(az1, wz)
+    }
+    out.push({ key: piece.key, x0: ax0, x1: ax1, y0: bx[2] + py, y1: bx[3] + py, z0: az0, z1: az1 })
+  }
+  return out
+}
+
+// Grille 2D (x, z) à hauteurs de croisière : cases bloquées par les pièces (selon leur hauteur et
+// la couche), carte de chaleur laissée par les fils déjà routés (noyau dur + couronne), chemin
+// A* qui évite les noyaux. `rects` : { x0, x1, z0, z1, top } ; `footprint` : rectangles du
+// matériel (le reste de la table est pénalisé).
+function createWireRouter(rects, hint, footprint = null) {
   let minX = Math.min(hint.x0, -6.65)
   let maxX = Math.max(hint.x1, 5.8)
   let minZ = Math.min(hint.z0, -1.4)
@@ -421,7 +503,7 @@ function createWireRouter(rects, hint) {
   const cols = Math.ceil((maxX - minX) / GRID_STEP) + 1
   const rows = Math.ceil((maxZ - minZ) / GRID_STEP) + 1
   const N = cols * rows
-  const blocked = new Uint8Array(N)
+  const blockedLayers = Array.from({ length: LAYER_COUNT }, () => new Uint8Array(N))
   const soft = new Uint8Array(N)
   const heat = Array.from({ length: LAYER_COUNT }, () => new Float32Array(N))
   const cx = (ix) => minX + (ix + 0.5) * GRID_STEP
@@ -430,37 +512,58 @@ function createWireRouter(rects, hint) {
     Math.max(0, Math.min(cols - 1, Math.floor((x - minX) / GRID_STEP))),
     Math.max(0, Math.min(rows - 1, Math.floor((z - minZ) / GRID_STEP))),
   ]
+  // La couche 0 est la plus contrainte : une case libre en couche 0 l'est sur toutes les autres.
+  const blocked = blockedLayers[0]
+  const freeOn = (layer, ix, iz) => ix >= 0 && iz >= 0 && ix < cols && iz < rows && !blockedLayers[layer][iz * cols + ix]
   const free = (ix, iz) => ix >= 0 && iz >= 0 && ix < cols && iz < rows && !blocked[iz * cols + ix]
   for (const r of rects) {
-    const x0 = r.x0 - GRID_CLEAR
-    const x1 = r.x1 + GRID_CLEAR
-    const z0 = r.z0 - GRID_CLEAR
-    const z1 = r.z1 + GRID_CLEAR
+    const c = r.clear ?? GRID_CLEAR
+    const x0 = r.x0 - c
+    const x1 = r.x1 + c
+    const z0 = r.z0 - c
+    const z1 = r.z1 + c
     const i0 = Math.max(0, Math.floor((x0 - minX) / GRID_STEP))
     const i1 = Math.min(cols - 1, Math.floor((x1 - minX) / GRID_STEP))
     const j0 = Math.max(0, Math.floor((z0 - minZ) / GRID_STEP))
     const j1 = Math.min(rows - 1, Math.floor((z1 - minZ) / GRID_STEP))
-    for (let iz = j0; iz <= j1; iz++) {
-      for (let ix = i0; ix <= i1; ix++) {
-        const x = cx(ix)
-        const z = cz(iz)
-        if (x >= x0 && x <= x1 && z >= z0 && z <= z1) blocked[iz * cols + ix] = 1
+    const top = r.top ?? Infinity
+    for (let l = 0; l < LAYER_COUNT; l++) {
+      if (top <= layerClear(l)) continue
+      const grid = blockedLayers[l]
+      for (let iz = j0; iz <= j1; iz++) {
+        for (let ix = i0; ix <= i1; ix++) {
+          const x = cx(ix)
+          const z = cz(iz)
+          if (x >= x0 && x <= x1 && z >= z0 && z <= z1) grid[iz * cols + ix] = 1
+        }
       }
     }
   }
-  // Zone « confortable » : au-delà, chaque pas coûte un peu plus cher (évite les détours inutiles).
+  // Emprise du matériel : au-delà (table), chaque pas coûte SOFT_COST fois plus cher.
+  const zones = footprint && footprint.length ? footprint : [hint]
   for (let iz = 0; iz < rows; iz++) {
     for (let ix = 0; ix < cols; ix++) {
       const x = cx(ix)
       const z = cz(iz)
-      if (x < hint.x0 + 0.3 || x > hint.x1 - 0.3 || z < hint.z0 + 0.3 || z > hint.z1 - 0.3) soft[iz * cols + ix] = 1
+      let inside = false
+      for (const f of zones) {
+        if (x >= f.x0 && x <= f.x1 && z >= f.z0 && z <= f.z1) {
+          inside = true
+          break
+        }
+      }
+      if (!inside) soft[iz * cols + ix] = 1
     }
   }
   function isFreeWorld(x, z) {
     const [ix, iz] = cellOf(x, z)
     return free(ix, iz)
   }
-  function nearestFreePoint(x, z, maxR = 16, pred = null) {
+  function isFreeOn(layer, x, z) {
+    const [ix, iz] = cellOf(x, z)
+    return freeOn(layer, ix, iz)
+  }
+  function nearestFreePoint(x, z, maxR = 16, pred = null, layer = 0) {
     const [sx, sz] = cellOf(x, z)
     for (let r = 0; r <= maxR; r++) {
       let best = null
@@ -470,7 +573,7 @@ function createWireRouter(rects, hint) {
           if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue
           const ix = sx + dx
           const iz = sz + dz
-          if (!free(ix, iz)) continue
+          if (!freeOn(layer, ix, iz)) continue
           const px = cx(ix)
           const pz = cz(iz)
           if (pred && !pred(px, pz)) continue
@@ -508,6 +611,7 @@ function createWireRouter(rects, hint) {
   function addHeat(line, layer = 0) {
     const reach = HEAT_RING_R
     const hmap = heat[layer]
+    const grid = blockedLayers[layer]
     for (let k = 1; k < line.length; k++) {
       const [x0, z0] = line[k - 1]
       const [x1, z1] = line[k]
@@ -519,13 +623,131 @@ function createWireRouter(rects, hint) {
         const pz = cz(iz)
         for (let ix = i0; ix <= i1; ix++) {
           const n = iz * cols + ix
-          if (blocked[n]) continue
+          if (grid[n]) continue
           const d = segDist2(cx(ix), pz, x0, z0, x1, z1)
           if (d <= HEAT_CORE_R) hmap[n] = Math.min(HEAT_MAX, hmap[n] + HEAT_CORE)
           else if (d <= HEAT_RING_R) hmap[n] = Math.min(HEAT_MAX, hmap[n] + HEAT_RING)
         }
       }
     }
+  }
+  const lowHeat = new Float32Array(N)
+  // « Quais » : abords des portes déjà attribuées. Une voie de croisière qui longe une porte
+  // (toutes couches confondues : sa colonne descend jusqu'à la broche) coûte beaucoup plus cher :
+  // les portes restent accessibles à leur propre rangée de broches.
+  const quay = new Float32Array(N)
+  function addQuay(port) {
+    stamp(quay, port[0], port[2], QUAY_R)
+  }
+  // Point chaud (noyau interdit) sur une grille 2D.
+  function stamp(grid, x, z, radius) {
+    const [ix0, iz0] = cellOf(x, z)
+    const r = Math.ceil(radius / GRID_STEP)
+    for (let iz = Math.max(0, iz0 - r); iz <= Math.min(rows - 1, iz0 + r); iz++) {
+      for (let ix = Math.max(0, ix0 - r); ix <= Math.min(cols - 1, ix0 + r); ix++) {
+        if (Math.hypot(cx(ix) - x, cz(iz) - z) <= radius) grid[iz * cols + ix] = HEAT_MAX
+      }
+    }
+  }
+  function addDot(layer, x, z, radius) {
+    const grid = blockedLayers[layer]
+    const [ix0, iz0] = cellOf(x, z)
+    const r = Math.ceil(radius / GRID_STEP)
+    for (let iz = Math.max(0, iz0 - r); iz <= Math.min(rows - 1, iz0 + r); iz++) {
+      for (let ix = Math.max(0, ix0 - r); ix <= Math.min(cols - 1, ix0 + r); ix++) {
+        const n = iz * cols + ix
+        if (grid[n]) continue
+        if (Math.hypot(cx(ix) - x, cz(iz) - z) <= radius) heat[layer][n] = HEAT_MAX
+      }
+    }
+  }
+  // Réservation d'un raccord ou d'une colonne : rayon 0,10 autour de l'axe. Deux fils à 0,13
+  // (broches voisines d'un même peigne) restent ainsi autorisés, sans contact (2 × 0,055 = 0,11).
+  const RESERVE_R = 0.1
+  // Colonne verticale d'une porte : le fil descend de sa couche jusqu'à la broche ; les couches
+  // inférieures ne doivent pas passer dessous.
+  function reserveColumn(port, layer) {
+    for (let l = 0; l < layer; l++) addDot(l, port[0], port[2], RESERVE_R)
+  }
+  const LOW_TOP = layerY(0) - RISER_CLEAR
+  // Parcours échantillonné d'un raccord broche → porte.
+  function eachRiserPoint(riser, fn, skipStart = 0) {
+    for (let k = 1; k < riser.length; k++) {
+      const a = riser[k - 1]
+      const b = riser[k]
+      const d = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])
+      const n = Math.max(1, Math.ceil(d / 0.03))
+      for (let i = 0; i <= n; i++) {
+        const t = i / n
+        const px = a[0] + (b[0] - a[0]) * t
+        const py = a[1] + (b[1] - a[1]) * t
+        const pz = a[2] + (b[2] - a[2]) * t
+        if (skipStart && Math.hypot(px - riser[0][0], py - riser[0][1], pz - riser[0][2]) < skipStart) continue
+        if (fn(px, py, pz) === false) return
+      }
+    }
+  }
+  // Raccord broche → porte : on interdit les cases où le raccord passe à moins de RISER_CLEAR
+  // d'une couche de croisière (quel que soit le fil) ; sous la couche 0 (raccords au ras des
+  // broches), on tient une carte à part (lowHeat) pour que deux raccords ne se croisent pas.
+  function reserveRiser(riser) {
+    eachRiserPoint(riser, (px, py, pz) => {
+      for (let l = 0; l < LAYER_COUNT; l++) if (Math.abs(py - layerY(l)) <= RISER_CLEAR) addDot(l, px, pz, RESERVE_R)
+      if (py <= LOW_TOP) {
+        const [ix0, iz0] = cellOf(px, pz)
+        const r = Math.ceil(RESERVE_R / GRID_STEP)
+        for (let iz = Math.max(0, iz0 - r); iz <= Math.min(rows - 1, iz0 + r); iz++) {
+          for (let ix = Math.max(0, ix0 - r); ix <= Math.min(cols - 1, ix0 + r); ix++) {
+            if (blocked[iz * cols + ix]) continue
+            if (Math.hypot(cx(ix) - px, cz(iz) - pz) <= RESERVE_R) lowHeat[iz * cols + ix] = HEAT_MAX
+          }
+        }
+      }
+    })
+  }
+  // Un raccord passe-t-il à travers un tracé déjà posé (toutes couches + carte basse) ?
+  // Les 10 premiers centimètres près de la broche sont ignorés : deux fils d'une même broche
+  // partagent forcément ce point de départ.
+  function riserBlocked(riser) {
+    let hit = false
+    eachRiserPoint(
+      riser,
+      (px, py, pz) => {
+        const [ix0, iz0] = cellOf(px, pz)
+        for (let l = 0; l < LAYER_COUNT; l++) {
+          if (Math.abs(py - layerY(l)) > RISER_CLEAR) continue
+          if (!freeOn(l, ix0, iz0)) continue
+          if (heatAt(px, pz, l) >= SHORTCUT_MAX_HEAT) {
+            hit = true
+            return false
+          }
+        }
+        if (py <= LOW_TOP && !blocked[iz0 * cols + ix0]) {
+          const [ix, iz] = cellOf(px, pz)
+          if (lowHeat[iz * cols + ix] >= SHORTCUT_MAX_HEAT) {
+            hit = true
+            return false
+          }
+        }
+        return true
+      },
+      0.1,
+    )
+    return hit
+  }
+  // Accès à une porte : petit tronçon (porte → chemin) réservé au rayon réduit, pour que le fil
+  // quitte sa broche sans bloquer les portes voisines de la même rangée.
+  function addStub(layer, p, q) {
+    const n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[2] - p[2]) / 0.04))
+    for (let i = 0; i <= n; i++) {
+      const t = i / n
+      addDot(layer, p[0] + (q[0] - p[0]) * t, p[2] + (q[2] - p[2]) * t, RESERVE_R)
+    }
+  }
+  // La colonne d'une porte (de la couche `layer` jusqu'à la broche) traverse-t-elle un tracé ?
+  function columnBlocked(port, layer) {
+    for (let l = 0; l <= layer; l++) if (heatAt(port[0], port[2], l) >= SHORTCUT_MAX_HEAT) return true
+    return false
   }
   // Segment rectiligne libre : obstacles + aucune case du noyau (chaleur > maxHeat) sur le trajet.
   // `own` = [ax, az, bx, bz] : le voisinage immédiat des propres portes du fil est toléré (le fil
@@ -537,7 +759,7 @@ function createWireRouter(rects, hint) {
       const t = i / n
       const x = x0 + (x1 - x0) * t
       const z = z0 + (z1 - z0) * t
-      if (!isFreeWorld(x, z)) return false
+      if (!isFreeOn(layer, x, z)) return false
       const ownZone = own && (Math.hypot(x - own[0], z - own[1]) < 0.21 || Math.hypot(x - own[2], z - own[3]) < 0.21)
       if (!ownZone && heatAround(x, z, layer) > maxHeat) return false
     }
@@ -550,19 +772,19 @@ function createWireRouter(rects, hint) {
     const hmap = heat[layer]
     const [sx, sz] = cellOf(a[0], a[2])
     const [gx0, gz0] = cellOf(b[0], b[2])
-    let start = free(sx, sz) ? sz * cols + sx : -1
-    let goal = free(gx0, gz0) ? gz0 * cols + gx0 : -1
+    let start = freeOn(layer, sx, sz) ? sz * cols + sx : -1
+    let goal = freeOn(layer, gx0, gz0) ? gz0 * cols + gx0 : -1
     let gx = gx0
     let gz = gz0
     if (start < 0) {
-      const nf = nearestFreePoint(a[0], a[2], 8)
+      const nf = nearestFreePoint(a[0], a[2], 8, null, layer)
       if (nf) {
         const [ix, iz] = cellOf(nf[0], nf[1])
         start = iz * cols + ix
       }
     }
     if (goal < 0) {
-      const nf = nearestFreePoint(b[0], b[2], 8)
+      const nf = nearestFreePoint(b[0], b[2], 8, null, layer)
       if (nf) {
         const [ix, iz] = cellOf(nf[0], nf[1])
         goal = iz * cols + ix
@@ -635,20 +857,20 @@ function createWireRouter(rects, hint) {
           if (!dx && !dz) continue
           const nx = ix + dx
           const nz = iz + dz
-          if (!free(nx, nz)) continue
-          if (dx && dz && (!free(ix + dx, iz) || !free(ix, iz + dz))) continue
+          if (!freeOn(layer, nx, nz)) continue
+          if (dx && dz && (!freeOn(layer, ix + dx, iz) || !freeOn(layer, ix, iz + dz))) continue
           const nn = nz * cols + nx
           if (closed[nn]) continue
-          // Le voisinage immédiat des propres portes échappe au noyau dur : un fil dont la porte
-          // a été posée près d'un fil déjà routé peut toujours sortir et rejoindre une voie libre.
+          // En mode strict, le noyau dur est infranchissable ; seul le voisinage immédiat de la
+          // porte de départ et de la porte d'arrivée (0,12) est toléré.
           const px2 = cx(nx)
           const pz2 = cz(nz)
-          const ownZone = Math.hypot(px2 - a[0], pz2 - a[2]) < 0.21 || Math.hypot(px2 - b[0], pz2 - b[2]) < 0.21
+          const ownZone = Math.hypot(px2 - a[0], pz2 - a[2]) < 0.12 || Math.hypot(px2 - b[0], pz2 - b[2]) < 0.12
           if (hardCore && !ownZone && hmap[nn] >= HEAT_CORE * 0.9) continue
           // Noyau : franchissable mais très coûteux (mode souple) ; couronne : léger surcoût.
           const pen = 1 + hmap[nn] * HEAT_PENALTY
           const stepLen = (dx && dz ? Math.SQRT2 : 1) * GRID_STEP
-          const ng = gScore[n] + stepLen * pen * (soft[nn] ? 1.8 : 1)
+          const ng = gScore[n] + stepLen * pen * (soft[nn] ? SOFT_COST : 1) * (quay[nn] > 0 ? QUAY_COST : 1)
           if (ng < gScore[nn] - 1e-9) {
             gScore[nn] = ng
             came[nn] = n
@@ -667,17 +889,57 @@ function createWireRouter(rects, hint) {
       return [cx(ix), cz(iz)]
     })
   }
-  return { cols, rows, isFreeWorld, nearestFreePoint, lineFree, findPath, addHeat, heatAt, heatAround }
+  return {
+    cols,
+    rows,
+    isFreeWorld,
+    isFreeOn,
+    nearestFreePoint,
+    lineFree,
+    findPath,
+    addHeat,
+    addDot,
+    addStub,
+    addQuay,
+    reserveColumn,
+    reserveRiser,
+    riserBlocked,
+    columnBlocked,
+    heatAt,
+    heatAround,
+    cellOf,
+  }
 }
 
-function simplifyPath(pts, router, maxHeat, layer = 0, own = null) {
+// Nettoie le chemin de la grille sans changer son allure : supprime les points alignés, puis
+// gomme les petits escaliers par des raccourcis courts (≤ 0,6) qui ne traversent ni pièce ni
+// noyau d'un autre fil. Les longs diagonales sont exclus : chaque fil garde un tracé lisible,
+// par tronçons droits et virages francs.
+function tidyPath(pts, router, layer, own = null) {
   if (pts.length <= 2) return pts
-  const out = [pts[0]]
+  const col = [pts[0]]
+  for (let i = 1; i < pts.length - 1; i++) {
+    const a = col[col.length - 1]
+    const b = pts[i]
+    const c = pts[i + 1]
+    const cross = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])
+    const dot = (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1])
+    if (Math.abs(cross) < 1e-6 && dot > 0) continue
+    col.push(b)
+  }
+  col.push(pts[pts.length - 1])
+  const out = [col[0]]
   let i = 0
-  while (i < pts.length - 1) {
-    let j = pts.length - 1
-    while (j > i + 1 && !router.lineFree(pts[i][0], pts[i][1], pts[j][0], pts[j][1], maxHeat, layer, own)) j--
-    out.push(pts[j])
+  while (i < col.length - 1) {
+    let j = i + 1
+    for (let k = Math.min(col.length - 1, i + 12); k > i + 1; k--) {
+      const d = Math.hypot(col[k][0] - col[i][0], col[k][1] - col[i][1])
+      if (d <= 0.6 && router.lineFree(col[i][0], col[i][1], col[k][0], col[k][1], SHORTCUT_MAX_HEAT, layer, own)) {
+        j = k
+        break
+      }
+    }
+    out.push(col[j])
     i = j
   }
   return out
@@ -729,23 +991,38 @@ function riserClear(info, port, boxes) {
 // raccord ne traverse pas une autre pièce, espacé des portes déjà attribuées (PORT_SEP) pour que
 // deux broches voisines ou deux fils d'une même broche sortent sur des voies distinctes, et de
 // préférence hors des zones déjà parcourues par un fil.
-function placeWirePort(info, router, usedPorts = [], boxes = null) {
+function placeWirePort(info, router, usedPorts = [], boxes = null, layer = 0) {
   const p = info.p
+  const py = layerY(layer)
   const sepOK = (x, z) => {
     for (const u of usedPorts) if (Math.hypot(u[0] - x, u[1] - z) < PORT_SEP - 1e-6) return false
     return true
   }
-  // Propre = hors du noyau d'au moins une couche (la couronne reste autorisée : voies parallèles).
+  // Propre = la porte et sa colonne (de la couche `layer` jusqu'à la broche) ne traversent le
+  // noyau d'aucun tracé déjà posé, et le raccord broche → porte ne rencontre rien (toutes couches).
   const clean = (x, z) => {
-    for (let l = 0; l < LAYER_COUNT; l++) if (router.heatAround(x, z, l) < 0.4) return true
-    return false
+    const port = [x, py, z]
+    if (router.columnBlocked(port, layer)) return false
+    return !router.riserBlocked(buildRiser(info, port))
+  }
+  // Le tronçon d'accès à la porte (0,28 dans l'axe de sortie) est libre sur la couche visée.
+  const stubClean = (x, z) => {
+    if (!info.exit || (!info.exit[0] && !info.exit[1])) return true
+    const [dx, dz] = info.exit
+    for (let t = 0.05; t <= DOCK + 1e-6; t += 0.05) {
+      const sx = x + dx * t
+      const sz = z + dz * t
+      if (!router.isFreeOn(layer, sx, sz)) return false
+      if (router.heatAt(sx, sz, layer) >= SHORTCUT_MAX_HEAT) return false
+    }
+    return true
   }
   if (info.mode === 'vertical') {
     const c =
-      router.nearestFreePoint(p[0], p[2], 14, (x, z) => sepOK(x, z) && clean(x, z)) ||
+      router.nearestFreePoint(p[0], p[2], 14, (x, z) => sepOK(x, z) && clean(x, z) && stubClean(x, z)) ||
       router.nearestFreePoint(p[0], p[2], 14, sepOK) ||
       router.nearestFreePoint(p[0], p[2], 18)
-    return c ? [c[0], CRUISE_Y, c[1]] : [p[0], CRUISE_Y, p[2]]
+    return c ? [c[0], py, c[1]] : [p[0], py, p[2]]
   }
   const [dx0, dz0] = info.exit || [0, 1]
   const L0 = info.launch ?? 0.36
@@ -753,7 +1030,7 @@ function placeWirePort(info, router, usedPorts = [], boxes = null) {
   // Sortie latérale : on reste dans le demi-plan de la direction de sortie (pas de porte derrière
   // la pièce, sinon le raccord traverserait son propre corps). Les broches du LCD sortent droit
   // devant (pas de biais latéral sous la carte) ; la distance de la porte varie pour les espacer.
-  const angles = info.part === 'lcd' ? [0] : [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.15, -1.15]
+  const angles = info.mode === 'post' ? [0] : [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.15, -1.15]
   const extras = [0, 0.12, 0.26, 0.42, 0.6, 0.8, 1.0]
   let fallbackSep = null
   let fallbackSepScore = Infinity
@@ -769,10 +1046,13 @@ function placeWirePort(info, router, usedPorts = [], boxes = null) {
       const [x, z] = cand
       const snapD = Math.hypot(x - tx, z - tz)
       if (snapD > 0.14) continue
-      const port = [x, CRUISE_Y, z]
+      const port = [x, py, z]
       if (!riserClear(info, port, boxes)) continue
       const score = extra + Math.abs(angles[ai]) * 0.22 + snapD * 0.3 + (clean(x, z) ? 0 : 3)
-      if (sepOK(x, z) && clean(x, z)) return port
+      if (sepOK(x, z) && clean(x, z)) {
+        port.clean = true
+        return port
+      }
       if (sepOK(x, z) && score < fallbackSepScore) {
         fallbackSepScore = score
         fallbackSep = port
@@ -786,8 +1066,8 @@ function placeWirePort(info, router, usedPorts = [], boxes = null) {
   if (fallbackSep) return fallbackSep
   if (fallbackAny) return fallbackAny
   const nf = router.nearestFreePoint(p[0] + dx0 * L0, p[2] + dz0 * L0, 24)
-  if (nf) return [nf[0], CRUISE_Y, nf[1]]
-  return [p[0], CRUISE_Y, p[2]]
+  if (nf) return [nf[0], py, nf[1]]
+  return [p[0], py, p[2]]
 }
 
 // Raccord entre la broche et sa porte : sortie latérale sous le corps, sortie verticale
@@ -800,6 +1080,19 @@ function buildRiser(info, port) {
   if (info.mode === 'vertical' || L < 0.03) return [p.slice(), [port[0], port[1], port[2]]]
   const ux = dx / L
   const uz = dz / L
+  if (info.mode === 'post') {
+    // Module en hauteur (LCD) : le fil sort de la broche vers l'avant, monte au ras du module
+    // jusqu'à sa couche, puis rejoint sa porte à cette hauteur. Le raccord ne occupe ainsi
+    // qu'une colonne fine devant le module : les autres couches passent devant sans le toucher.
+    const front = p[2] + 0.1
+    const zf = Math.min(front, port[2] - 0.12)
+    return [
+      p.slice(),
+      [p[0], p[1], zf],
+      [p[0], port[1], zf],
+      [port[0], port[1], port[2]],
+    ]
+  }
   if (info.mode === 'rise') {
     const yLift = Math.max(port[1] + 0.08, p[1] + 0.11)
     // Léger biais vers la porte dès la montée : la courbe lissée ne repasse pas sur le corps
@@ -824,54 +1117,87 @@ function buildRiser(info, port) {
   ]
 }
 
-function routeWire(a, b, portA, portB, router, order = [0, 1]) {
-  // Essaie chaque couche (hauteur de croisière) en mode strict — aucun noyau d'un autre fil —
-  // puis en mode souple si aucune couche n'offre de passage libre.
-  let layer = -1
-  let grid = null
-  for (const l of order) {
-    grid = router.findPath(portA, portB, true, l)
-    if (grid) {
-      layer = l
-      break
-    }
-  }
-  if (!grid) {
-    for (const l of order) {
-      grid = router.findPath(portA, portB, false, l)
-      if (grid) {
-        layer = l
-        break
-      }
-    }
-  }
-  if (layer < 0) layer = order[0]
-  if (!grid) grid = [
-    [portA[0], portA[2]],
-    [portB[0], portB[2]],
-  ]
+// Trace un fil sur une couche donnée depuis ses deux portes. En mode strict, les portes, leurs
+// colonnes de descente et les raccords ne touchent aucun tracé déjà posé, et le chemin évite les
+// noyaux ; sinon renvoie null. `force` : dernier recours, chemin direct sans détour.
+function routeOnLayer(a, b, portA, portB, router, layer, strict, force = false) {
+  // (couches : 0..LAYER_COUNT-1, de la plus basse à la plus haute)
   const y = layerY(layer)
   const pA = [portA[0], y, portA[2]]
   const pB = [portB[0], y, portB[2]]
-  grid[0] = [pA[0], pA[2]]
-  grid[grid.length - 1] = [pB[0], pB[2]]
-  if (grid.length === 1) grid.push([pB[0], pB[2]])
-  grid = simplifyPath(grid, router, SHORTCUT_MAX_HEAT, layer, [pA[0], pA[2], pB[0], pB[2]])
-  // Occupation : axe de croisière simplifié (segments réels entre les points de contrôle).
+  const riserA = buildRiser(a, pA)
+  const riserB = buildRiser(b, pB)
+  if (strict) {
+    if (router.columnBlocked(pA, layer) || router.columnBlocked(pB, layer)) return null
+    if (router.riserBlocked(riserA) || router.riserBlocked(riserB)) return null
+  }
+  // Le fil quitte chaque porte dans l'axe de sortie de sa broche : le chemin de croisière
+  // commence 0,28 devant la porte, pas le long de la rangée de broches (sinon un fil au départ
+  // d'une broche passerait sur les portes de ses voisines).
+  const dockOf = (info, p) => {
+    if (!info.exit || (!info.exit[0] && !info.exit[1])) return p
+    const [dx, dz] = info.exit
+    return [p[0] + dx * DOCK, y, p[2] + dz * DOCK]
+  }
+  const stubFree = (p, q) => {
+    if (q === p || !strict) return true
+    const n = Math.max(1, Math.ceil(DOCK / 0.045))
+    for (let i = 1; i <= n; i++) {
+      const t = i / n
+      const x = p[0] + (q[0] - p[0]) * t
+      const z = p[2] + (q[2] - p[2]) * t
+      if (!router.isFreeOn(layer, x, z)) return false
+      if (router.heatAt(x, z, layer) >= SHORTCUT_MAX_HEAT) return false
+    }
+    return true
+  }
+  let dA = dockOf(a, pA)
+  let dB = dockOf(b, pB)
+  if (!stubFree(pA, dA)) dA = pA
+  if (!stubFree(pB, dB)) dB = pB
+  let grid = router.findPath(dA, dB, strict, layer)
+  if (!grid && (dA !== pA || dB !== pB)) {
+    dA = pA
+    dB = pB
+    grid = router.findPath(pA, pB, strict, layer)
+  }
+  if (!grid) {
+    if (!force) return null
+    grid = [
+      [pA[0], pA[2]],
+      [pB[0], pB[2]],
+    ]
+    dA = pA
+    dB = pB
+  }
+  grid[0] = [dA[0], dA[2]]
+  grid[grid.length - 1] = [dB[0], dB[2]]
+  if (grid.length === 1) grid.push([dB[0], dB[2]])
+  grid = tidyPath(grid, router, layer, [dA[0], dA[2], dB[0], dB[2]])
+  // Occupation : axe de croisière (segments entre points de contrôle), colonnes de descente des
+  // portes, emprise des raccords et accès aux portes.
   router.addHeat(grid, layer)
+  router.reserveColumn(pA, layer)
+  router.reserveColumn(pB, layer)
+  router.reserveRiser(riserA)
+  router.reserveRiser(riserB)
+  router.addQuay(pA)
+  router.addQuay(pB)
+  if (dA !== pA) router.addStub(layer, pA, dA)
+  if (dB !== pB) router.addStub(layer, pB, dB)
   // Points de contrôle densifiés pour une courbe Catmull-Rom fidèle au tracé.
-  grid = densifyPath(grid, 0.45)
+  const dense = densifyPath(grid, 0.4)
   const pts = []
-  for (const pt of buildRiser(a, pA).slice(0, -1)) pushUnique(pts, pt)
-  for (const [x, z] of grid) pushUnique(pts, [x, y, z])
-  for (const pt of buildRiser(b, pB).slice(0, -1).reverse()) pushUnique(pts, pt)
+  for (const pt of riserA) pushUnique(pts, pt)
+  for (const [x, z] of dense) pushUnique(pts, [x, y, z])
+  for (const pt of riserB.slice(0, -1).reverse()) pushUnique(pts, pt)
   pts[0] = a.p.slice()
   pts[pts.length - 1] = b.p.slice()
   const clean = []
   for (const pt of pts) pushUnique(clean, pt, 0.035)
   clean[0] = a.p.slice()
   clean[clean.length - 1] = b.p.slice()
-  return clean
+  return { points: clean, layer, strict }
 }
 
 const PLAN_CACHE = new WeakMap()
@@ -941,7 +1267,9 @@ export function buildProjectScene(projectId, steps = []) {
   function worldInfo(p, mode, dx, dz, launch = 0.36, part = null) {
     return { p, mode, exit: [dx, dz], launch, part }
   }
-  const railInfo = (p) => ({ p, mode: 'vertical', exit: [0, 0], launch: 0, part: null })
+  // Broche de rail : le fil sort du trou vers l'extérieur de la breadboard (vers −z pour les rails
+  // du haut, +z pour ceux du bas), jamais le long de la rangée de trous.
+  const railInfo = (p) => ({ p, mode: 'vertical', exit: [0, p[2] < 0.2 ? -1 : 1], launch: 0.36, part: null })
 
   /* ---------- Pièces installées progressivement ---------- */
 
@@ -1110,12 +1438,14 @@ export function buildProjectScene(projectId, steps = []) {
       return null
     }
 
-    // Bouton : raccord sous le corps, en diagonale vers l'extérieur.
-    m = t.match(/^Bouton(?:\s+[^\s·]+)?\s*·\s*patte\s*([12])/i)
+    // Bouton : raccord sous le corps, en diagonale vers l'extérieur. Les boutons nommés
+    // (« Enregistrer », « Rejouer », « piéton ») sont reconnus par leur légende.
+    m = t.match(/^Bouton(?:\s+([^·]+?))?\s*·\s*patte\s*([12])/i)
     if (m) {
-      const inst = find('button')
+      const name = (m[1] || '').trim().toLowerCase()
+      const inst = (name && find('button', (it) => (it.label || '').toLowerCase().includes(name))) || find('button')
       if (inst) {
-        const p1 = m[1] === '1'
+        const p1 = m[2] === '1'
         return localInfo(
           inst,
           p1 ? -0.22 : 0.22,
@@ -1213,12 +1543,14 @@ export function buildProjectScene(projectId, steps = []) {
       return null
     }
 
-    // Servo : prise trois fils sur le côté droit.
-    m = t.match(/^Servo\s*·\s*fil\s+(\w+)/i)
+    // Servo : prise trois fils sur le côté droit. Deux servos nommés (« Servo 1 (épaule) »,
+    // « Servo 2 (pince) ») ont chacun leur pièce.
+    m = t.match(/^Servo(?:\s+([^·]+?))?\s*·\s*fil\s+(\w+)/i)
     if (m) {
-      const inst = find('servo')
+      const name = (m[1] || '').trim().toLowerCase()
+      const inst = (name && find('servo', (it) => (it.label || '').toLowerCase().includes(name))) || find('servo')
       if (inst) {
-        const key = m[1].toLowerCase()
+        const key = m[2].toLowerCase()
         const lz = key === 'brun' ? -0.5 : key === 'rouge' ? -0.44 : -0.38
         return localInfo(inst, 0.88, 0.1, lz, 1, 0, 'lateral', 0.44)
       }
@@ -1262,7 +1594,7 @@ export function buildProjectScene(projectId, steps = []) {
     m = t.match(/^LCD\s*·\s*broche\s+(\d+)/i)
     if (m) {
       const n = Number(m[1])
-      if (n >= 1 && n <= 16) return { p: LCD_PIN(n), mode: 'lateral', exit: [0, 1], launch: 0.5, part: 'lcd' }
+      if (n >= 1 && n <= 16) return { p: LCD_PIN(n), mode: 'post', exit: [0, 1], launch: 0.5, part: 'lcd' }
       return null
     }
 
@@ -1271,7 +1603,7 @@ export function buildProjectScene(projectId, steps = []) {
     if (m) {
       const inst = find('pot')
       const col = clamp(Number(m[1]), 1, 3)
-      if (inst) return localInfo(inst, (col - 2) * 0.25, 0.14, 0, 0, -1, 'lateral', 0.5)
+      if (inst) return localInfo(inst, (col - 2) * 0.25, 0.14, 0, 0, 1, 'lateral', 0.5)
       return railInfo([colX(col - 1), 0.3, 0.42])
     }
 
@@ -1282,7 +1614,7 @@ export function buildProjectScene(projectId, steps = []) {
     const t = String(text || '')
     for (const [id, re] of Object.entries(KEYWORD_RE)) {
       if (re.test(t)) {
-        if (id === 'lcd') return { p: [LCD_CENTER.x, LCD_CENTER.y, LCD_CENTER.z], mode: 'lateral', exit: [0, 1], launch: 0.5, part: 'lcd' }
+        if (id === 'lcd') return { p: [LCD_CENTER.x, LCD_PIN_Y, LCD_CENTER.z + LCD_STAND.z], mode: 'post', exit: [0, 1], launch: 0.5, part: 'lcd' }
         const inst = find(id)
         if (inst) return { p: [inst.wx, Math.max(0.35, (inst.wy ?? 0) + 0.35), inst.wz], mode: 'lateral', exit: [0, 1], launch: 0.4, part: inst.key }
       }
@@ -1315,14 +1647,26 @@ export function buildProjectScene(projectId, steps = []) {
     })
   })
 
-  // Emprises au sol des pièces à hauteur de croisière : tout ce qui dépasse BLOCK_TOP bloque.
+  // Emprises au sol des pièces : chaque rectangle porte le sommet (`top`) de la pièce ; une
+  // couche n'est bloquée que si ce sommet dépasse sa hauteur de croisière (layerClear).
   // `worldBoxes` contient toutes les boîtes 3D (y compris les résistances basses) pour vérifier
   // que chaque raccord broche → porte ne traverse aucune autre pièce.
-  const routeRects = [{ x0: -6.35, x1: -2.78, z0: -1.08, z1: 1.48 }]
-  const worldBoxes = [{ key: 'uno', x0: -6.32, x1: -2.80, y0: 0, y1: 0.55, z0: -1.06, z1: 1.46 }]
+  // `footprint` délimite le matériel (breadboard, Arduino, pièces) : hors de là, c'est la table.
+  const routeRects = [{ x0: -6.35, x1: -2.78, z0: -1.08, z1: 1.48, top: 0.78 }]
+  const worldBoxes = [{ key: 'uno', x0: -6.32, x1: -2.80, y0: 0, y1: 0.78, z0: -1.06, z1: 1.46 }]
+  // Emprise du matériel : breadboard avec ses rails et la zone d'accès aux broches de l'Arduino
+  // (les portes sont à ~0,36 devant les broches, le tronçon d'accès ajoute 0,28).
+  const footprint = [
+    { x0: -6.9, x1: -2.55, z0: -2.35, z1: 2.35 },
+    { x0: -2.88, x1: 5.66, z0: -1.55, z1: 2.0 },
+  ]
   if (layout.screen) {
-    routeRects.push({ x0: LCD_CENTER.x - 2.14, x1: LCD_CENTER.x + 1.98, z0: LCD_CENTER.z - 0.22, z1: LCD_CENTER.z + 0.24 })
-    worldBoxes.push({ key: 'lcd', x0: LCD_CENTER.x - 2.04, x1: LCD_CENTER.x + 2.04, y0: 0.42, y1: 2.27, z0: LCD_CENTER.z - 0.10, z1: LCD_CENTER.z + 0.18 })
+    // Jeu réduit (0,12) derrière le module : les fils longent le dos du LCD sans le toucher et
+    // les rails du haut restent accessibles. Devant, la zone interdite déborde jusqu'à 0,56 :
+    // elle couvre la rangée de broches et les colonnes de montée des fils du LCD (au ras de la
+    // face avant) ; les voies de croisière passent devant les portes (z ≥ 0,60) ou derrière.
+    routeRects.push({ x0: LCD_CENTER.x - 2.1, x1: LCD_CENTER.x + 2.0, z0: LCD_CENTER.z - 0.33, z1: LCD_CENTER.z + 0.7, top: 2.4, clear: 0.12 })
+    worldBoxes.push(...lcdWorldBoxes())
   }
   for (const inst of instances) {
     const boxes = PART_BOXES[inst.id]
@@ -1341,21 +1685,9 @@ export function buildProjectScene(projectId, steps = []) {
       bz0 = Math.min(bz0, bx[4])
       bz1 = Math.max(bz1, bx[5])
       tallest = Math.max(tallest, bx[3] + inst.wy)
-      let ax0 = Infinity
-      let ax1 = -Infinity
-      let az0 = Infinity
-      let az1 = -Infinity
-      for (const [x, z] of [[bx[0], bx[4]], [bx[0], bx[5]], [bx[1], bx[4]], [bx[1], bx[5]]]) {
-        const wx = inst.wx + x * c + z * s
-        const wz = inst.wz - x * s + z * c
-        ax0 = Math.min(ax0, wx)
-        ax1 = Math.max(ax1, wx)
-        az0 = Math.min(az0, wz)
-        az1 = Math.max(az1, wz)
-      }
-      worldBoxes.push({ key: inst.key, x0: ax0, x1: ax1, y0: bx[2] + inst.wy, y1: bx[3] + inst.wy, z0: az0, z1: az1 })
     }
-    if (tallest <= BLOCK_TOP + 0.02) continue
+    worldBoxes.push(...pieceBoxes({ id: inst.id, key: inst.key, pos: [inst.wx, inst.wy, inst.wz], rot: inst.rot }))
+    if (tallest <= layerClear(0)) continue
     const specs = PART_ROUTE_RECTS[inst.id] || [[bx0, bx1, bz0, bz1]]
     for (const [x0, x1, z0, z1] of specs) {
       let ax0 = Infinity
@@ -1370,7 +1702,9 @@ export function buildProjectScene(projectId, steps = []) {
         az0 = Math.min(az0, wz)
         az1 = Math.max(az1, wz)
       }
-      routeRects.push({ x0: ax0, x1: ax1, z0: az0, z1: az1 })
+      routeRects.push({ x0: ax0, x1: ax1, z0: az0, z1: az1, top: tallest })
+      // La pièce et la zone de ses portes restent dans l'emprise du matériel.
+      footprint.push({ x0: ax0 - 0.34, x1: ax1 + 0.34, z0: az0 - 0.34, z1: az1 + 0.34 })
     }
   }
 
@@ -1385,31 +1719,66 @@ export function buildProjectScene(projectId, steps = []) {
   for (const def of wireDefs) {
     for (const info of [def.a, def.b]) {
       growHint(info.p[0], info.p[2], 0.25)
-      if (info.mode !== 'vertical') {
-        const [dx, dz] = info.exit || [0, 1]
-        const L = (info.launch ?? 0.36) + 0.35
+      if (info.exit && (info.exit[0] || info.exit[1])) {
+        const [dx, dz] = info.exit
+        const L = (info.launch ?? 0.36) + 0.45
         growHint(info.p[0] + dx * L, info.p[2] + dz * L, 0.12)
       }
     }
   }
-  const router = createWireRouter(routeRects, hint)
+  const router = createWireRouter(routeRects, hint, footprint)
   // Portes de sortie attribuées dans l'ordre des fils : chacune est espacée des précédentes
   // (PORT_SEP), y compris pour deux fils qui partent de la même broche (angles distincts).
   // Fils routés un par un : les portes d'un fil tiennent compte des tracés déjà posés, puis
-  // le fil trace sa carte de chaleur avant le suivant.
+  // le fil réserve sa carte de chaleur, ses portes et ses raccords avant le suivant.
   const usedPorts = []
+  const layerLoad = new Array(LAYER_COUNT).fill(0)
+  const routeInfo = { strict: 0, soft: 0, layers: new Array(LAYER_COUNT).fill(0), softWires: [] }
   const wires = []
   for (let i = 0; i < wireDefs.length; i++) {
     const def = wireDefs[i]
-    const pa = placeWirePort(def.a, router, usedPorts, worldBoxes)
-    usedPorts.push([pa[0], pa[2]])
-    const pb = placeWirePort(def.b, router, usedPorts, worldBoxes)
-    usedPorts.push([pb[0], pb[2]])
-    // Alternance de la couche préférée pour répartir les fils entre les deux hauteurs.
-    const order = i % 2 === 0 ? [0, 1] : [1, 0]
-    const points = routeWire(def.a, def.b, pa, pb, router, order)
-    if (points.every(isFinitePoint)) {
-      wires.push({ step: def.step, color: def.color, points, from: def.from, to: def.to })
+    // Couches essayées de la moins chargée à la plus chargée (à égalité : alternance).
+    const order = [...Array(LAYER_COUNT).keys()].sort(
+      (l1, l2) => layerLoad[l1] - layerLoad[l2] || ((l1 + i) % LAYER_COUNT) - ((l2 + i) % LAYER_COUNT),
+    )
+    let route = null
+    let pa = null
+    let pb = null
+    // Un fil du LCD sort par le haut de sa broche (y 0,575) : sa couche de croisière doit rester
+    // au-dessus de la barrette porteuse (sommet 0,47), sinon il redescend dans ses douilles.
+    const layers = [def.a, def.b].some((info) => info.mode === 'post' && info.part === 'lcd') ? order.filter((l) => layerY(l) >= LCD_PIN_Y) : order
+    // 1er passage : strict. 2e passage : souple (noyaux franchissables, portes au mieux).
+    for (const strict of [true, false]) {
+      for (const l of layers) {
+        const candA = placeWirePort(def.a, router, usedPorts, worldBoxes, l)
+        const candB = placeWirePort(def.b, router, usedPorts, worldBoxes, l)
+        const res = routeOnLayer(def.a, def.b, candA, candB, router, l, strict, false)
+        if (res) {
+          route = res
+          pa = candA
+          pb = candB
+          break
+        }
+      }
+      if (route) break
+    }
+    if (route && !route.strict) {
+      routeInfo.softWires.push({ i, from: def.from, to: def.to })
+    }
+    if (!route) {
+      // Dernier recours : couche la moins chargée autorisée, chemin direct.
+      const l = layers[0]
+      pa = placeWirePort(def.a, router, usedPorts, worldBoxes, l)
+      pb = placeWirePort(def.b, router, usedPorts, worldBoxes, l)
+      route = routeOnLayer(def.a, def.b, pa, pb, router, l, false, true)
+    }
+    usedPorts.push([pa[0], pa[2]], [pb[0], pb[2]])
+    layerLoad[route.layer] += 1
+    routeInfo.layers[route.layer] += 1
+    if (route.strict) routeInfo.strict += 1
+    else routeInfo.soft += 1
+    if (route.points.every(isFinitePoint)) {
+      wires.push({ step: def.step, color: def.color, points: route.points, from: def.from, to: def.to, layer: route.layer })
     }
   }
 
@@ -1486,9 +1855,10 @@ export function buildProjectScene(projectId, steps = []) {
     arduinoStep,
     breadboardStep,
     unresolved,
+    routeInfo,
   }
   if (steps && typeof steps === 'object') PLAN_CACHE.set(steps, { id: projectId, plan })
   return plan
 }
 
-export { BB, ARDUINO, LCD_CENTER, RAIL, DIG_X, PWR_X, colX, PART_BOXES }
+export { BB, ARDUINO, LCD_CENTER, LCD_STAND, LCD_BOXES, RAIL, DIG_X, PWR_X, colX, PART_BOXES, pieceBoxes }

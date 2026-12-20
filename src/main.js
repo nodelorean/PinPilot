@@ -16,12 +16,14 @@ import {
   kitIdForOwned,
   analyzeIdeaText,
   inspireProjects,
+  suggestIdeas,
   shareStepEnabled,
 } from './data.js'
 import { icons, logoMark } from './ui-art.js'
 import { writtenGuides, getGuide } from './guides.js'
 import {
   catalogTemplate,
+  suggestIdeasTemplate,
   inventoryTemplate,
   partViewerTemplate,
   kitsGridTemplate,
@@ -449,6 +451,20 @@ function refreshKitsAndProjects() {
   if (kitsGrid) kitsGrid.innerHTML = kitsGridTemplate(view)
   const projectsGrid = $('#projects-grid')
   if (projectsGrid) projectsGrid.innerHTML = projectsGridTemplate(view)
+  refreshIdeaSuggest()
+}
+
+// Puces « Idées pour toi » sous la barre « Vérifier une idée » : re-rendues quand l'inventaire change.
+function refreshIdeaSuggest() {
+  const mount = $('#idea-suggest-mount')
+  if (!mount) return
+  const active = document.activeElement
+  const focused = active && mount.contains(active) ? active.dataset.suggest : null
+  mount.innerHTML = suggestIdeasTemplate(getView())
+  if (focused) {
+    const again = mount.querySelector(`[data-suggest="${focused}"]`)
+    if (again) again.focus({ preventScroll: true })
+  }
 }
 
 function toggleOwned(id, owned) {
@@ -519,6 +535,7 @@ function renderInventory() {
 
 function renderCatalog() {
   views.montages.innerHTML = catalogTemplate(getView())
+  refreshIdeaSuggest()
 }
 
 /* ---------- Idées ---------- */
@@ -546,6 +563,20 @@ function analyzeIdea() {
 
 function inspireMe() {
   showIdeaResult({ type: 'inspire', items: inspireProjects(state.owned) })
+}
+
+// Puce « Idées pour toi » : un montage réalisable ouvre son guide 3D ; une idée originale
+// affiche son accroche et le montage proche (fiche « Aperçu »).
+function suggestIdea(id) {
+  const idea = suggestIdeas(state.owned, { activeGuideId: state.activeGuideId, limit: 5 }).find((it) => it.id === id)
+  if (!idea) return
+  if (idea.kind === 'project' && idea.action === 'open') {
+    selectGuide(idea.projectId)
+    return
+  }
+  showIdeaResult({ type: 'suggest', idea })
+  const box = $('#idea-result')
+  if (box && box.scrollIntoView) box.scrollIntoView({ behavior: reduceMotion.matches ? 'auto' : 'smooth', block: 'nearest' })
 }
 
 /* ---------- Guide 3D ---------- */
@@ -1401,6 +1432,7 @@ document.addEventListener('click', (event) => {
     else if (action === 'select-kit') selectKit(actionEl.dataset.kit)
     else if (action === 'analyze-idea') analyzeIdea()
     else if (action === 'inspire-me') inspireMe()
+    else if (action === 'suggest-idea') suggestIdea(actionEl.dataset.suggest)
     else if (action === 'sort-catalog') {
       const value = actionEl.dataset.sort
       if (!CATALOG_SORTS.includes(value)) return
@@ -1472,6 +1504,7 @@ document.addEventListener('click', (event) => {
       if (stepId) openGuideStep(stepId)
       else if (target === 'code') openCodeCard()
       else if (target === 'inventaire') switchTab('inventaire')
+      else if (target === 'montages') switchTab('montages')
     } else if (action === 'cam') {
       $$('[data-action="cam"]').forEach((b) => b.classList.toggle('is-active', b === actionEl))
       if (scene && scene.setCamera) scene.setCamera(actionEl.dataset.cam)

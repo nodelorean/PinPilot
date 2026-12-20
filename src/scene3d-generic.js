@@ -15,7 +15,7 @@ import { rng } from './parts3d-common.js'
 import { tableTexture, tableTextureDark } from './table-texture.js'
 import { wireEndGeometry } from './wire-geo.js'
 import { createSceneQuality } from './scene-quality.js'
-import { buildProjectScene, ARDUINO, LCD_CENTER } from './guide-scenes.js'
+import { buildProjectScene, ARDUINO, LCD_CENTER, LCD_STAND } from './guide-scenes.js'
 
 const BB = { x: 1.4, z: 0.2 }
 const WIRE_HEX = { red: 0xe23b2e, black: 0x26262b, yellow: 0xf5c21e, orange: 0xf08a24, blue: 0x2c74d6, green: 0x2f9e4f, white: 0xfbf7ee }
@@ -24,7 +24,7 @@ const BASE_ASPECT = 1.6
 
 // Appelé pendant un temps mort : les modèles et le HDRI sont déjà en cache à l'ouverture d'un guide.
 export function preloadScene() {
-  preloadModels(['arduino', 'breadboard'])
+  preloadModels(['arduino', 'breadboard', 'lcd'])
   // Rendu logiciel : pas de téléchargement ni de conversion PMREM du HDRI au repos.
   if (isLowPower()) return
   preloadStudioEnvironment()
@@ -437,13 +437,29 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
   scene.add(breadboardGroup)
   addInstall('breadboard', breadboardGroup, plan.breadboardStep, 0)
 
-  // LCD (console de réflexe) : module procédural + écran personnalisé aux couleurs du projet.
+  // LCD : module réel (ou repli) centré sur LCD_CENTER, écran personnalisé aux couleurs du
+  // projet, et barrette porteuse noire entre la breadboard et la rangée de broches.
   let lcdGroup = null
+  let lcdModule = null
   if (plan.lcd) {
     lcdGroup = new THREE.Group()
-    lcdGroup.position.set(LCD_CENTER.x, LCD_CENTER.y - 0.9, LCD_CENTER.z)
-    const lcdBase = buildPart('lcd')
-    if (lcdBase) lcdGroup.add(lcdBase)
+    lcdGroup.position.set(LCD_CENTER.x, LCD_CENTER.y, LCD_CENTER.z)
+    lcdModule = new THREE.Group()
+    // Repli procédural : carte 4,0 × 1,8, 16 broches dorées sur le bord avant (broche 1 à droite).
+    const pcbMat = new THREE.MeshStandardMaterial({ color: 0x1c6e50, roughness: 0.5, metalness: 0.05 })
+    const bezelMat = new THREE.MeshStandardMaterial({ color: 0x141d28, roughness: 0.42 })
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xd9b36a, metalness: 0.9, roughness: 0.3 })
+    for (const m of [pcbMat, bezelMat, goldMat]) m.userData.local = true
+    lcdModule.add(new THREE.Mesh(new THREE.BoxGeometry(4.0, 1.8, 0.6), pcbMat))
+    const lcdBezel = new THREE.Mesh(new THREE.BoxGeometry(3.5, 1.22, 0.05), bezelMat)
+    lcdBezel.position.set(0, 0.02, 0.31)
+    lcdModule.add(lcdBezel)
+    for (let n = 1; n <= 16; n++) {
+      const pin = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.42, 0.05), goldMat)
+      pin.position.set(1.5375 - (n - 1) * 0.1275, -0.775, 0.33)
+      lcdModule.add(pin)
+    }
+    lcdGroup.add(lcdModule)
     const screenTex = lcdTexture(plan.lcd.lines)
     const screenMat = new THREE.MeshPhysicalMaterial({
       map: screenTex,
@@ -456,10 +472,19 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     })
     screenMat.userData.local = true
     const screen = new THREE.Mesh(new THREE.PlaneGeometry(3.28, 0.96), screenMat)
-    screen.position.set(0, 0.93, 0.17)
+    screen.position.set(0, 0, 0.35)
     screen.castShadow = false
     screen.userData.noWireframe = true
     lcdGroup.add(screen)
+    // Barrette porteuse : de la surface de la breadboard (y = 0,22) au bas des broches (0,47).
+    const standMat = new THREE.MeshStandardMaterial({ color: 0x1d1d21, roughness: 0.6 })
+    standMat.userData.local = true
+    const stand = new THREE.Mesh(new THREE.BoxGeometry(LCD_STAND.w, LCD_STAND.h, LCD_STAND.d), standMat)
+    stand.position.set(LCD_STAND.x, LCD_STAND.y + LCD_STAND.h / 2 - LCD_CENTER.y, LCD_STAND.z)
+    stand.castShadow = true
+    stand.receiveShadow = true
+    stand.userData.noWireframe = true
+    lcdGroup.add(stand)
     scene.add(lcdGroup)
     addInstall('lcd', lcdGroup, plan.lcd.step, 0.9)
   }
@@ -571,6 +596,27 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
         replaceGroupChildren(breadboardGroup, fitted)
       })
       .catch(() => {}),
+    loadModel('lcd')
+      .then((model) => {
+        if (disposed || !lcdModule) {
+          disposeModel(model)
+          return
+        }
+        // Même orientation que la station météo : l'écran regarde vers +Z, broche 1 à droite;
+        // normalisation par Box3 (largeur 4,0) et centre sur LCD_CENTER.
+        const inner = new THREE.Group()
+        inner.add(model)
+        inner.rotation.x = Math.PI / 2
+        const pivot = new THREE.Group()
+        pivot.add(inner)
+        pivot.rotation.z = Math.PI
+        const fitted = normalizeModel(pivot, { target: 4.0, mode: 'width', center: true })
+        prepareModel(fitted, maxAniso)
+        if (software) simplifyMaterials(fitted, THREE, { lambert: true })
+        markLocalMaterials(fitted)
+        replaceGroupChildren(lcdModule, fitted)
+      })
+      .catch(() => {}),
   ])
 
   // Pose d'une pièce en cours d'apparition : elle descend du dessus et grossit jusqu'à sa place.
@@ -644,7 +690,9 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
   const WIRE_COUNT = (geo) => (geo.index ? geo.index.count : geo.attributes.position.count)
 
   function buildWire(colorHex, points, step) {
-    const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.5)
+    // Centripète : la courbe ne dépasse pas des points de contrôle (pas de ventre qui frôlerait
+    // le fil voisin ou la couche inférieure dans les virages).
+    const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'centripetal', 0.5)
     const segs = Math.max(software ? 12 : 26, Math.round(curve.getLength() * (software ? 5 : 8)))
     const geo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS, software ? 6 : 10, false)
     // Rendu logiciel : matériau Lambert créé d'emblée pour que userData.materials reste la

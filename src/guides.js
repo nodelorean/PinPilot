@@ -3,12 +3,14 @@
 import { guidesBases } from './guides-bases.js'
 import { guidesCapteurs } from './guides-capteurs.js'
 import { guidesIntermediaire } from './guides-intermediaire.js'
+import { guideBrasProgrammable } from './guides-intermediaire.js'
 import { project as stationProject, projects, partsById } from './data.js'
 
 export const writtenGuides = {
   ...guidesBases,
   ...guidesCapteurs,
   ...guidesIntermediaire,
+  'bras-programmable': guideBrasProgrammable,
 }
 
 const projectById = Object.fromEntries(projects.map((p) => [p.id, p]))

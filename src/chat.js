@@ -1,7 +1,7 @@
 // Aide locale de PinPilot : répond aux questions avec les données du guide actif.
 // Aucun appel réseau n'est fait ici : tout est calculé dans le navigateur.
 // Pour brancher une API plus tard, il suffira de remplacer answerQuestion().
-import { project, partsById, wireColors, normalizeText } from './data.js'
+import { project, partsById, wireColors, normalizeText, suggestIdeas } from './data.js'
 
 export const CHAT_SUGGESTIONS = [
   'Quelles pièces faut-il ?',
@@ -322,6 +322,49 @@ function detectPartsList(flat, g, ctx) {
     blocks.push(p(missing.length ? `Dans ton inventaire, il manque : ${missing.join(', ')}.` : 'Tu as toutes ces pièces dans ton inventaire.'))
   }
   return mk(blocks, [{ label: 'Voir mon inventaire', target: 'inventaire' }, actionFor(g, g.steps[0].id, "Commencer par l'étape 1")], ['Où en suis-je ?'])
+}
+
+// « Des idées ? », « Que puis-je faire ? » : idées réalisables avec l'inventaire + ce que permet le site.
+function detectIdeas(flat, g, ctx) {
+  if (
+    !/\b(idees?|une idee|des suggestions?|suggestions?|inspire|inspire moi|quoi monter|que monter|qu est ce que je peux (monter|faire|realiser|bricoler|construire)|que puis je (monter|faire|realiser|bricoler|construire)|que peut on (faire|monter|realiser|bricoler|construire)|peux tu (me )?(donner|proposer|suggerer) (des |une )?(idees?|suggestions?)|aide moi a choisir|m aider a choisir|m aide a choisir|ce que le site (permet|sait faire|peut faire)|que peut (faire )?ce site|que peut (faire )?pinpilot|que permet (ce site|pinpilot)|a quoi (sert|sert-il) (ce site|pinpilot))\b/.test(
+      flat,
+    )
+  ) {
+    return null
+  }
+  const owned = ctx.owned instanceof Set ? ctx.owned : null
+  const ideas = owned ? suggestIdeas(owned, { activeGuideId: ctx.activeGuideId || g.id, limit: 4 }) : []
+  const blocks = []
+  const feasible = ideas.filter((it) => it.kind === 'project' && !it.missing.length)
+  const others = ideas.filter((it) => !feasible.includes(it))
+  if (feasible.length) {
+    blocks.push(p('Voici des idées réalisables avec tes pièces :'))
+    blocks.push(ul(feasible.map((it) => `${it.label} (${it.time}, ${it.difficulty})`)))
+  }
+  if (others.length) {
+    blocks.push(p('Pour aller plus loin :'))
+    blocks.push(
+      ul(
+        others.map((it) =>
+          it.kind === 'idea'
+            ? `${it.label} : ${it.hint}`
+            : `${it.label} — il manque : ${it.missing.join(', ')}`,
+        ),
+      ),
+    )
+  }
+  blocks.push(
+    p('Onglet « Montages » : clique sur une idée sous « Vérifier une idée » ou sur « Inspire-moi » pour ouvrir un guide 3D. Onglet « Inventaire » : coche ce que tu as sous la main. Onglet « Guide 3D » : suis le montage étape par étape.'),
+  )
+  return mk(
+    blocks,
+    [
+      { label: 'Voir mon inventaire', target: 'inventaire' },
+      { label: 'Voir les montages', target: 'montages' },
+    ],
+    ['Quelles pièces faut-il ?', 'Où en suis-je ?'],
+  )
 }
 
 /* ---------- Détecteurs : pièces, LED, broches, signaux ---------- */
@@ -1425,6 +1468,7 @@ export function answerQuestion(question, ctx = {}) {
     detectLearn(flat, g) ||
     detectIdentity(flat, g) ||
     detectMeta(flat, g) ||
+    detectIdeas(flat, g, safeCtx) ||
     detectPartsList(flat, g, safeCtx) ||
     detectCurated(flat, g, safeCtx) ||
     detectTest(flat, g) ||

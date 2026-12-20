@@ -1467,6 +1467,17 @@ export const projects = [
     guide: true,
     keywords: ['jeu', 'console', 'reflexe', 'joystick', 'ecran', 'lcd', 'score', 'arcade', 'jouer', 'divertissement'],
   },
+  {
+    id: 'bras-programmable',
+    category: 'Jeux',
+    title: 'Bras robotisé programmable',
+    difficulty: 'Intermédiaire',
+    time: '45 min',
+    desc: "Un bras à deux servos qui suit le joystick, enregistre jusqu'à 20 positions et rejoue la séquence en boucle. Les LED, l'écran et le buzzer montrent chaque mode.",
+    required: ['uno', 'breadboard', 'wires-mm', 'servo', 'joystick', 'lcd', 'pot', 'button', 'led-green', 'led-yellow', 'led-red', 'buzzer-on', 'resistor'],
+    guide: true,
+    keywords: ['bras', 'robot', 'robotise', 'servo', 'servomoteur', 'joystick', 'manette', 'enregistrer', 'enregistre', 'rejouer', 'rejoue', 'programmable', 'memoire', 'sequence', 'bras articule'],
+  },
 ]
 
 // ---------- Aides pour l'inventaire et les idées ----------
@@ -1544,8 +1555,197 @@ export function inspireProjects(owned) {
   feasible.sort(
     (a, b) =>
       (order[a.difficulty] ?? 9) - (order[b.difficulty] ?? 9) ||
-      a.required.length - b.required.length ||
-      a.title.localeCompare(b.title),
+          a.required.length - b.required.length ||
+    a.title.localeCompare(b.title),
   )
   return feasible.slice(0, 4)
+}
+
+// ---------- Suggestions d'idées (barre « Vérifier une idée ») ----------
+
+// Idées originales, chacune adossée au montage du catalogue le plus proche :
+// le clic ouvre la fiche « Aperçu » de ce montage (avec son guide 3D et son code).
+const SUGGESTED_IDEAS = [
+  {
+    id: 'relaxation',
+    label: "Bruit blanc pour mieux dormir",
+    hint: 'Un son continu et doux sur le buzzer passif, déclenché par un bouton, comme une machine à bruit blanc.',
+    projectId: 'boite-musique',
+  },
+  {
+    id: 'feu-sonore',
+    label: 'Feu tricolore sonore',
+    hint: 'Un buzzer ajouté au feu tricolore : un bip court à chaque changement de couleur, comme le vrai.',
+    projectId: 'feu',
+  },
+  {
+    id: 'calendrier',
+    label: "Calendrier à LED d'avent",
+    hint: 'Chaque jour ouvre une LED différente en appuyant sur un bouton : un compte à rebours lumineux.',
+    projectId: 'compteur-binaire',
+  },
+  {
+    id: 'console-tempo',
+    label: 'Console LCD façon retro',
+    hint: "Transforme l'écran LCD en petit jeu d'adresse piloté au joystick, avec score et bips.",
+    projectId: 'console-lcd',
+  },
+  {
+    id: 'thermo-couleur',
+    label: 'Thermomètre à couleurs',
+    hint: 'Une LED RVB change de couleur selon la température lue par le DHT11 : bleu quand il fait froid, rouge quand il fait chaud.',
+    projectId: 'thermo-appoint',
+  },
+  {
+    id: 'alarme-voisin',
+    label: 'Alarme de porte de chambre',
+    hint: 'Les LED clignotent et le buzzer sonne dès qu’on approche : un avertissement à poser près d’une porte.',
+    projectId: 'gyrophare',
+  },
+  {
+    id: 'phare-servo',
+    label: 'Phare orientable au joystick',
+    hint: 'Le servomoteur fait tourner une petite lampe : un projecteur de bureau qui suit le joystick.',
+    projectId: 'radar',
+  },
+  {
+    id: 'reveil-lumiere',
+    label: 'Réveil en douceur',
+    hint: 'Un fondu de lumière suivi d’une mélodie : la lampe se lève toute seule à l’heure choisie.',
+    projectId: 'veilleuse',
+  },
+  {
+    id: 'boite-secrete',
+    label: 'Boîte secrète à code',
+    hint: 'Une combinaison de boutons ouvre le relais : une serrure électronique simple à bricoler.',
+    projectId: 'minuteur',
+  },
+  {
+    id: 'pc-sous-surveillance',
+    label: 'Ventilo qui montre la température',
+    hint: 'Au-dessus du seuil, le ventilateur tourne et le DHT11 affiche la température sur deux afficheurs.',
+    projectId: 'ventilateur',
+  },
+]
+
+function hasAll(required, owned) {
+  return required.every((id) => owned.has(id))
+}
+
+export function projectById(id) {
+  return projects.find((p) => p.id === id) || null
+}
+
+// Idées proposées sous la barre « Vérifier une idée » (5 au plus, sans doublon, ordre stable) :
+//  1. trois montages réalisables avec les pièces cochées (difficulté variée, le guide actif en dernier) ;
+//  2. une idée originale réalisable avec ces pièces ;
+//  3. un montage presque réalisable (« il ne te manque que … »).
+// Chaque idée : { id, label, hint, kind: 'project' | 'idea', projectId, projectTitle, time, difficulty, action, missing }
+// — kind 'project' : data-action="suggest-idea" ouvre le guide 3D (action 'open') ;
+// — kind 'idea' : data-action="suggest-idea" ouvre la fiche « Aperçu » du montage le plus proche (action 'apercu').
+export function suggestIdeas(owned, { activeGuideId = 'station-meteo', limit = 5 } = {}) {
+  const own = owned instanceof Set ? owned : new Set(Array.isArray(owned) ? owned : [])
+  const max = Math.max(0, Math.min(8, Number.isFinite(limit) ? Math.trunc(limit) : 5))
+  if (!max) return []
+  const out = []
+  const used = new Set()
+  const nameOf = (id) => partsById[id]?.name || id
+
+  const pushProject = (p, missing) => {
+    if (!p || used.has(p.id)) return
+    used.add(p.id)
+    out.push({
+      id: p.id,
+      kind: 'project',
+      label: p.title,
+      hint: `${p.desc} · ${p.difficulty}, ${p.time}`,
+      projectId: p.id,
+      projectTitle: p.title,
+      time: p.time,
+      difficulty: p.difficulty,
+      action: 'open',
+      missing: missing.map(nameOf),
+    })
+  }
+
+  // 1. Montages réalisables.
+  const feasible = projects.filter((p) => hasAll(p.required, own))
+  const active = (p) => p.id === activeGuideId
+  if (feasible.length) {
+    // Un montage de chaque niveau disponible, du plus simple au plus complet, guide actif à part.
+    const byLevel = new Map()
+    for (const p of [...feasible].sort(
+      (a, b) => a.required.length - b.required.length || a.title.localeCompare(b.title),
+    )) {
+      if (active(p)) continue
+      const key = p.difficulty || 'Autre'
+      if (!byLevel.has(key)) byLevel.set(key, p)
+    }
+    const order = { 'Débutant': 0, 'Intermédiaire': 1, 'Avancé': 2 }
+    const picks = [...byLevel.values()].sort(
+      (a, b) => (order[a.difficulty] ?? 9) - (order[b.difficulty] ?? 9) || a.title.localeCompare(b.title),
+    )
+    // Trois montages réalisables quand la place le permet : un par niveau, du plus simple au plus complet.
+    const quotas = max >= 5 ? 3 : max >= 3 ? 2 : 1
+    for (const p of picks) {
+      if (out.length >= quotas) break
+      pushProject(p, [])
+    }
+    // Complète avec les réalisables restants, guides les plus longs d'abord pour varier.
+    for (const p of [...feasible].sort(
+      (a, b) => (a.required.length - b.required.length) || a.title.localeCompare(b.title),
+    )) {
+      if (out.length >= quotas) break
+      pushProject(p, [])
+    }
+  }
+
+  // 2. Une idée originale réalisable (montage proche déjà utilisable avec les pièces cochées).
+  if (out.length < max) {
+    const idea = SUGGESTED_IDEAS.find((it) => {
+      if (used.has(it.projectId)) return false
+      const p = projectById(it.projectId)
+      return p && hasAll(p.required, own)
+    })
+    if (idea) {
+      const p = projectById(idea.projectId)
+      used.add(p.id)
+      out.push({
+        id: `idea-${idea.id}`,
+        kind: 'idea',
+        label: idea.label,
+        hint: idea.hint,
+        projectId: p.id,
+        projectTitle: p.title,
+        time: p.time,
+        difficulty: p.difficulty,
+        action: 'apercu',
+        missing: [],
+      })
+    }
+  }
+
+  // 3. Un montage presque réalisable : le moins de pièces manquantes.
+  if (out.length < max) {
+    const almost = projects
+      .filter((p) => !used.has(p.id) && !hasAll(p.required, own))
+      .map((p) => ({ p, missing: missingParts(p, own) }))
+      .sort((a, b) => {
+        const aActive = a.p.id === activeGuideId ? 1 : 0
+        const bActive = b.p.id === activeGuideId ? 1 : 0
+        return (
+          aActive - bActive ||
+          a.missing.length - b.missing.length ||
+          a.p.required.length - b.p.required.length ||
+          a.p.title.localeCompare(b.p.title)
+        )
+      })[0]
+    if (almost) pushProject(almost.p, almost.missing)
+  }
+
+  return out.slice(0, max)
+}
+
+export function suggestIdea(hint, owned, options) {
+  return suggestIdeas(owned, options).find((it) => it.id === hint) || null
 }

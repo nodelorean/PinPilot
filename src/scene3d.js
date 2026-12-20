@@ -545,6 +545,20 @@ function buildLCD() {
   return g
 }
 
+// Barrette porteuse noire sous la rangée de broches du LCD : elle relie le module à la
+// breadboard (sans elle, l'écran semble flotter au-dessus de la plaque).
+function buildLcdStand() {
+  const g = new THREE.Group()
+  g.position.set(LCD_CENTER.x, 0, LCD_CENTER.z)
+  // De la surface de la breadboard (y = 0,22) au bas des broches (0,47), sous les 16 broches.
+  g.add(mesh(new RoundedBoxGeometry(2.12, 0.25, 0.27, 2, 0.035), MAT.dark, 0.48, 0.345, 0.33))
+  const slotMat = new THREE.MeshStandardMaterial({ color: 0x3a3a40, roughness: 0.5, metalness: 0.1 })
+  for (let n = 1; n <= 16; n++) {
+    g.add(mesh(new THREE.BoxGeometry(0.055, 0.02, 0.08), slotMat, 1.4375 - (n - 1) * 0.1275, 0.475, 0.33))
+  }
+  return g
+}
+
 /* ---------- Modèles 3D réels (GLB) ---------- */
 
 function prepareModel(group, maxAniso) {
@@ -1138,6 +1152,8 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   const hcsr = buildHcsr()
   hcsr.position.set(4.175, 0, 0.34)
   scene.add(hcsr)
+  const lcdStand = buildLcdStand()
+  scene.add(lcdStand)
   const ledResistors = []
   for (const x of [0.3, 1.05, 2.05]) {
     const r = buildResistor()
@@ -1237,6 +1253,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     ['arduino', parts.arduino, stepOf('uno'), [ARDUINO.x, 0, ARDUINO.z], 0],
     ['breadboard', parts.breadboard, stepOf('breadboard'), [BB.x, 0, BB.z], 0],
     ['lcd', parts.lcd, lcdStep, [LCD_CENTER.x, LCD_CENTER.y, LCD_CENTER.z], 0.9],
+    ['lcdStand', lcdStand, lcdStep, [LCD_CENTER.x + 0.48, 0.34, LCD_CENTER.z + 0.33], 0.9],
     ['lcdScreen', lcdScreen, lcdStep, [LCD_CENTER.x, LCD_CENTER.y, LCD_SCREEN_Z], 0.9],
     ['lcdGlass', lcdGlass, lcdStep, [LCD_CENTER.x, LCD_CENTER.y, LCD_SCREEN_Z + 0.006], 0.9],
     ['pot', pot, potStep, [-1.95, 0.12, 0.74], 0.7],
