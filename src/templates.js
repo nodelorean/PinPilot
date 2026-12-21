@@ -64,6 +64,7 @@ const thumbImg = (p, cls, lazy = true) =>
     : ''
 
 function partCardTemplate(p, { owned, selected, index }) {
+  const removeBtn = `<button class="part-card__remove" type="button" data-action="remove-custom-part" data-id="${p.id}" title="Retirer de mon inventaire" aria-label="Retirer ${escapeHtml(p.name)} de mon inventaire">${icons.x}</button>`
   const check = p.bonus
     ? ''
     : `<label class="part-card__check" title="${owned ? 'Retirer de mon inventaire' : 'Ajouter à mon inventaire'}">
@@ -77,7 +78,7 @@ function partCardTemplate(p, { owned, selected, index }) {
         <span class="part-card__name">${p.name}</span>
         <span class="part-card__qty">${p.bonus ? 'Hors kit · 3D' : `× ${p.qty}`}</span>
       </button>
-      ${check}
+      ${p.art === 'custom' ? removeBtn : check}
     </div>`
 }
 
@@ -106,6 +107,7 @@ export function partViewerTemplate(p, { owned, used }) {
         ${used ? `<p class="part-viewer__used">${icons.cube}<span>Utilisée dans le projet vedette</span></p>` : ''}
         <dl class="part-viewer__facts">${facts}</dl>
         ${toggle}
+        ${p.art === 'custom' ? `<button class="btn btn--ghost btn--full part-viewer__remove" type="button" data-action="remove-custom-part" data-id="${p.id}">${icons.x}<span>Retirer ce composant</span></button>` : ''}
       </div>
     </div>`
 }
@@ -313,6 +315,13 @@ function projectCardTemplate(p, view) {
       </article>`
   }
 
+  const totalSteps = guide?.steps?.length || 0
+  const prog = guide ? view.progress?.[p.id] : null
+  const doneSteps = prog?.validated?.size || 0
+  const progStep = Math.min(Math.max(0, totalSteps - 1), prog?.stepIndex || 0)
+  const started = totalSteps > 0 && (doneSteps > 0 || progStep > 0)
+  const progPct = totalSteps ? Math.round(((progStep + 1) / totalSteps) * 100) : 0
+
   const partsHtml = p.required
     .map((id) => {
       const part = view.partsMap[id]
@@ -339,6 +348,14 @@ function projectCardTemplate(p, view) {
       </div>
       <h3>${p.title}</h3>
       <p class="project-card__desc">${p.desc}</p>
+      ${
+        started
+          ? `<div class="project-card__progress">
+        <p class="project-card__progress-label">Étape <strong>${progStep + 1}</strong> / ${totalSteps} <span>· ${doneSteps} validée${doneSteps > 1 ? 's' : ''}</span></p>
+        <div class="project-card__progress-bar" role="progressbar" aria-valuemin="1" aria-valuemax="${totalSteps}" aria-valuenow="${progStep + 1}" aria-label="Progression : étape ${progStep + 1} sur ${totalSteps}"><span style="width:${progPct}%"></span></div>
+      </div>`
+          : ''
+      }
       <ul class="project-card__parts" aria-label="Pièces nécessaires">${partsHtml}</ul>
       <details class="project-card__more">
         <summary>Voir le matériel (${p.required.length} pièces)</summary>
@@ -350,7 +367,7 @@ function projectCardTemplate(p, view) {
           ${
             guide
               ? `<div class="project-card__actions">
-                  ${p.id !== 'station-meteo' ? `<button class="btn btn--ghost btn--sm" type="button" data-action="open-project-apercu" data-project="${p.id}">Aperçu</button>` : ''}
+                  <button class="btn btn--ghost btn--sm" type="button" data-action="open-project-apercu" data-project="${p.id}">Aperçu</button>
                   <button class="btn btn--dark btn--sm" type="button" data-action="open-project-guide" data-project="${p.id}">${icons.steps}<span>Ouvrir le guide 3D</span></button>
                 </div>`
               : '<span class="soon-pill">Guide bientôt</span>'
@@ -685,7 +702,10 @@ export function inventoryTemplate(view) {
                   <p>Coche ou ajoute les pièces que tu as sous la main.</p>
                 </div>
               </div>
-              <span class="count-pill" id="inventory-count">${owned.size} / ${kitCount ?? allParts.length} pièces</span>
+              <div class="panel-heading__actions">
+                <span class="count-pill" id="inventory-count">${owned.size} / ${kitCount ?? allParts.length} pièces</span>
+                <button class="btn btn--ghost btn--sm inventory-clear" type="button" data-action="clear-inventory" title="Décocher toutes les pièces et retirer les composants ajoutés"${owned.size === 0 && !customParts.length ? ' disabled' : ''}>${icons.reset}<span>Tout effacer</span></button>
+              </div>
             </header>
             ${groups}
             <form class="add-part" data-form="add-part">
@@ -778,7 +798,7 @@ export function viewportTemplate(guide) {
             <p>La vue 3D n'est pas disponible sur ce navigateur (WebGL bloqué ou trop lent). Le tableau de câblage reste complet.</p>
           </div>
         </div>
-        <div class="viewport__hint">Glisser : tourner · Molette : zoomer</div>
+        <div class="viewport__hint" title="Raccourcis clavier : ← → changent d’étape, 1–4 changent de caméra, Espace lance le branchement">Glisser : tourner · Molette : zoomer</div>
       </div>
       <div class="viewport__controls">
           <div class="hud-group hud-group--cam">
@@ -814,6 +834,10 @@ export function progressTemplate({ guide, stepIndex, validated }) {
   const pct = Math.round(((stepIndex + 1) / total) * 100)
   const isDone = validated.has(current.id)
   const doneCount = guide.steps.filter((s) => validated.has(s.id)).length
+  const started = doneCount > 0 || stepIndex > 0
+  const resetBtn = started
+    ? `<button class="progress-card__reset" type="button" data-action="reset-progress" title="Remettre la progression de ce guide à zéro">${icons.reset}<span>Réinitialiser</span></button>`
+    : ''
 
   const dots = guide.steps
     .map((s, i) => {
@@ -835,6 +859,7 @@ export function progressTemplate({ guide, stepIndex, validated }) {
             <span class="progress-card__stats">
               <span class="progress-card__done" title="Étapes validées dans ce guide">${icons.check}<span>${doneCount} étape${doneCount > 1 ? 's' : ''} validée${doneCount > 1 ? 's' : ''}</span></span>
               <span class="progress-card__pct">${pct} %</span>
+              ${resetBtn}
             </span>
           </div>
           <div class="progress-card__bar" role="progressbar" aria-valuemin="1" aria-valuemax="${total}" aria-valuenow="${stepIndex + 1}" aria-label="Étape ${stepIndex + 1} sur ${total}">

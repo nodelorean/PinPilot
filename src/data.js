@@ -646,10 +646,10 @@ export const project = {
       hud: 'Écran : alimentation',
       title: 'Alimenter l’écran : VSS → rail − et VDD → rail +',
       intro:
-        "Deux fils alimentent l'écran. Fil noir : de la broche 1 (VSS) de l'écran au rail − du haut (ligne bleue), colonne 15. Fil rouge : de la broche 2 (VDD) au rail + du haut (ligne rouge), colonne 14. Les deux fils passent sous l'écran.",
+        "Deux fils alimentent l'écran. Fil noir : de la broche 1 (VSS) de l'écran au rail − du haut (ligne bleue), colonne 16 : il contourne le bord droit de l'écran. Fil rouge : de la broche 2 (VDD) au rail + du haut (ligne rouge), colonne 14. Les deux fils passent derrière l'écran.",
       parts: [{ id: 'wires-mm', qty: 2 }],
       wires: [
-        { from: 'LCD · broche 1 (VSS)', to: 'Rail − du haut (ligne bleue) · colonne 15', color: 'black' },
+        { from: 'LCD · broche 1 (VSS)', to: 'Rail − du haut (ligne bleue) · colonne 16', color: 'black' },
         { from: 'LCD · broche 2 (VDD)', to: 'Rail + du haut (ligne rouge) · colonne 14', color: 'red' },
       ],
       checks: [

@@ -3695,4 +3695,417 @@ html.low-power[data-theme="dark"] .idea-chip:hover {
   transform: none;
 }
 
+/* ---------- Quick wins UX : retrait d'un composant, progression, réinitialisation ---------- */
+
+html[data-theme="dark"] .part-card__remove {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  background: rgba(8, 12, 11, 0.7);
+  color: #a3a3aa;
+}
+
+html[data-theme="dark"] .part-card__remove:hover {
+  border-color: rgba(232, 122, 62, 0.5);
+  background: rgba(232, 122, 62, 0.16);
+  color: #ffb184;
+}
+
+html[data-theme="dark"] .part-viewer__remove {
+  color: #a3a3aa;
+}
+
+html[data-theme="dark"] .part-viewer__remove:hover:not(:disabled) {
+  border-color: rgba(232, 122, 62, 0.45);
+  color: #ffb184;
+}
+
+html[data-theme="dark"] .inventory-clear {
+  color: #a3a3aa;
+}
+
+html[data-theme="dark"] .inventory-clear:hover:not(:disabled) {
+  border-color: rgba(232, 122, 62, 0.45);
+  color: #ffb184;
+}
+
+html[data-theme="dark"] .project-card__progress {
+  padding: 10px 12px;
+  border: 1px solid rgba(232, 122, 62, 0.2);
+  border-radius: 14px;
+  background: rgba(8, 12, 11, 0.42);
+}
+
+html[data-theme="dark"] .project-card__progress-label {
+  color: #8e8e93;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.06em;
+}
+
+html[data-theme="dark"] .project-card__progress-label strong {
+  color: #f5f5f7;
+  font-weight: 600;
+}
+
+html[data-theme="dark"] .project-card__progress-label span {
+  color: #9fe4c6;
+}
+
+html[data-theme="dark"] .project-card__progress-bar {
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+html[data-theme="dark"] .project-card__progress-bar span {
+  background: linear-gradient(90deg, #cf6429 0%, #e87a3e 55%, #ffb184 100%);
+  box-shadow: 0 0 12px rgba(232, 122, 62, 0.45);
+}
+
+html[data-theme="dark"] .progress-card__reset {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #a3a3aa;
+  transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+}
+
+html[data-theme="dark"] .progress-card__reset:hover {
+  border-color: rgba(232, 122, 62, 0.45);
+  background: rgba(232, 122, 62, 0.1);
+  color: #ffb184;
+}
+
+/* ==========================================================================
+   Scène 3D « papier clair » — guides et aperçu 3D (planche de carnet)
+   La vitre 3D passe en papier blanc cassé quadrillé, comme une planche
+   d'illustration : les câbles et les pièces gardent leurs couleurs vives.
+   Le HUD, les boutons et les étiquettes sont en papier et encre ; le reste
+   de l'application reste en atelier de nuit.
+   ========================================================================== */
+
+html[data-theme="dark"] .viewport-panel {
+  border: 1px solid rgba(28, 37, 48, 0.16);
+  background: linear-gradient(170deg, #f9f5ed 0%, #f0eadf 100%);
+  box-shadow:
+    0 42px 80px -46px rgba(0, 0, 0, 0.9),
+    0 0 0 1px rgba(255, 255, 255, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+html[data-theme="dark"] .viewport {
+  border: 1px solid rgba(28, 37, 48, 0.12);
+  border-radius: 18px;
+  background: #f4efe5;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+html[data-theme="dark"] .viewport::after {
+  background: radial-gradient(112% 88% at 50% 42%, rgba(30, 40, 50, 0) 66%, rgba(30, 40, 50, 0.06) 100%);
+}
+
+/* — Carte d'étape : papier et encre — */
+html[data-theme="dark"] .viewport__hud {
+  border: 1px solid rgba(28, 37, 48, 0.16);
+  border-radius: 16px;
+  background:
+    radial-gradient(120% 96% at 0% 0%, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0) 55%),
+    linear-gradient(165deg, rgba(255, 253, 248, 0.95) 0%, rgba(248, 243, 233, 0.92) 100%);
+  -webkit-backdrop-filter: blur(10px) saturate(1.15);
+  backdrop-filter: blur(10px) saturate(1.15);
+  box-shadow:
+    0 20px 36px -24px rgba(45, 36, 22, 0.55),
+    0 2px 6px -2px rgba(45, 36, 22, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  color: #1c2530;
+}
+
+html[data-theme="dark"] .hud-dash {
+  width: 16px;
+  height: 3px;
+  border-radius: 2px;
+  background: #e87a3e;
+  box-shadow: none;
+}
+
+html[data-theme="dark"] .hud-title {
+  color: #17212c;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+html[data-theme="dark"] .hud-sub {
+  color: #7c8691;
+  font-size: 0.58rem;
+  letter-spacing: 0.11em;
+}
+
+html[data-theme="dark"] .hud-steprow {
+  border-top-color: rgba(28, 37, 48, 0.12);
+  box-shadow: none;
+}
+
+html[data-theme="dark"] .hud-kicker {
+  color: #6b7580;
+  font-weight: 600;
+}
+
+html[data-theme="dark"] .hud-step {
+  color: #d9682c;
+  text-shadow: none;
+}
+
+html[data-theme="dark"] .hud-total {
+  color: #8a929c;
+}
+
+html[data-theme="dark"] .hud-legend {
+  color: #26313c;
+  font-weight: 600;
+  letter-spacing: 0.005em;
+}
+
+html[data-theme="dark"] .hud-legend::before {
+  background: #e87a3e;
+}
+
+/* — Boutons du HUD : pastilles papier, action en orange — */
+html[data-theme="dark"] .hud-btn {
+  border: 1px solid rgba(28, 37, 48, 0.18);
+  background: rgba(255, 253, 248, 0.94);
+  color: #22303c;
+  font-weight: 600;
+  box-shadow:
+    0 8px 18px -12px rgba(45, 36, 22, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+html[data-theme="dark"] .hud-btn:hover:not(:disabled) {
+  border-color: rgba(28, 37, 48, 0.4);
+  background: #fffdf8;
+  color: #131c25;
+}
+
+html[data-theme="dark"] .hud-btn--play {
+  border: 1px solid rgba(175, 76, 28, 0.55);
+  background: linear-gradient(180deg, #f7a065 0%, #ea7f43 52%, #db6c2e 100%);
+  color: #221007;
+  font-weight: 700;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 10px 22px -12px rgba(175, 76, 28, 0.75);
+}
+
+html[data-theme="dark"] .hud-btn--play:hover:not(:disabled),
+html[data-theme="dark"] .hud-btn--play.is-playing {
+  background: linear-gradient(180deg, #ffb07b 0%, #f08b4c 50%, #e17432 100%);
+  color: #221007;
+}
+
+/* Puce désactivée survolée (mode secours) : le texte reste encre sur papier. */
+html[data-theme="dark"] .hud-chip:disabled:hover {
+  border-color: rgba(28, 37, 48, 0.16);
+  background: rgba(255, 253, 248, 0.72);
+  color: #3a4652;
+}
+
+html[data-theme="dark"] .hud-btn--play.is-playing {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 0 0 3px rgba(232, 122, 62, 0.25),
+    0 10px 22px -12px rgba(175, 76, 28, 0.75);
+}
+
+html[data-theme="dark"] .viewport__hint {
+  border: 1px solid rgba(28, 37, 48, 0.14);
+  background: rgba(255, 253, 248, 0.86);
+  color: #5d6772;
+  box-shadow: 0 8px 18px -12px rgba(45, 36, 22, 0.45);
+  -webkit-backdrop-filter: blur(8px) saturate(1.1);
+  backdrop-filter: blur(8px) saturate(1.1);
+}
+
+/* — Platine de commandes sous la vitre : papier, encre et orange — */
+html[data-theme="dark"] .viewport__controls {
+  border: 0;
+  border-top: 1px solid rgba(28, 37, 48, 0.1);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html[data-theme="dark"] .viewport__controls .hud-group + .hud-group {
+  border-top: 0;
+}
+
+html[data-theme="dark"] .hud-label {
+  color: #6b7580;
+  font-weight: 600;
+}
+
+/* Rail des puces : gris papier très clair au lieu du rail encre du thème sombre. */
+html[data-theme="dark"] .hud-row {
+  background: rgba(28, 37, 48, 0.065);
+  box-shadow: inset 0 1px 2px rgba(28, 37, 48, 0.08);
+}
+
+html[data-theme="dark"] .hud-chip,
+html[data-theme="dark"] .viewport__controls .hud-chip:not(.is-active) {
+  border: 1px solid rgba(28, 37, 48, 0.16);
+  background: rgba(255, 253, 248, 0.72);
+  color: #3a4652;
+  font-weight: 600;
+}
+
+html[data-theme="dark"] .hud-chip:hover:not(:disabled),
+html[data-theme="dark"] .viewport__controls .hud-chip:not(.is-active):hover:not(:disabled) {
+  border-color: rgba(28, 37, 48, 0.38);
+  background: #fffdf8;
+  color: #17212b;
+}
+
+html[data-theme="dark"] .hud-chip.is-active,
+html[data-theme="dark"] .hud-chip.is-active:hover {
+  border-color: rgba(175, 76, 28, 0.5);
+  background: linear-gradient(180deg, #f59b64, #e87a3e);
+  color: #221007;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    0 6px 14px -8px rgba(175, 76, 28, 0.6);
+}
+
+/* — Étiquettes du montage : pastille blanche bordée encre, ligne pointillée, point turquoise — */
+html[data-theme="dark"] .cad-callout__label {
+  padding: 5px 9px;
+  border: 1px solid #1c2530;
+  border-radius: 6px;
+  background: #fffdf8;
+  color: #1c2530;
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  box-shadow: 2px 2px 0 rgba(28, 37, 48, 0.16);
+}
+
+html[data-theme="dark"] .cad-callout__line {
+  width: 1.5px;
+  height: 18px;
+  background: repeating-linear-gradient(180deg, rgba(28, 37, 48, 0.85) 0 3px, rgba(28, 37, 48, 0) 3px 6px);
+}
+
+html[data-theme="dark"] .cad-callout__dot {
+  width: 9px;
+  height: 9px;
+  border: 2px solid #1c2530;
+  background: #fffdf8;
+  box-shadow: 0 0 0 1.5px #1c2530;
+}
+
+/* — Aperçu 3D (modale) : la vitre devient papier, le cadre reste sombre — */
+html[data-theme="dark"] .viz-viewport {
+  border-radius: 18px;
+  background: #f4efe5;
+  box-shadow:
+    inset 0 0 0 1px rgba(28, 37, 48, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+html[data-theme="dark"] .viz-viewport::before {
+  background: none;
+  box-shadow: none;
+}
+
+html[data-theme="dark"] .viz-viewport::after {
+  background: radial-gradient(112% 88% at 50% 42%, rgba(30, 40, 50, 0) 66%, rgba(30, 40, 50, 0.06) 100%);
+}
+
+html[data-theme="dark"] .viz-badge {
+  border: 1px solid rgba(28, 37, 48, 0.16);
+  background: rgba(255, 253, 248, 0.92);
+  color: #26313c;
+  box-shadow: 0 8px 18px -12px rgba(45, 36, 22, 0.5);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+html[data-theme="dark"] .viz-badge__led {
+  background: #e87a3e;
+  box-shadow: 0 0 0 3px rgba(232, 122, 62, 0.18);
+}
+
+html[data-theme="dark"] .viz-hint {
+  border: 1px solid rgba(28, 37, 48, 0.14);
+  background: rgba(255, 253, 248, 0.9);
+  color: #5d6772;
+  box-shadow: 0 8px 18px -12px rgba(45, 36, 22, 0.45);
+}
+
+/* — Rendu logiciel : mêmes surfaces papier, sans flou ni dégradé coûteux — */
+html.low-power[data-theme="dark"] .viewport-panel {
+  background: linear-gradient(170deg, #f9f5ed 0%, #f0eadf 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+html.low-power[data-theme="dark"] .viewport__hud {
+  background: #fbf8f1;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+html.low-power[data-theme="dark"] .viewport__controls {
+  background: transparent;
+  box-shadow: none;
+}
+
+html.low-power[data-theme="dark"] .hud-btn:not(.hud-btn--play) {
+  background: #fffdf8;
+  box-shadow: none;
+}
+
+/* Sans accélération, l'action principale garde un aplat orange (pas de dégradé). */
+html.low-power[data-theme="dark"] .hud-btn--play {
+  background: #ea7f43;
+}
+
+/* — Écrans étroits : les puces Caméra reviennent à la ligne au lieu de chevaucher le zoom — */
+@media (max-width: 560px) {
+  html[data-theme="dark"] .viewport__controls .hud-chip {
+    padding: 7px 8px;
+    font-size: 0.62rem;
+  }
+
+  html[data-theme="dark"] .hud-group:not(.hud-group--zoom) .hud-row {
+    flex-wrap: wrap;
+  }
+}
+
+/* — États secondaires de la vitre papier : action désactivée, chargement, secours — */
+html[data-theme="dark"] .viewport__actions .hud-btn:disabled {
+  border-color: rgba(28, 37, 48, 0.12);
+  background: rgba(28, 37, 48, 0.07);
+  color: #77828d;
+  box-shadow: none;
+}
+
+html[data-theme="dark"] .viewport__fallback p {
+  color: #4f5a66;
+}
+
+html[data-theme="dark"] .viz-loader {
+  background: radial-gradient(circle at 50% 42%, rgba(255, 253, 248, 0.9), rgba(244, 239, 229, 0.94));
+  color: #26313c;
+}
+
+html[data-theme="dark"] .viz-loader__spin {
+  border-color: rgba(28, 37, 48, 0.16);
+  border-top-color: #e87a3e;
+}
+
+html[data-theme="dark"] .viz-fallback {
+  background: #f4efe5;
+}
+
+html[data-theme="dark"] .viz-fallback p {
+  color: #4f5a66;
+}
+
 /* CSS-END */

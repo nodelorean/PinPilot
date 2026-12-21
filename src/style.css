@@ -1315,6 +1315,58 @@ svg {
   outline-offset: 2px;
 }
 
+.panel-heading__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.part-card__remove {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease, transform 0.2s ease;
+}
+
+.part-card__remove svg {
+  width: 12px;
+  height: 12px;
+}
+
+.part-card__remove:hover {
+  color: #fff;
+  border-color: #b23b2a;
+  background: #b23b2a;
+  transform: scale(1.06);
+}
+
+.part-card__remove:focus-visible {
+  outline: 2px solid var(--copper);
+  outline-offset: 2px;
+}
+
+.part-viewer__remove {
+  margin-top: 8px;
+  color: var(--muted);
+}
+
+.part-viewer__remove:hover:not(:disabled) {
+  color: #b23b2a;
+  border-color: rgba(178, 59, 42, 0.45);
+}
+
 .add-part {
   display: flex;
   gap: 8px;
@@ -1753,6 +1805,44 @@ svg {
   font-size: 0.83rem;
   line-height: 1.55;
   color: var(--muted);
+}
+
+.project-card__progress {
+  display: grid;
+  gap: 6px;
+}
+
+.project-card__progress-label {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+.project-card__progress-label strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.project-card__progress-label span {
+  color: var(--green-dark);
+  font-weight: 600;
+}
+
+.project-card__progress-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--line-soft);
+  overflow: hidden;
+}
+
+.project-card__progress-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--copper-dark), var(--copper) 62%, #e08a45);
+  transition: width 0.5s var(--ease);
 }
 
 .project-card__parts {
@@ -2937,6 +3027,39 @@ svg {
   border-radius: inherit;
   background: linear-gradient(90deg, var(--copper-dark), var(--copper) 62%, #e08a45);
   transition: width 0.5s var(--ease);
+}
+
+.progress-card__reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+}
+
+.progress-card__reset svg {
+  width: 11px;
+  height: 11px;
+}
+
+.progress-card__reset:hover {
+  color: var(--copper-dark);
+  border-color: var(--copper);
+}
+
+.progress-card__reset:focus-visible {
+  outline: 2px solid var(--copper);
+  outline-offset: 2px;
 }
 
 .progress-card__controls {

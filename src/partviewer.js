@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { buildPart } from './parts3d.js'
+import { disposeLocal } from './parts3d-common.js'
 import { loadModel, normalizeModel } from './modelcache.js'
 import { createStudioEnvironment, MODEL_ENV_INTENSITY, ENV_INTENSITY } from './env-hdri.js'
 import { isSoftwareRenderer } from './gpu-warmup.js'
@@ -170,11 +171,7 @@ export async function buildDisplayPart(part, maxAniso = 8) {
     const mats = Array.isArray(o.material) ? o.material : [o.material]
     for (const m of mats) {
       if (!m) continue
-      if (isReal) {
-        // Matériaux créés pour ce chargement : libérables quand la pièce est démontée.
-        if (m.userData) m.userData.local = true
-        if ('envMapIntensity' in m) m.envMapIntensity = MODEL_ENV_INTENSITY
-      }
+      if (isReal && 'envMapIntensity' in m) m.envMapIntensity = MODEL_ENV_INTENSITY
       for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
         const t = m[k]
         if (t && 'anisotropy' in t) t.anisotropy = maxAniso
@@ -182,26 +179,6 @@ export async function buildDisplayPart(part, maxAniso = 8) {
     }
   })
   return group
-}
-
-// Libère la mémoire GPU d'une pièce démontée : géométries et matériaux locaux (GLB) uniquement.
-// Les géométries, matériaux et textures partagés (userData.shared, caches de parts3d-common)
-// sont conservés pour les autres scènes et les vignettes.
-function disposePart(root) {
-  if (!root) return
-  root.traverse((o) => {
-    if (!o.isMesh) return
-    if (!o.geometry?.userData?.shared) o.geometry?.dispose?.()
-    if (o.isInstancedMesh) o.dispose?.()
-    const mats = Array.isArray(o.material) ? o.material : [o.material]
-    for (const m of mats) {
-      if (!m || !m.userData?.local) continue
-      for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
-        if (m[k] && !m[k].userData?.shared) m[k].dispose?.()
-      }
-      m.dispose?.()
-    }
-  })
 }
 
 // Ombre de contact douce (halo sombre) sous la pièce, en plus de l'ombre portée.
@@ -391,13 +368,13 @@ export async function createPartViewer() {
     const group = await buildDisplayPart(part, maxAniso)
     if (disposed || my !== token || !group) {
       // Pièce devenue obsolète pendant le chargement (double-clic rapide) : on libère ses ressources.
-      if (group) disposePart(group)
+      if (group) disposeLocal(group)
       return
     }
     if (software) simplifyMaterials(group, THREE, { lambert: true })
     if (current) {
       scene.remove(current)
-      disposePart(current)
+      disposeLocal(current)
     }
     current = normalizePart(group, scene)
     scene.add(current)
@@ -434,7 +411,7 @@ export async function createPartViewer() {
     controls.dispose()
     if (current) {
       scene.remove(current)
-      disposePart(current)
+      disposeLocal(current)
       current = null
     }
     scene.userData.env?.dispose()

@@ -7,17 +7,19 @@ import { rng } from './parts3d-common.js'
 
 export const TABLE_PALETTE = {
   light: {
-    base: '#e9dfcb',
-    mottleWarm: 'rgba(198, 166, 118, 0.12)',
-    mottleDark: 'rgba(112, 88, 58, 0.1)',
-    fibreLight: 'rgba(255, 252, 244, 0.07)',
-    fibreDark: 'rgba(92, 70, 44, 0.065)',
-    fine: 'rgba(108, 88, 62, 0.12)',
-    major: 'rgba(104, 84, 58, 0.25)',
-    mark: 'rgba(194, 83, 42, 0.52)',
-    speckLight: 0.04,
-    speckDark: 0.045,
-    speckDarkRgb: '88,68,44',
+    // Papier crème chaud façon planche technique : base unie (#f4efe6, identique au fond de scène),
+    // trame beige-gris fine et régulière, repères cuivre très discrets.
+    base: '#f4efe6',
+    mottleWarm: 'rgba(214, 186, 142, 0.025)',
+    mottleDark: 'rgba(112, 92, 62, 0.015)',
+    fibreLight: 'rgba(255, 255, 250, 0.03)',
+    fibreDark: 'rgba(96, 78, 52, 0.014)',
+    fine: 'rgba(116, 100, 78, 0.11)',
+    major: 'rgba(116, 100, 78, 0.19)',
+    mark: 'rgba(190, 92, 48, 0.16)',
+    speckLight: 0.01,
+    speckDark: 0.01,
+    speckDarkRgb: '96,78,54',
   },
   dark: {
     base: '#13201a',
