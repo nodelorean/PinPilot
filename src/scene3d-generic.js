@@ -11,7 +11,9 @@ import { warmUpGpu } from './gpu-warmup.js'
 import { takeWarmRenderer, createRendererWithFallback, noteSceneStart, scheduleReplenish, getRendererCaps } from './warm-renderer.js'
 import { applyLowPowerRenderer, simplifyMaterials, isLowPower } from './low-power.js'
 import { buildPart } from './parts3d.js'
-import { rng } from './parts3d-common.js'
+import { rng, sharedTex, disposeLocal } from './parts3d-common.js'
+import { createOrbitZoom } from './orbit-zoom.js'
+import { applyToonLook, toonGradient, PAPER } from './iso-style.js'
 import { tableTexture, tableTextureDark } from './table-texture.js'
 import { wireEndGeometry } from './wire-geo.js'
 import { createSceneQuality } from './scene-quality.js'
@@ -21,6 +23,23 @@ const BB = { x: 1.4, z: 0.2 }
 const WIRE_HEX = { red: 0xe23b2e, black: 0x26262b, yellow: 0xf5c21e, orange: 0xf08a24, blue: 0x2c74d6, green: 0x2f9e4f, white: 0xfbf7ee }
 const FOV = 34
 const BASE_ASPECT = 1.6
+// Caméra orthographique reculée le long de sa direction de visée : en projection parallèle, la
+// distance ne change pas l'image des objets, mais elle garde tout le cadre au-dessus du tapis
+// (sinon le bas du cadre passe sous le plan et laisse apparaître le fond papier uni).
+const ORTHO_CAM_DIST = 110
+// Grand tapis : la grille couvre tout le cadre, même dézoomé ou à angle rasant.
+const TABLE_W = 300
+const TABLE_H = 300
+// Brouillard calé sur la cible : même fondu vers le papier qu'avec l'ancienne caméra proche.
+const FOG_NEAR = ORTHO_CAM_DIST + 8
+const FOG_FAR = ORTHO_CAM_DIST + 30
+
+// Place la caméra orthographique à distance fixe de sa cible, sur la direction pos → target.
+function orthoPos(pos, target) {
+  const p = Array.isArray(pos) ? new THREE.Vector3(...pos) : pos.clone()
+  const t = Array.isArray(target) ? new THREE.Vector3(...target) : target
+  return p.sub(t).setLength(ORTHO_CAM_DIST).add(t)
+}
 
 // Appelé pendant un temps mort : les modèles et le HDRI sont déjà en cache à l'ouverture d'un guide.
 export function preloadScene() {
@@ -49,19 +68,6 @@ function canvasTexture(width, height, draw) {
   draw(canvas.getContext('2d'), width, height)
   const tex = new THREE.CanvasTexture(canvas)
   tex.colorSpace = THREE.SRGBColorSpace
-  return tex
-}
-
-// Textures dessinées : générées une seule fois, puis réutilisées par les scènes suivantes.
-const SHARED_TEXTURES = new Map()
-const SHARED_TEXTURE_SET = new Set()
-function sharedTexture(key, make) {
-  let tex = SHARED_TEXTURES.get(key)
-  if (!tex) {
-    tex = make()
-    SHARED_TEXTURES.set(key, tex)
-    SHARED_TEXTURE_SET.add(tex)
-  }
   return tex
 }
 
@@ -154,29 +160,6 @@ function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch])
 }
 
-// Libère un modèle GLB arrivé après la fermeture de la scène (course au démontage).
-function disposeModel(model) {
-  model.traverse((o) => {
-    if (!o.isMesh) return
-    o.geometry?.dispose?.()
-    const mats = Array.isArray(o.material) ? o.material : [o.material]
-    for (const m of mats) {
-      if (!m) continue
-      for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) m[k]?.dispose?.()
-      m.dispose?.()
-    }
-  })
-}
-
-// Matériaux des modèles GLB (créés à chaque chargement) : libérables à la fermeture de la scène.
-function markLocalMaterials(group) {
-  group.traverse((o) => {
-    if (!o.isMesh) return
-    const mats = Array.isArray(o.material) ? o.material : [o.material]
-    for (const m of mats) if (m && m.userData) m.userData.local = true
-  })
-}
-
 function prepareModel(root, maxAniso) {
   root.traverse((o) => {
     if (!o.isMesh) return
@@ -202,7 +185,8 @@ const mesh = (geo, material, x = 0, y = 0, z = 0) => {
   return m
 }
 
-// Vues de caméra calculées à partir de l'emprise du montage.
+// Vues de caméra calculées à partir de l'emprise du montage (caméra orthographique isométrique).
+// `half` = demi-hauteur visible au rapport de référence pour que tout le montage tienne dans le cadre.
 function computeViews(bounds) {
   const min = new THREE.Vector3(...bounds.min)
   const max = new THREE.Vector3(...bounds.max)
@@ -211,42 +195,43 @@ function computeViews(bounds) {
   for (let i = 0; i < 8; i++) {
     corners.push(new THREE.Vector3(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z))
   }
-  const vTan = Math.tan(THREE.MathUtils.degToRad(FOV / 2))
-  const hTan = vTan * BASE_ASPECT
   const UP = new THREE.Vector3(0, 1, 0)
   const fit = (dirArr) => {
     const dir = new THREE.Vector3(...dirArr).normalize()
     const right = new THREE.Vector3().crossVectors(UP, dir).normalize()
     const up = new THREE.Vector3().crossVectors(dir, right).normalize()
-    let dist = 0
+    let half = 0
     const v = new THREE.Vector3()
     for (const c of corners) {
       v.copy(c).sub(center)
       const x = Math.abs(v.dot(right))
       const y = Math.abs(v.dot(up))
-      const z = v.dot(dir)
-      dist = Math.max(dist, z + x / hTan, z + y / vTan)
+      half = Math.max(half, y, x / BASE_ASPECT)
     }
-    dist *= 1.07
-    const pos = center.clone().addScaledVector(dir, dist)
-    return { pos: [pos.x, pos.y, pos.z], target: [center.x, center.y, center.z] }
+    half = half * 1.04 + 0.15
+    const pos = center.clone().addScaledVector(dir, 18)
+    return { pos: [pos.x, pos.y, pos.z], target: [center.x, center.y, center.z], half }
   }
   return {
-    hero: fit([0.38, 0.56, 1]),
+    // 3/4 classique, dessus, côté, et isométrique vrai (azimut 45°, élévation 35,26°).
+    hero: fit([0.42, 0.62, 1]),
     top: fit([0, 1, 0.12]),
     side: fit([-1, 0.42, 0.18]),
-    iso: fit([0.65, 0.72, 0.65]),
+    iso: fit([1, 1, 1]),
   }
 }
 
+// Scène « papier clair » : les guides 3D gardent un fond papier lumineux (comme une planche de
+// carnet quadrillée), même quand l'interface est en thème sombre.
 function themeIsDark() {
-  return typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'dark'
+  return false
 }
 
-// Fond de scène et tapis de travail selon le thème clair / sombre (atelier de nuit).
-const THEME_BG = { light: 0xefebe4, dark: 0x0b1411 }
+// Fond de scène et tapis de travail : papier crème chaud (#f4efe6).
+const THEME_BG = { light: PAPER, dark: 0x0b1411 }
+// Éclairage « planche technique » : toon à paliers, lumière douce, pas de reflets.
 const THEME_LIGHTS = {
-  light: { hemi: 0.56, key: 2.42, fill: 0.45, rim: 0.55, rimColor: 0xdfe9ff, env: 0.82, exposure: 1.03 },
+  light: { hemi: 0.95, key: 1.25, fill: 0.34, rim: 0.0, rimColor: 0xf2f6ff, env: 0.2, exposure: 1.0 },
   dark: { hemi: 0.44, key: 2.15, fill: 0.3, rim: 0.85, rimColor: 0xbfe0ff, env: 0.62, exposure: 0.96 },
 }
 
@@ -312,8 +297,8 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     renderer.shadowMap.type = THREE.PCFShadowMap
     renderer.shadowMap.autoUpdate = false
   }
-  renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.06
+  renderer.toneMapping = THREE.NoToneMapping
+  renderer.toneMappingExposure = 1.0
   renderer.domElement.setAttribute('aria-hidden', 'true')
   renderer.domElement.style.width = '100%'
   renderer.domElement.style.height = '100%'
@@ -327,13 +312,27 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
   const scene = new THREE.Scene()
   const startDark = themeIsDark()
   scene.background = new THREE.Color(startDark ? THEME_BG.dark : THEME_BG.light)
-  scene.fog = new THREE.Fog(startDark ? THEME_BG.dark : THEME_BG.light, 26, 48)
+  scene.fog = new THREE.Fog(startDark ? THEME_BG.dark : THEME_BG.light, FOG_NEAR, FOG_FAR)
 
   const VIEWS = computeViews(plan.bounds)
   const radius = 0.5 * Math.hypot(plan.bounds.max[0] - plan.bounds.min[0], plan.bounds.max[1] - plan.bounds.min[1], plan.bounds.max[2] - plan.bounds.min[2])
 
-  const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 140)
-  camera.position.set(...VIEWS.hero.pos)
+  // Caméra orthographique en vue isométrique : lignes parallèles, proportions constantes.
+  let viewW = 0
+  let viewH = 0
+  let orthoHalf = VIEWS.hero.half
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400)
+  camera.position.copy(orthoPos(VIEWS.hero.pos, VIEWS.hero.target))
+  // Cadre orthographique : demi-hauteur `orthoHalf` au rapport de référence, élargi sur écrans étroits.
+  const applyOrtho = () => {
+    const a = viewW && viewH ? viewW / viewH : BASE_ASPECT
+    const h = orthoHalf * (a >= BASE_ASPECT ? 1 : BASE_ASPECT / a)
+    camera.left = -h * a
+    camera.right = h * a
+    camera.top = h
+    camera.bottom = -h
+    camera.updateProjectionMatrix()
+  }
 
   const maxAniso = Math.min(software ? 1 : 8, caps.maxAniso)
 
@@ -341,10 +340,11 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
   controls.enableDamping = true
   controls.dampingFactor = 0.08
   controls.enablePan = false
-  controls.minDistance = Math.max(1.8, Math.min(4, radius * 0.35))
-  controls.maxDistance = Math.max(32, radius * 5.5)
+  controls.minZoom = 0.5
+  controls.maxZoom = 9
   controls.minPolarAngle = 0.12
-  controls.maxPolarAngle = Math.PI * 0.49
+  // Angle rasant limité : le tapis couvre toujours le bas du cadre.
+  controls.maxPolarAngle = Math.PI * 0.42
   controls.rotateSpeed = 0.8
   controls.zoomSpeed = 0.9
   controls.autoRotateSpeed = 1.35
@@ -358,7 +358,8 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
   // Environnement PBR : HDRI déjà décodé (préchargé) → conversion directe, sans repli coûteux.
   // HDRI déjà décodé (préchargé) → conversion directe. En rendu logiciel, aucun PMREM :
   // les lumières directes sont renforcées à la place.
-  env = createStudioEnvironment(renderer, scene, { intensity: ENV_INTENSITY.guide, skip: software })
+  // Style toon : aucun matériau n'utilise l'environnement PBR → ni HDRI ni PMREM à préparer.
+  env = createStudioEnvironment(renderer, scene, { intensity: ENV_INTENSITY.guide, skip: true })
   const hemi = new THREE.HemisphereLight(0xfff6e8, 0x9a8a76, 0.62)
   scene.add(hemi)
   const key = new THREE.DirectionalLight(0xfff0dc, 2.5)
@@ -387,17 +388,25 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
   if (cancelled()) return abortPartial()
 
   // Tapis de travail : version papier claire et version nuit quadrillée, prêtes toutes les deux.
-  const tableTexLight = sharedTexture('table', tableTexture)
-  const tableTexDark = sharedTexture('table-dark', tableTextureDark)
-  tableTexLight.anisotropy = maxAniso
-  tableTexDark.anisotropy = maxAniso
+  const tableTexLight = sharedTex('table', tableTexture)
+  const tableTexDark = sharedTex('table-dark', tableTextureDark)
+  // Filtrage anisotrope poussé : la grille reste lisible à angle rasant et en dézoom max.
+  const tableAniso = Math.min(software ? 1 : 16, caps.maxAniso)
+  tableTexLight.anisotropy = tableAniso
+  tableTexDark.anisotropy = tableAniso
   let tableMat = new THREE.MeshStandardMaterial({ map: startDark ? tableTexDark : tableTexLight, roughness: 0.9, metalness: 0.02, color: 0xffffff })
-  tableMat.userData.local = true
-  const table = new THREE.Mesh(new THREE.PlaneGeometry(48, 32), tableMat)
+  const tableGeo = new THREE.PlaneGeometry(TABLE_W, TABLE_H)
+  // La texture du tapis est calée sur 48 × 32 (repeat 11 × 7,5) : on étire les UV dans la même
+  // proportion pour garder le pas de grille d'origine sur ce grand tapis.
+  const tableUv = tableGeo.attributes.uv
+  for (let i = 0; i < tableUv.count; i++) tableUv.setXY(i, tableUv.getX(i) * (TABLE_W / 48), tableUv.getY(i) * (TABLE_H / 32))
+  tableUv.needsUpdate = true
+  const table = new THREE.Mesh(tableGeo, tableMat)
   table.rotation.x = -Math.PI / 2
   table.position.y = -0.004
   table.receiveShadow = true
   table.userData.noWireframe = true
+  table.userData.noInk = true
   scene.add(table)
 
   if (cancelled()) return abortPartial()
@@ -449,7 +458,6 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     const pcbMat = new THREE.MeshStandardMaterial({ color: 0x1c6e50, roughness: 0.5, metalness: 0.05 })
     const bezelMat = new THREE.MeshStandardMaterial({ color: 0x141d28, roughness: 0.42 })
     const goldMat = new THREE.MeshStandardMaterial({ color: 0xd9b36a, metalness: 0.9, roughness: 0.3 })
-    for (const m of [pcbMat, bezelMat, goldMat]) m.userData.local = true
     lcdModule.add(new THREE.Mesh(new THREE.BoxGeometry(4.0, 1.8, 0.6), pcbMat))
     const lcdBezel = new THREE.Mesh(new THREE.BoxGeometry(3.5, 1.22, 0.05), bezelMat)
     lcdBezel.position.set(0, 0.02, 0.31)
@@ -461,16 +469,8 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     }
     lcdGroup.add(lcdModule)
     const screenTex = lcdTexture(plan.lcd.lines)
-    const screenMat = new THREE.MeshPhysicalMaterial({
-      map: screenTex,
-      emissive: 0xffffff,
-      emissiveMap: screenTex,
-      emissiveIntensity: 0.38,
-      roughness: 0.16,
-      clearcoat: 1,
-      clearcoatRoughness: 0.06,
-    })
-    screenMat.userData.local = true
+    // Écran affiché à plat, sans éclairage : couleurs franches et lisibles.
+    const screenMat = new THREE.MeshBasicMaterial({ map: screenTex })
     const screen = new THREE.Mesh(new THREE.PlaneGeometry(3.28, 0.96), screenMat)
     screen.position.set(0, 0, 0.35)
     screen.castShadow = false
@@ -478,7 +478,6 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     lcdGroup.add(screen)
     // Barrette porteuse : de la surface de la breadboard (y = 0,22) au bas des broches (0,47).
     const standMat = new THREE.MeshStandardMaterial({ color: 0x1d1d21, roughness: 0.6 })
-    standMat.userData.local = true
     const stand = new THREE.Mesh(new THREE.BoxGeometry(LCD_STAND.w, LCD_STAND.h, LCD_STAND.d), standMat)
     stand.position.set(LCD_STAND.x, LCD_STAND.y + LCD_STAND.h / 2 - LCD_CENTER.y, LCD_STAND.z)
     stand.castShadow = true
@@ -496,17 +495,17 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     obj.position.set(...part.pos)
     obj.rotation.y = part.rot || 0
     prepareModel(obj, maxAniso)
-    if (part.id === 'led-rgb' || part.id.startsWith('led-')) {
+    if (part.id.startsWith('led-')) {
       // Les matériaux des LED procédurales sont partagés entre les scènes et l'inventaire :
       // on les clone avant de changer teinte/émissivité pour ne pas contaminer les autres vues.
-      // Le clone est marqué local pour être libéré avec la scène.
+      // Le clone reste local (shared: false) et sera libéré avec la scène.
       const local = new Map()
       const localMat = (m) => {
         if (!m || !m.emissive) return m
         let c = local.get(m)
         if (!c) {
           c = m.clone()
-          c.userData = { ...(m.userData || {}), shared: false, local: true }
+          c.userData = { ...(m.userData || {}), shared: false }
           local.set(m, c)
         }
         return c
@@ -538,21 +537,11 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     while (group.children.length) {
       const old = group.children[0]
       group.remove(old)
-      // Libère la géométrie du repli et ses matériaux locaux (les matériaux partagés sont conservés).
-      old.traverse((o) => {
-        if (!o.isMesh) return
-        if (!o.geometry?.userData?.shared) o.geometry?.dispose?.()
-        if (o.isInstancedMesh) o.dispose?.()
-        const mats = Array.isArray(o.material) ? o.material : [o.material]
-        for (const m of mats) {
-          if (!m || !m.userData?.local) continue
-          for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
-            if (m[k] && !m[k].userData?.shared && !SHARED_TEXTURE_SET.has(m[k])) m[k].dispose?.()
-          }
-          m.dispose?.()
-        }
-      })
+      // Libère la géométrie du repli et ses matériaux propres (les ressources partagées restent).
+      disposeLocal(old)
     }
+    // Modèle réel : même rendu toon + contours encre que le reste de la scène.
+    applyToonLook(child)
     group.add(child)
     if (wireframe) {
       child.traverse((o) => {
@@ -572,25 +561,24 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     loadModel('arduino')
       .then((model) => {
         if (disposed) {
-          disposeModel(model)
+          disposeLocal(model)
           return
         }
         // Normalisation Box3 : largeur 3,43 unités, centre XZ et base à y = 0 (même échelle que le guide station).
         const fitted = normalizeModel(model, { target: 3.43, mode: 'width', center: true, sitOnGround: true })
         prepareModel(fitted, maxAniso)
         if (software) simplifyMaterials(fitted, THREE, { lambert: true })
-        markLocalMaterials(fitted)
         replaceGroupChildren(arduinoGroup, fitted)
       })
       .catch(() => {}),
     loadModel('breadboard')
       .then((model) => {
         if (disposed) {
-          disposeModel(model)
+          disposeLocal(model)
           return
         }
         const plate = new THREE.Group()
-        const bbTex = sharedTexture(software ? 'breadboard-low' : 'breadboard', () => breadboardTexture(software))
+        const bbTex = sharedTex(software ? 'generic:breadboard-low' : 'generic:breadboard', () => breadboardTexture(software))
         bbTex.anisotropy = maxAniso
         const meshes = []
         // On collecte d'abord : déplacer un mesh pendant traverse() fausse la boucle.
@@ -610,14 +598,13 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
         const fitted = normalizeModel(plate, { target: { width: 8.25, height: 0.22, depth: 2.75 }, sitOnGround: true })
         prepareModel(fitted, maxAniso)
         if (software) simplifyMaterials(fitted, THREE, { lambert: true })
-        markLocalMaterials(fitted)
         replaceGroupChildren(breadboardGroup, fitted)
       })
       .catch(() => {}),
     loadModel('lcd')
       .then((model) => {
         if (disposed || !lcdModule) {
-          disposeModel(model)
+          disposeLocal(model)
           return
         }
         // Même orientation que la station météo : l'écran regarde vers +Z, broche 1 à droite;
@@ -631,7 +618,6 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
         const fitted = normalizeModel(pivot, { target: 4.0, mode: 'width', center: true })
         prepareModel(fitted, maxAniso)
         if (software) simplifyMaterials(fitted, THREE, { lambert: true })
-        markLocalMaterials(fitted)
         replaceGroupChildren(lcdModule, fitted)
       })
       .catch(() => {}),
@@ -704,7 +690,7 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
 
   /* ---------- Fils ---------- */
 
-  const WIRE_RADIUS = 0.055
+  const WIRE_RADIUS = 0.056
   const WIRE_COUNT = (geo) => (geo.index ? geo.index.count : geo.attributes.position.count)
 
   function buildWire(colorHex, points, step) {
@@ -713,12 +699,11 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'centripetal', 0.5)
     const segs = Math.max(software ? 12 : 26, Math.round(curve.getLength() * (software ? 5 : 8)))
     const geo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS, software ? 6 : 10, false)
-    // Rendu logiciel : matériau Lambert créé d'emblée pour que userData.materials reste la
-    // référence utilisée par setWireGlow (opacité 0,22 pour les fils hors étape).
-    const material = software
-      ? new THREE.MeshLambertMaterial({ color: colorHex, transparent: true, opacity: 1 })
-      : new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.3, metalness: 0.05, transparent: true, opacity: 1 })
-    material.userData.local = true
+    // Fils toon opaques : couleur franche légèrement désaturée vers le gris chaud, paliers de
+    // lumière plats (style illustration). Le matériau reste la référence utilisée par setWireGlow.
+    const wireColor = new THREE.Color(colorHex)
+    wireColor.lerp(new THREE.Color(0xb9b2a6), 0.08)
+    const material = new THREE.MeshToonMaterial({ color: wireColor, gradientMap: toonGradient() })
     const group = new THREE.Group()
     const tube = new THREE.Mesh(geo, material)
     tube.castShadow = !software
@@ -727,14 +712,13 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
 
     const baseColor = new THREE.Color(colorHex)
     const glowMat = new THREE.MeshBasicMaterial({
-      color: baseColor.clone().lerp(new THREE.Color(0xffffff), 0.3),
+      color: baseColor.clone().lerp(new THREE.Color(0xffffff), 0.25),
       transparent: true,
       opacity: 0,
       depthWrite: false,
       toneMapped: false,
     })
-    glowMat.userData.local = true
-    const glowGeo = new THREE.TubeGeometry(curve, software ? Math.max(8, Math.round(segs * 0.65)) : segs, WIRE_RADIUS + 0.042, software ? 4 : 7, false)
+    const glowGeo = new THREE.TubeGeometry(curve, software ? Math.max(8, Math.round(segs * 0.65)) : segs, WIRE_RADIUS + 0.036, software ? 4 : 7, false)
     const glow = new THREE.Mesh(glowGeo, glowMat)
     glow.visible = false
     glow.renderOrder = 2
@@ -786,8 +770,6 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     new THREE.MeshBasicMaterial({ color: 0xffe7a3, transparent: true, opacity: 0.4, depthWrite: false, toneMapped: false }),
   )
   const tipCore = new THREE.Mesh(new THREE.SphereGeometry(0.055, 14, 10), new THREE.MeshBasicMaterial({ color: 0xfff8e2, toneMapped: false }))
-  tipHalo.material.userData.local = true
-  tipCore.material.userData.local = true
   tipHalo.renderOrder = 3
   tipCore.renderOrder = 4
   tipHalo.userData.noWireframe = true
@@ -799,7 +781,6 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
 
   // Anneau orange qui entoure la broche ou le trou visé pendant l'animation.
   const spotMat = new THREE.MeshBasicMaterial({ color: 0xe8552c, transparent: true, opacity: 0, depthTest: false, depthWrite: false, toneMapped: false })
-  spotMat.userData.local = true
   const spot = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.016, 10, 40), spotMat)
   spot.renderOrder = 5
   spot.visible = false
@@ -856,19 +837,24 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
       tableMat.map = nextTex
       tableMat.needsUpdate = true
     }
+    // Papier : le tapis garde la teinte crème de sa texture (#f4efe6), identique au fond de scène.
     tableMat.color.setHex(0xffffff)
+    // Ombres portées douces sur papier (plus marquées dans l'atelier de nuit).
+    key.shadow.intensity = dark ? 1 : 0.58
+    key.shadow.radius = dark ? 5 : 7
+    if (!software) renderer.shadowMap.needsUpdate = true
     const tune = THEME_LIGHTS[dark ? 'dark' : 'light']
-    // Sans environnement PMREM (rendu logiciel), les lumières directes prennent le relais.
-    hemi.intensity = tune.hemi + (software ? 0.5 : 0)
-    hemi.color.setHex(dark ? 0xb6ccda : 0xfff6e8)
-    hemi.groundColor.setHex(dark ? 0x22342c : 0x9a8a76)
-    key.intensity = tune.key + (software ? 0.35 : 0)
-    key.color.setHex(dark ? 0xffe2c2 : 0xfff0dc)
-    fill.intensity = tune.fill + (software ? 0.3 : 0)
-    rim.intensity = tune.rim + (software ? 0.15 : 0)
+    // Rendu toon : la lumière ne dépend pas de l'environnement, mêmes réglages en GPU et en logiciel.
+    hemi.intensity = tune.hemi
+    hemi.color.setHex(dark ? 0xb6ccda : 0xfffaf2)
+    hemi.groundColor.setHex(dark ? 0x22342c : 0xd9cdbb)
+    key.intensity = tune.key
+    key.color.setHex(dark ? 0xffe2c2 : 0xfff6ea)
+    fill.intensity = tune.fill
+    rim.intensity = tune.rim
     rim.color.setHex(tune.rimColor)
     env.setIntensity(tune.env)
-    renderer.toneMappingExposure = tune.exposure + (software ? 0.06 : 0)
+    renderer.toneMappingExposure = tune.exposure
     dirty = true
     schedule()
   }
@@ -888,18 +874,34 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     },
   })
 
-  // Distance cible du zoom fluide (molette / pincement / boutons) ; 0 = aucun zoom en cours.
-  let zoomTarget = 0
-  const zoomDir = new THREE.Vector3()
+  // Zoom fluide partagé (molette, pincement ctrl + molette, boutons) ; le pincement tactile à
+  // deux doigts reste celui d'OrbitControls.
+  const orbitZoom = createOrbitZoom({
+    camera,
+    controls,
+    container,
+    onInteract: () => {
+      camAnim = null
+      if (wiring) cancelWiring()
+    },
+    noteMotion: () => quality.noteMotion(),
+    schedule,
+  })
 
   function animateCamera(view, dur = 0.9) {
     quality.noteMotion()
-    zoomTarget = 0
+    orbitZoom.cancel()
     camAnim = {
       fromPos: camera.position.clone(),
-      toPos: new THREE.Vector3(...view.pos),
+      toPos: orthoPos(view.pos, view.target),
       fromTarget: controls.target.clone(),
       toTarget: new THREE.Vector3(...view.target),
+      fromHalf: orthoHalf,
+      toHalf: view.half ?? VIEWS.hero.half,
+      // Recentrer, changer de vue ou d'étape ramène le zoom à 1 (seules les vues qui portent
+      // un `zoom` explicite, comme l'aperçu 3D, imposent un autre facteur).
+      fromZoom: camera.zoom,
+      toZoom: view.zoom ?? 1,
       t: 0,
       dur,
     }
@@ -918,30 +920,12 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     schedule()
   })
 
-  // Zoom fluide à la molette / au pincement : la molette fixe une distance cible, la caméra la
-  // rejoint en quelques images. Le pincement (ctrl + molette) est traité ici aussi pour rester
-  // fluide et ne pas zoomer la page.
-  function onZoomWheel(event) {
-    if (disposed) return
-    event.preventDefault()
-    event.stopPropagation()
-    if (camAnim) camAnim = null
-    if (wiring) cancelWiring()
-    const raw = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 100 : 1) * (event.ctrlKey ? 10 : 1)
-    const delta = Math.max(-320, Math.min(320, raw))
-    if (!delta) return
-    const dist = camera.position.distanceTo(controls.target)
-    // ~11 % par cran de molette (deltaY = 100), borné par minDistance / maxDistance.
-    zoomTarget = Math.max(controls.minDistance, Math.min(controls.maxDistance, (zoomTarget || dist) * Math.exp(delta * 0.0011)))
-    quality.noteMotion()
-    schedule()
-  }
-  container.addEventListener('wheel', onZoomWheel, { passive: false, capture: true })
-
   /* ---------- Animation de branchement (même chorégraphie que la scène station-météo) ---------- */
 
-  const W_CLOSE = new THREE.Vector3(0.72, 1.58, 1.42)
-  const WIRE_MIN_DISTANCE = controls.minDistance
+  // Direction du gros plan sur un fil : même recul que la caméra ortho (l'image ne change pas).
+  const W_OFFSET = new THREE.Vector3(0.72, 1.58, 1.42).setLength(ORTHO_CAM_DIST)
+  // Grossissement orthographique pendant l'animation (la caméra ortho ne rapproche pas en bougeant).
+  const WIRE_ZOOM = 2.6
   const tmpPos = new THREE.Vector3()
 
   function placeSpot(target) {
@@ -951,16 +935,16 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     spot.quaternion.copy(camera.quaternion)
   }
 
+  // Tous les fils restent opaques et lisibles ; ceux de l'étape en cours rayonnent légèrement
+  // (éclat + halo discret) pour guider l'œil sans laver leur couleur.
   function setWireGlow(w, active, boost = 0) {
     const ud = w.userData
     for (const m of ud.materials) {
-      m.opacity = active ? 1 : 0.22
-      m.depthWrite = active
       m.emissive.copy(ud.baseColor)
-      m.emissiveIntensity = active ? 0.36 + boost : 0
+      m.emissiveIntensity = active ? 0.2 + boost : 0
     }
     ud.glow.visible = active
-    ud.glowMat.opacity = active ? 0.2 + boost : 0
+    ud.glowMat.opacity = active ? 0.15 + boost : 0
   }
 
   function resetWireAnimState(w) {
@@ -1080,10 +1064,12 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
 
   function cancelWiring() {
     if (!wiring) return
+    camera.zoom = wiring.zoomFrom
+    orthoHalf = wiring.halfFrom
+    applyOrtho()
     wiring = null
     tip.visible = false
     spot.visible = false
-    controls.minDistance = WIRE_MIN_DISTANCE
     for (const w of wires) {
       resetWireAnimState(w)
       setWireGlow(w, w.userData.step === currentStep)
@@ -1097,7 +1083,6 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     wiring = null
     tip.visible = false
     spot.visible = false
-    controls.minDistance = WIRE_MIN_DISTANCE
     for (const w of wires) {
       resetWireAnimState(w)
       setWireGlow(w, w.userData.step === currentStep)
@@ -1113,7 +1098,7 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     cancelWireIn()
     if (wiring) cancelWiring()
     camAnim = null
-    zoomTarget = 0
+    orbitZoom.cancel()
     quality.noteMotion()
     const main = list[0]
     const home = VIEWS.hero
@@ -1123,7 +1108,6 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
       setWireGlow(w, true)
       setWiringProgress(w, 0)
     }
-    controls.minDistance = 0.7
     const pts = main.userData.pts
     const focusOf = (p) => (p.y < 0.2 ? new THREE.Vector3(p.x, 0.235, p.z) : p.clone())
     const start = focusOf(pts[0])
@@ -1136,10 +1120,15 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
       timing: { zoom: 0.8, dwell: 0.55, draw: 2.3, hold: 0.85, back: 0.8 },
       fromPos: camera.position.clone(),
       fromTarget: controls.target.clone(),
+      zoomFrom: camera.zoom,
+      // Grossit toujours par rapport à la vue de l'utilisateur (jamais de dézoom si déjà zoomé).
+      zoomTo: Math.max(camera.zoom, WIRE_ZOOM),
+      halfFrom: orthoHalf,
+      homeHalf: home.half ?? VIEWS.hero.half,
       start,
       end,
       follow: start.clone(),
-      home: { pos: new THREE.Vector3(...home.pos), target: new THREE.Vector3(...home.target) },
+      home: { pos: orthoPos(home.pos, home.target), target: new THREE.Vector3(...home.target) },
     }
     tip.position.copy(start)
     tip.visible = true
@@ -1161,8 +1150,12 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     if (a.phase === 'zoom') {
       const k = Math.min(1, a.t / tm.zoom)
       const e = easeInOut(k)
-      camera.position.lerpVectors(a.fromPos, tmpPos.copy(a.start).add(W_CLOSE), e)
+      camera.position.lerpVectors(a.fromPos, tmpPos.copy(a.start).add(W_OFFSET), e)
       controls.target.lerpVectors(a.fromTarget, a.start, e)
+      // Grossit et recadre sur la vue du montage (caméra orthographique).
+      camera.zoom = a.zoomFrom + (a.zoomTo - a.zoomFrom) * e
+      orthoHalf = a.halfFrom + (a.homeHalf - a.halfFrom) * e
+      applyOrtho()
       placeSpot(a.start)
       if (k >= 1) {
         a.phase = 'dwell'
@@ -1196,7 +1189,7 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
       const p = a.main.userData.curve.getPointAt(Math.max(0.001, Math.min(0.999, e)))
       a.follow.copy(p)
       controls.target.copy(p)
-      camera.position.copy(p).add(W_CLOSE)
+      camera.position.copy(p).add(W_OFFSET)
       tip.position.copy(p)
       if (k >= 1) {
         for (const w of a.list) setWiringProgress(w, 1)
@@ -1206,7 +1199,7 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
         a.holdFromPos = camera.position.clone()
         a.holdFromTarget = controls.target.clone()
         a.holdToTarget = a.end.clone()
-        a.holdToPos = a.end.clone().add(W_CLOSE)
+        a.holdToPos = a.end.clone().add(W_OFFSET)
         spot.position.copy(a.end)
         spot.scale.setScalar(1)
         spot.material.opacity = 0.9
@@ -1242,6 +1235,8 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
       const e = easeInOut(k)
       camera.position.lerpVectors(a.backFromPos, a.home.pos, e)
       controls.target.lerpVectors(a.backFromTarget, a.home.target, e)
+      camera.zoom = a.zoomTo + (a.zoomFrom - a.zoomTo) * e
+      applyOrtho()
       if (k >= 1) {
         finishWiring(true)
         return false
@@ -1269,13 +1264,16 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
       const s = w.userData.step
       w.visible = showAll || s <= currentStep
       resetWireAnimState(w)
-      setWireGlow(w, showAll || s === currentStep)
+      // Aperçu 3D (montage fini) : tous les fils sont opaques, sans halo d'étape.
+      setWireGlow(w, !showAll && s === currentStep)
     }
     setCalloutVisibility()
     setInstalled(currentStep, forward ? prev : -1)
     if (first) {
-      camera.position.set(...VIEWS.hero.pos)
+      camera.position.copy(orthoPos(VIEWS.hero.pos, VIEWS.hero.target))
       controls.target.set(...VIEWS.hero.target)
+      orthoHalf = VIEWS.hero.half
+      applyOrtho()
       controls.update()
       dirty = true
     } else {
@@ -1289,8 +1287,6 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
   }
 
   const proj = new THREE.Vector3()
-  let viewW = 0
-  let viewH = 0
   function updateCallouts() {
     if (!calloutsVisible || !calloutLayer) return
     const w = viewW || container.clientWidth
@@ -1319,6 +1315,9 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
       const k = easeInOut(Math.min(1, camAnim.t))
       camera.position.lerpVectors(camAnim.fromPos, camAnim.toPos, k)
       controls.target.lerpVectors(camAnim.fromTarget, camAnim.toTarget, k)
+      orthoHalf = camAnim.fromHalf + (camAnim.toHalf - camAnim.fromHalf) * k
+      camera.zoom = camAnim.fromZoom + (camAnim.toZoom - camAnim.fromZoom) * k
+      applyOrtho()
       if (camAnim.t >= 1) camAnim = null
       else animating = true
       needsRender = true
@@ -1333,23 +1332,7 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
       needsRender = true
       animating = true
     }
-    let zooming = false
-    if (zoomTarget) {
-      zoomDir.copy(camera.position).sub(controls.target)
-      const dist = zoomDir.length()
-      if (dist > 1e-4) {
-        // Lissage exponentiel : rapide au début, sans à-coup à l'arrivée.
-        let next = dist + (zoomTarget - dist) * (1 - Math.exp(-dt * 14))
-        if (Math.abs(next - zoomTarget) < 0.01) {
-          next = zoomTarget
-          zoomTarget = 0
-        }
-        camera.position.copy(controls.target).addScaledVector(zoomDir, next / dist)
-        zooming = true
-      } else {
-        zoomTarget = 0
-      }
-    }
+    const zooming = orbitZoom.update(dt)
     const moved = controls.update()
     if (moved || zooming) needsRender = true
     const pop = updatePops(dt)
@@ -1384,20 +1367,13 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     viewW = w
     viewH = h
     renderer.setSize(w, h, false)
-    camera.aspect = w / h
-    const baseHalf = Math.tan(THREE.MathUtils.degToRad(FOV / 2))
-    camera.fov = camera.aspect >= BASE_ASPECT ? FOV : Math.min(68, THREE.MathUtils.radToDeg(2 * Math.atan((baseHalf * BASE_ASPECT) / camera.aspect)))
-    camera.updateProjectionMatrix()
+    // Cadre orthographique : le montage entier reste visible sur les écrans étroits (applyOrtho).
+    applyOrtho()
     dirty = true
     schedule()
   }
   // Prépare l'environnement et compile les shaders pendant que la vue se peint : les liaisons
   // de programmes se font en parallèle (KHR_parallel_shader_compile) sans bloquer l'interface.
-  if (software) {
-    simplifyMaterials(scene, THREE, { lambert: true })
-    // Le tapis a été converti en Lambert : applyThemeColors doit piloter le matériau réellement rendu.
-    tableMat = table.material
-  }
   if (cancelled()) return abortPartial()
   await env.ready
   if (cancelled()) return abortPartial()
@@ -1405,6 +1381,13 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
   // (déjà détaillés), puis les modèles réels arrivent et sont simplifiés à leur tour.
   if (!software) await Promise.race([realModelsReady, new Promise((resolve) => setTimeout(resolve, 1500))])
   if (cancelled()) return abortPartial()
+  // Rendu logiciel : matériaux physiques allégés avant la passe toon.
+  if (software) simplifyMaterials(scene, THREE, { lambert: true })
+  // Style « planche technique » : matériaux toon à paliers + contours encre sur les arêtes vives.
+  // (Les fils et l'écran sont déjà en matériaux toon / non éclairés : inchangés.)
+  applyToonLook(scene)
+  // applyThemeColors doit piloter le matériau réellement rendu du tapis (toon).
+  tableMat = table.material
   await precompileScene(renderer, scene, camera)
   if (cancelled()) return abortPartial()
   // La vue a eu le temps de se peindre : dimensionner le canvas WebGL n'attend plus le GPU.
@@ -1450,9 +1433,8 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
       animateCamera(v)
       return
     }
-    const target = new THREE.Vector3(...v.target)
-    const pos = new THREE.Vector3(...v.pos).sub(target).multiplyScalar(zoom).add(target)
-    animateCamera({ pos: [pos.x, pos.y, pos.z], target: v.target })
+    // Caméra orthographique : un `zoom` < 1 rapproche (facteur de zoom = 1 / zoom).
+    animateCamera({ ...v, zoom: 1 / zoom })
   }
   function resetCamera() {
     if (wiring) cancelWiring()
@@ -1465,13 +1447,8 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     return controls.autoRotate
   }
   function zoomBy(delta) {
-    if (wiring) cancelWiring()
-    camAnim = null
-    const dist = camera.position.distanceTo(controls.target)
     // Même zoom fluide que la molette : on empile une distance cible au lieu de sauter.
-    zoomTarget = Math.max(controls.minDistance, Math.min(controls.maxDistance, (zoomTarget || dist) + delta))
-    quality.noteMotion()
-    schedule()
+    orbitZoom.zoomBy(delta)
   }
   function toggleWireframe() {
     wireframe = !wireframe
@@ -1500,25 +1477,12 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     io.disconnect()
     document.removeEventListener('visibilitychange', onVisibility)
     window.removeEventListener('pinpilot:themechange', onThemeChange)
-    container.removeEventListener('wheel', onZoomWheel, { capture: true })
+    orbitZoom.dispose()
     controls.dispose()
     env.dispose()
-    scene.traverse((obj) => {
-      if (!obj.isMesh) return
-      if (!obj.geometry?.userData?.shared) obj.geometry?.dispose?.()
-      // InstancedMesh : libère le tampon d'instances (instanceMatrix), propre au maillage.
-      if (obj.isInstancedMesh) obj.dispose?.()
-      const mats = Array.isArray(obj.material) ? obj.material : [obj.material]
-      for (const m of mats) {
-        if (!m) continue
-        if (m.userData && m.userData.local) {
-          for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
-            if (m[k] && !m[k].userData?.shared && !SHARED_TEXTURE_SET.has(m[k])) m[k].dispose()
-          }
-          m.dispose()
-        }
-      }
-    })
+    // Libère les géométries, tampons d'instances, matériaux et textures propres à la scène ;
+    // les ressources marquées `userData.shared` restent en cache pour les scènes suivantes.
+    disposeLocal(scene)
     for (const el of calloutEls) el.remove()
     if (calloutLayer) calloutLayer.style.display = ''
     try {

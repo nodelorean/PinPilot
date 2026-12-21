@@ -20,7 +20,7 @@ import {
   shareStepEnabled,
 } from './data.js'
 import { icons, logoMark } from './ui-art.js'
-import { writtenGuides, getGuide } from './guides.js'
+import { getGuide } from './guides.js'
 import {
   catalogTemplate,
   suggestIdeasTemplate,
@@ -497,6 +497,30 @@ function selectKit(kitId) {
   else showToast(`${kit.name} appliqué (${kit.parts.length} pièces cochées)`, 'sage')
 }
 
+function removeCustomPart(id) {
+  const part = state.customParts.find((p) => p.id === id)
+  if (!part) return
+  state.customParts = state.customParts.filter((p) => p.id !== id)
+  state.owned.delete(id)
+  if (state.selectedPartId === id) state.selectedPartId = 'lcd'
+  saveState()
+  renderInventory()
+  refreshKitsAndProjects()
+  showToast(`« ${part.name} » retiré de ton inventaire`, 'amber')
+}
+
+function clearInventory() {
+  if (!state.owned.size && !state.customParts.length) return
+  if (!window.confirm('Tout effacer ? Les pièces cochées et les composants ajoutés seront retirés de ton inventaire.')) return
+  state.owned = new Set()
+  state.customParts = []
+  state.selectedPartId = 'lcd'
+  saveState()
+  renderInventory()
+  refreshKitsAndProjects()
+  showToast('Inventaire effacé', 'amber')
+}
+
 function addCustomPart(rawName) {
   const name = rawName.trim().replace(/\s+/g, ' ')
   if (!name) {
@@ -849,6 +873,25 @@ function goToStep(index, force = false) {
   scrollToGuideTop()
 }
 
+function resetGuideProgress() {
+  const guide = activeGuide()
+  if (!state.stepIndex && !state.validated.size) return
+  if (!window.confirm(`Réinitialiser la progression du guide « ${guide.title} » ?`)) return
+  window.clearTimeout(stepTimer)
+  state.stepIndex = 0
+  state.validated = new Set()
+  syncProgress()
+  saveState()
+  renderProgress()
+  updateHud()
+  syncScene()
+  renderStepPanel(false)
+  refreshKitsAndProjects()
+  updateBannerCta()
+  updateProgressBadge()
+  showToast('Progression du guide réinitialisée', 'sage')
+}
+
 function toggleValidated() {
   const step = activeGuide().steps[state.stepIndex]
   if (!step) return
@@ -1025,7 +1068,7 @@ const wgDialog = $('#written-guide-modal')
 function renderWrittenGuide(scrollTop = true) {
   if (!wgDialog || !wgState.projectId) return
   const projectItem = projects.find((p) => p.id === wgState.projectId)
-  const guide = writtenGuides[wgState.projectId]
+  const guide = getGuide(wgState.projectId)
   if (!projectItem || !guide) return
   wgState.stepIndex = Math.max(0, Math.min(guide.steps.length - 1, wgState.stepIndex))
   wgDialog.innerHTML = writtenGuideTemplate(projectItem, guide, {
@@ -1039,7 +1082,7 @@ function renderWrittenGuide(scrollTop = true) {
 
 function openProjectApercu(id) {
   const projectItem = projects.find((p) => p.id === id)
-  const guide = writtenGuides[id]
+  const guide = getGuide(id)
   if (!projectItem || !guide || !wgDialog) return
   wgState.projectId = id
   wgState.stepIndex = state.progress[id]?.stepIndex || 0
@@ -1429,6 +1472,8 @@ document.addEventListener('click', (event) => {
     const { action } = actionEl.dataset
     if (action === 'select') selectPart(actionEl.dataset.id)
     else if (action === 'viewer-toggle') toggleOwned(actionEl.dataset.id, !state.owned.has(actionEl.dataset.id))
+    else if (action === 'remove-custom-part') removeCustomPart(actionEl.dataset.id)
+    else if (action === 'clear-inventory') clearInventory()
     else if (action === 'select-kit') selectKit(actionEl.dataset.kit)
     else if (action === 'analyze-idea') analyzeIdea()
     else if (action === 'inspire-me') inspireMe()
@@ -1483,13 +1528,14 @@ document.addEventListener('click', (event) => {
     } else if (action === 'wg-jump') {
       wgState.stepIndex = Number(actionEl.dataset.step) || 0
       renderWrittenGuide()
-    } else if (action === 'wg-copy') copyCode(actionEl, writtenGuides[wgState.projectId]?.code || '')
+    } else if (action === 'wg-copy') copyCode(actionEl, getGuide(wgState.projectId)?.code || '')
     else if (action === 'go-inventaire') switchTab('inventaire')
     else if (action === 'go-montages') switchTab('montages')
     else if (action === 'prev') goToStep(state.stepIndex - 1)
     else if (action === 'next') goToStep(state.stepIndex + 1)
     else if (action === 'jump') goToStep(Number(actionEl.dataset.step))
     else if (action === 'validate') toggleValidated()
+    else if (action === 'reset-progress') resetGuideProgress()
     else if (action === 'copy') copyCode(actionEl)
     else if (action === 'share-step') openShareModal()
     else if (action === 'close-share') closeShareModal()
@@ -1506,8 +1552,7 @@ document.addEventListener('click', (event) => {
       else if (target === 'inventaire') switchTab('inventaire')
       else if (target === 'montages') switchTab('montages')
     } else if (action === 'cam') {
-      $$('[data-action="cam"]').forEach((b) => b.classList.toggle('is-active', b === actionEl))
-      if (scene && scene.setCamera) scene.setCamera(actionEl.dataset.cam)
+      setCameraMode(actionEl.dataset.cam)
     } else if (action === 'toggle-wireframe') {
       const on = scene && scene.toggleWireframe ? scene.toggleWireframe() : false
       actionEl.classList.toggle('is-active', Boolean(on))
@@ -1644,6 +1689,52 @@ document.addEventListener('keydown', (event) => {
   if (shareDialog && shareDialog.open) return
   const panel = $('#chat-panel')
   if (panel && !panel.hidden) closeChat(true)
+})
+
+const CAM_KEYS = { 1: 'hero', 2: 'top', 3: 'side', 4: 'iso' }
+// `event.code` rend les touches 1–4 indépendantes de la disposition (AZERTY : & é " ').
+const CAM_CODES = {
+  Digit1: 'hero', Digit2: 'top', Digit3: 'side', Digit4: 'iso',
+  Numpad1: 'hero', Numpad2: 'top', Numpad3: 'side', Numpad4: 'iso',
+}
+const KEY_FIELD_SEL = 'input, textarea, select, [contenteditable=""], [contenteditable="true"]'
+const KEY_INTERACTIVE_SEL = 'button, a, summary, [role="button"], input, select, textarea'
+
+function setCameraMode(mode) {
+  if (!['hero', 'top', 'side', 'iso'].includes(mode)) return
+  $$('[data-action="cam"]').forEach((b) => b.classList.toggle('is-active', b.dataset.cam === mode))
+  if (scene && scene.setCamera) scene.setCamera(mode)
+}
+
+// Raccourcis du guide 3D : ← → changent d'étape, 1–4 changent de caméra, Espace lance le branchement.
+document.addEventListener('keydown', (event) => {
+  if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return
+  if (state.tab !== 'guide' || !guideReady) return
+  const target = event.target
+  if (target && target.closest && target.closest(KEY_FIELD_SEL)) return
+  if (document.querySelector('dialog[open]')) return
+  const chatPanel = $('#chat-panel')
+  if (chatPanel && !chatPanel.hidden) return
+  const key = event.key
+  if (key === 'ArrowRight' || key === 'ArrowLeft') {
+    event.preventDefault()
+    if (event.repeat) return
+    goToStep(state.stepIndex + (key === 'ArrowRight' ? 1 : -1))
+    return
+  }
+  const camMode = CAM_CODES[event.code] || CAM_KEYS[key]
+  if (camMode) {
+    event.preventDefault()
+    setCameraMode(camMode)
+    return
+  }
+  if (key === ' ' || key === 'Spacebar') {
+    if (target && target.closest && target.closest(KEY_INTERACTIVE_SEL)) return
+    const play = $('.viewport__play')
+    if (!play || play.disabled) return
+    event.preventDefault()
+    if (!event.repeat) play.click()
+  }
 })
 
 /* ---------- Démarrage ---------- */

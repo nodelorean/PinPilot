@@ -19,7 +19,7 @@ export function rng(seed = 1) {
 /* ---------- Caches de ressources partagées ---------- */
 // Une ressource partagée (géométrie, matériau, texture) est créée une seule fois puis réutilisée
 // par toutes les scènes, la visionneuse et les vignettes. Marquée `userData.shared`, elle n'est
-// jamais libérée par une scène (disposeObject / dispose la conservent).
+// jamais libérée par disposeLocal (règle unique de propriété des ressources GPU).
 const _sharedGeo = new Map()
 const _sharedMat = new Map()
 const _sharedTex = new Map()
@@ -52,6 +52,29 @@ export function sharedTex(key, make) {
     _sharedTex.set(key, t)
   }
   return t
+}
+
+const MATERIAL_MAPS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']
+
+// Libère les ressources GPU propres à un sous-arbre : géométries, tampons d'instances et
+// matériaux qui ne sont pas marqués `userData.shared`, avec leurs textures non partagées.
+// Règle unique de propriété pour les scènes, la visionneuse et les vignettes.
+export function disposeLocal(root) {
+  if (!root) return
+  root.traverse((o) => {
+    if (!o.isMesh && !o.isLine) return
+    if (o.geometry && !o.geometry.userData?.shared) o.geometry.dispose()
+    if (o.isInstancedMesh) o.dispose()
+    const mats = Array.isArray(o.material) ? o.material : [o.material]
+    for (const m of mats) {
+      if (!m || m.userData?.shared) continue
+      for (const k of MATERIAL_MAPS) {
+        const t = m[k]
+        if (t && !t.userData?.shared) t.dispose()
+      }
+      m.dispose()
+    }
+  })
 }
 
 // Fusionne des géométries compatibles (mêmes attributs) en une seule : 1 appel de rendu au lieu de N.
@@ -120,6 +143,7 @@ export function grainRough() {
     { srgb: false },
   )
   _grain.wrapS = _grain.wrapT = THREE.RepeatWrapping
+  _grain.userData.shared = true
   return _grain
 }
 
@@ -150,6 +174,7 @@ export function brushedRough() {
     { srgb: false },
   )
   _brushed.wrapS = _brushed.wrapT = THREE.RepeatWrapping
+  _brushed.userData.shared = true
   return _brushed
 }
 
@@ -173,6 +198,7 @@ export function speckleRough() {
     { srgb: false },
   )
   _speckle.wrapS = _speckle.wrapT = THREE.RepeatWrapping
+  _speckle.userData.shared = true
   return _speckle
 }
 
@@ -456,22 +482,6 @@ export function extrude(parent, shape, depth, material, x = 0, y = 0, z = 0, { b
   })
   geo.translate(0, 0, -depth / 2)
   return add(parent, geo, material, x, y, z)
-}
-
-export function roundedRectShape(w, h, r) {
-  const s = new THREE.Shape()
-  const x = -w / 2
-  const y = -h / 2
-  s.moveTo(x + r, y)
-  s.lineTo(x + w - r, y)
-  s.quadraticCurveTo(x + w, y, x + w, y + r)
-  s.lineTo(x + w, y + h - r)
-  s.quadraticCurveTo(x + w, y + h, x + w - r, y + h)
-  s.lineTo(x + r, y + h)
-  s.quadraticCurveTo(x, y + h, x, y + h - r)
-  s.lineTo(x, y + r)
-  s.quadraticCurveTo(x, y, x + r, y)
-  return s
 }
 
 /* ---------- Étiquettes et sérigraphie ---------- */

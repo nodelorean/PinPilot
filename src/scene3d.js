@@ -11,11 +11,13 @@ import { waitForIdlePaint } from './paint-wait.js'
 import { warmUpGpu } from './gpu-warmup.js'
 import { prewarmRenderer, peekWarmRenderer, takeWarmRenderer, createRendererWithFallback, noteSceneStart, warmNeeded, isUserBusy, scheduleReplenish, getRendererCaps } from './warm-renderer.js'
 import { buildDht, buildHcsr, buildLed, buildPot, resistorLayers } from './parts3d.js'
-import { rng, grainRough, brushedRough, sharedGeo, sharedMat, xform, instanced, mergeGeo } from './parts3d-common.js'
+import { rng, grainRough, brushedRough, sharedGeo, sharedMat, sharedTex, disposeLocal, xform, instanced, mergeGeo } from './parts3d-common.js'
+import { createOrbitZoom } from './orbit-zoom.js'
 import { tableTexture, tableTextureDark } from './table-texture.js'
 import { wireEndGeometry } from './wire-geo.js'
 import { createSceneQuality } from './scene-quality.js'
 import { isLowPower, applyLowPowerRenderer, simplifyMaterials } from './low-power.js'
+import { applyToonLook, toonGradient, ISO_BASE_ASPECT, PAPER } from './iso-style.js'
 
 const BB = { x: 1.4, z: 0.2 }
 const BB_TOP = 0.22 // surface haute de la breadboard (épaisseur 0,22)
@@ -67,21 +69,8 @@ const MAT = {
   ledL: new THREE.MeshStandardMaterial({ color: 0xffd76a, emissive: 0xffc233, emissiveIntensity: 0.9 }),
 }
 
-// Textures dessinées : générées une seule fois, puis réutilisées par les scènes suivantes.
-const SHARED_TEXTURES = new Map()
-const SHARED_TEXTURE_SET = new Set()
-// Cartes de rugosité partagées de parts3d-common : jamais libérées par disposeObject.
-SHARED_TEXTURE_SET.add(MAT.metal.roughnessMap)
-SHARED_TEXTURE_SET.add(MAT.dark.roughnessMap)
-function sharedTexture(key, make) {
-  let tex = SHARED_TEXTURES.get(key)
-  if (!tex) {
-    tex = make()
-    SHARED_TEXTURES.set(key, tex)
-    SHARED_TEXTURE_SET.add(tex)
-  }
-  return tex
-}
+// Matériaux de la scène : partagés (jamais libérés par disposeLocal), comme ceux de parts3d-common.
+for (const m of Object.values(MAT)) m.userData.shared = true
 
 // Appelé pendant un temps mort : les modèles GLB sont déjà en cache à l'ouverture du guide.
 let warmScheduled = false
@@ -122,8 +111,6 @@ const SOCK_IN = 0.585 // le bout du fil descend dans la prise (haut des barrette
 const dPin = (n) => [DIG_X[n], SOCK_IN, -1.005]
 const P5V = [PWR_X[4], SOCK_IN, 1.405]
 const PGND = [PWR_X[5], SOCK_IN, 1.405]
-// Tête d'une broche du LCD (pointe dorée au-dessus du header) : point d'accroche des fils.
-const lcdPin = (n) => [LCD_PIN1_X - (n - 1) * LCD_PIN_PITCH, LCD_PIN_TOP + 0.06, LCD_PIN_Z]
 
 function mesh(geo, material, x = 0, y = 0, z = 0) {
   const m = new THREE.Mesh(geo, material)
@@ -800,7 +787,7 @@ async function buildRealArduino(maxAniso) {
   g.position.set(ARDUINO.x, 0, ARDUINO.z)
   prepareModel(g, maxAniso)
   // PCB redessiné en 2048 px (l'original 1024 du GLB est flou quand on zoome sur la carte).
-  const pcbTex = sharedTexture('arduinoPcb', arduinoPcbTexture)
+  const pcbTex = sharedTex('station:arduinoPcb', arduinoPcbTexture)
   pcbTex.anisotropy = maxAniso
   upgradeModel(g, {
     // Masque de soudure bleu verni : reflets spéculaires sur les pistes et la sérigraphie.
@@ -949,19 +936,22 @@ const route = (p0, via, p1) => [p0, ...via, p1]
 // Un fil qui arrive sur un trou de la breadboard y descend à la verticale (au lieu de s'arrêter dessus).
 function plugBreadboard(points) {
   const pts = points.map((p) => [p[0], p[1], p[2]])
+  // Emprise du module LCD au-dessus de la plaque (rangées a à c) : sous le PCB, un fil ne remonte
+  // pas à 0,42 comme en plein jour, sinon il traverserait la carte de l'écran.
+  const underLcd = (x, z) => x > -2.12 && x < 1.94 && z > -0.82 && z < -0.2
   const plug = (idx, at) => {
     const p = pts[idx]
     // Seuls les points d'arrivée des fils dans la breadboard sont à y = 0,24 (trous des rails).
     if (!(p[1] > 0.12 && p[1] <= 0.26)) return
     p[1] = 0.155 // sous la surface de la plaque (0,22) : le fil entre dans le trou
-    pts.splice(at, 0, [p[0], 0.42, p[2]])
+    pts.splice(at, 0, [p[0], underLcd(p[0], p[2]) ? 0.278 : 0.42, p[2]])
   }
   plug(pts.length - 1, pts.length - 1)
   plug(0, 1)
   return pts
 }
 
-const WIRE_RADIUS = 0.044
+const WIRE_RADIUS = 0.056
 const WIRE_COUNT = (geo) => (geo.index ? geo.index.count : geo.attributes.position.count)
 
 function buildWire(colorHex, points, stepIndex, software) {
@@ -971,12 +961,12 @@ function buildWire(colorHex, points, stepIndex, software) {
   // restent lisses même en gros plan. Le tracé (points de routage) n'est pas modifié.
   const segs = Math.max(software ? 12 : 30, Math.round(curve.getLength() * (software ? 5 : 10)))
   const geo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS, software ? 6 : 12, false)
-  // Rendu logiciel : matériau Lambert (léger) créé d'emblée pour que userData.materials reste
-  // la référence utilisée par setWireGlow (l'opacité des fils hors étape passe à 0,22).
-  // GPU : isolant PVC satiné verni (léger clearcoat) pour un reflet de plastique réaliste.
-  const material = software
-    ? new THREE.MeshLambertMaterial({ color: colorHex, transparent: true, opacity: 1 })
-    : new THREE.MeshPhysicalMaterial({ color: colorHex, roughness: 0.4, metalness: 0, clearcoat: 0.4, clearcoatRoughness: 0.32, transparent: true, opacity: 1 })
+  // Fils toon opaques : couleur franche légèrement désaturée vers le gris chaud, paliers de
+  // lumière plats (style illustration). Le matériau reste la référence utilisée par setWireGlow
+  // (éclat émissif sur les fils de l'étape en cours). Identique en GPU et en rendu logiciel.
+  const wireColor = new THREE.Color(colorHex)
+  wireColor.lerp(new THREE.Color(0xb9b2a6), 0.08)
+  const material = new THREE.MeshToonMaterial({ color: wireColor, gradientMap: toonGradient() })
   const group = new THREE.Group()
   const tube = new THREE.Mesh(geo, material)
   tube.castShadow = true
@@ -986,13 +976,13 @@ function buildWire(colorHex, points, stepIndex, software) {
   // Halo lumineux, visible seulement pour les fils de l'étape en cours.
   const baseColor = new THREE.Color(colorHex)
   const glowMat = new THREE.MeshBasicMaterial({
-    color: baseColor.clone().lerp(new THREE.Color(0xffffff), 0.3),
+    color: baseColor.clone().lerp(new THREE.Color(0xffffff), 0.25),
     transparent: true,
     opacity: 0,
     depthWrite: false,
     toneMapped: false,
   })
-  const glowGeo = new THREE.TubeGeometry(curve, software ? Math.max(8, Math.round(segs * 0.7)) : segs, WIRE_RADIUS + 0.042, software ? 4 : 7, false)
+  const glowGeo = new THREE.TubeGeometry(curve, software ? Math.max(8, Math.round(segs * 0.7)) : segs, WIRE_RADIUS + 0.036, software ? 4 : 7, false)
   const glow = new THREE.Mesh(glowGeo, glowMat)
   glow.visible = false
   glow.renderOrder = 2
@@ -1040,9 +1030,10 @@ function buildWires(software, si) {
   // Broche du LCD : elle est plantée dans la rangée a (z = −0,70). Sur une breadboard, les trous
   // a à e d'une même colonne sont reliés : chaque fil du LCD part donc d'un trou de la MÊME
   // colonne, en rangée c (z = −0,38), juste devant le header — aucun fil ne passe devant les
-  // 16 broches. Pour rejoindre un rail (derrière le header, qui occupe x ∈ [−0,51 ; 1,49],
-  // z ∈ [−0,765 ; −0,635]), le fil contourne le header par une extrémité et passe sous le PCB
-  // (bas du PCB : y = 0,335). `lane` > 0 : par la droite (x ≈ 1,68–1,76) ; < 0 : par la gauche.
+  // 16 broches. Le header occupe x ∈ [−0,51 ; 1,49], z ∈ [−0,765 ; −0,635], et le bas du PCB
+  // est à y = 0,335 : pour rester visibles dans le jour sous le PCB, les fils qui vont aux rails
+  // contournent le module par ses extrémités (gauche : x ≈ −2,10 ; droite : x ≈ 1,6–1,76,
+  // au-delà de la résistance du rétroéclairage) ou par l'extrémité droite du header.
 
   // Alimentation de la breadboard : 5 V puis GND.
   // Les deux fils sortent par l'avant de l'Arduino, contournent son bord droit sans le toucher,
@@ -1051,21 +1042,30 @@ function buildWires(software, si) {
   add('alim-gnd', 'black', route(PGND, [[PGND[0], 0.86, PGND[2]], [PGND[0] + 0.04, 1.0, 1.62], [-3.9, 1.02, 1.82], [-3.1, 0.94, 1.8], [-2.57, 0.84, 1.7], [-2.57, 0.72, 1.2], [-2.57, 0.66, 0.15], [-2.57, 0.6, -0.85], [-2.57, 0.56, -1.28], [colX(0), 0.5, -1.14]], [colX(0), 0.24, RAIL.topMinus]))
 
   // Écran LCD : alimentation, contraste et rétroéclairage
-  const lcdTap = (n) => [lcdPin(n)[0], 0.24, -0.38]
-  add('lcd-alim', 'black', route(lcdTap(1), [[1.6, 0.3, -0.44], [1.68, 0.27, -0.58], [1.68, 0.27, -0.84], [1.46, 0.3, -0.89], [1.34, 0.38, -0.88]], [colX(14), 0.24, RAIL.topMinus]))
-  add('lcd-alim', 'red', route(lcdTap(2), [[1.62, 0.3, -0.44], [1.76, 0.27, -0.6], [1.76, 0.27, -0.9], [1.56, 0.28, -1.04], [1.22, 0.35, -1.05], [1.1, 0.4, -1.04]], [colX(13), 0.24, RAIL.topPlus]))
+  // X de la n-ième broche du LCD (broche 1 à droite) : le fil part du trou de la même colonne, en rangée c.
+  const lcdPinX = (n) => LCD_PIN1_X - (n - 1) * LCD_PIN_PITCH
+  const lcdTap = (n) => [lcdPinX(n), 0.24, -0.38]
+  // Les trois fils qui contournent le bord droit du module ont chacun leur voie pour ne pas se
+  // superposer : VSS au plus près du header (x = 1,60), VDD au milieu (x = 1,74), rw à l'extérieur
+  // (x = 1,86) ; rw passe au-dessus du fil jaune V0 (petit pont à y = 0,42) devant l'écran.
+  // Sous le PCB, tous les fils restent à y = 0,278 (entre la plaque 0,22 et le bas du PCB 0,335).
+  add('lcd-alim', 'black', route(lcdTap(1), [[1.50, 0.278, -0.52], [1.60, 0.278, -0.64], [1.60, 0.278, -0.80]], [colX(15), 0.24, RAIL.topMinus]))
+  add('lcd-alim', 'red', route(lcdTap(2), [[1.34, 0.278, -0.24], [1.74, 0.278, -0.26], [1.74, 0.278, -1.0], [1.30, 0.278, -1.0], [1.10, 0.27, -1.04]], [colX(13), 0.24, RAIL.topPlus]))
   // Potentiomètre : les fils se plantent dans la même colonne, rangée f, juste devant le boîtier
   // (les trous f à j d'une colonne sont reliés à la patte en rangée h), puis contournent le boîtier
   // et passent sous l'écran sans jamais le toucher.
   const POT_ROW = 0.42 // rangée f, devant le potentiomètre (rangée h)
-  add('lcd-v0', 'yellow', route(lcdTap(3), [[1.05, 0.32, -0.2], [0.3, 0.3, 0.25], [-1.5, 0.42, 0.3]], [colX(1), 0.24, POT_ROW]))
+  add('lcd-v0', 'yellow', route(lcdTap(3), [[1.09, 0.278, -0.24], [0.3, 0.3, 0.25], [-1.5, 0.42, 0.3]], [colX(1), 0.24, POT_ROW]))
   add('lcd-pot-rails', 'red', route([colX(0), 0.24, POT_ROW], [[colX(0), 0.5, 0.3], [colX(0), 0.55, -0.4]], [colX(0), 0.24, RAIL.topPlus]))
   add('lcd-pot-rails', 'black', route([colX(2), 0.24, POT_ROW], [[colX(2), 0.32, 0.2], [colX(2), 0.27, -0.45], [colX(2), 0.27, -0.8]], [colX(2), 0.24, RAIL.topMinus]))
-  add('lcd-rw', 'black', route(lcdTap(5), [[1.62, 0.29, -0.45], [1.72, 0.27, -0.6], [1.72, 0.27, -0.84], [1.32, 0.3, -0.89], [1.02, 0.34, -0.89], [0.86, 0.4, -0.89]], [colX(12), 0.24, RAIL.topMinus]))
+  add('lcd-rw', 'black', route(lcdTap(5), [[0.95, 0.278, -0.28], [1.02, 0.42, -0.2], [1.2, 0.38, -0.12], [1.86, 0.3, -0.12], [1.86, 0.278, -0.44], [1.86, 0.278, -1.18], [1.3, 0.278, -1.18], [0.86, 0.278, -1.16], [0.82, 0.27, -1.0]], [colX(12), 0.24, RAIL.topMinus]))
   // Rétroéclairage A : de la colonne de la broche 15 à la patte de la résistance 220 Ω (rangée b).
   add('lcd-a', 'red', route(lcdTap(15), [[-0.24, 0.34, -0.2], [0.6, 0.3, -0.1], [1.2, 0.33, -0.32]], [1.55, 0.3, -0.5]))
   add('lcd-a', 'red', arc([1.55, 0.3, 0.04], [1.55, 0.24, RAIL.botPlus]))
-  add('lcd-k', 'black', route(lcdTap(16), [[-0.58, 0.3, -0.46], [-0.6, 0.27, -0.63], [-0.6, 0.27, -0.84], [-0.54, 0.31, -0.88], [-0.48, 0.38, -0.88]], [colX(7), 0.24, RAIL.topMinus]))
+  // K (broche 16) : longe le bas du module par l'avant, contourne son bord gauche (x = −2,10,
+  // visible de face comme de côté) puis revient derrière le header jusqu'au rail − colonne 8.
+  // Le fil passe au-dessus du fil noir du potentiomètre (x = −1,70) par un petit pont à y = 0,42, pour que le croisement reste lisible de face.
+  add('lcd-k', 'black', route(lcdTap(16), [[-0.55, 0.278, -0.35], [-1.36, 0.278, -0.35], [-1.70, 0.42, -0.35], [-1.93, 0.278, -0.35], [-2.04, 0.278, -0.39], [-2.10, 0.278, -0.52], [-2.10, 0.278, -0.86], [-2.02, 0.278, -0.95], [-1.6, 0.278, -0.97], [-0.7, 0.278, -0.97], [-0.52, 0.27, -0.93]], [colX(7), 0.24, RAIL.topMinus]))
 
   // Écran LCD : bus de données 4 bits. Chaque fil descend de sa colonne, longe le bas du module
   // (z = −0,44, devant le header), contourne l'extrémité gauche du header, passe sous le PCB,
@@ -1075,8 +1075,8 @@ function buildWires(software, si) {
     const p0 = lcdTap(pin)
     const p1 = dPin(d)
     const zBack = -1.42 - i * 0.05
-    const lane = -0.65 - i * 0.045 // contourne le header par la gauche (header : x ≥ −0,51)
-    const yCor = 0.33 + i * 0.004
+    const lane = -0.65 - i * 0.06 // contourne le header par la gauche (header : x ≥ −0,51)
+    const yCor = 0.278 // sous le PCB de l'écran : le fil reste dans le jour (0,22–0,335)
     add(
       stepId,
       color,
@@ -1129,20 +1129,44 @@ function buildWires(software, si) {
 
 /* ---------- Scène ---------- */
 
-const VIEWS = {
-  hero: { pos: [5.4, 5.4, 12.2], target: [0.5, 0.55, 0.1] },
-  top: { pos: [0, 13.8, 2.0], target: [0, 0, 0.2] },
-  side: { pos: [-15.5, 4.2, 4.6], target: [-0.6, 0.8, 0.1] },
-  iso: { pos: [10.5, 9.2, 10.5], target: [0, 0.6, 0.1] },
+// Vues isométriques (caméra orthographique) : lignes parallèles. `half` = demi-hauteur visible
+// au cadrage de référence (ISO_BASE_ASPECT) ; les vues rapprochées utilisent un `half` plus petit.
+const ORTHO_HOME_HALF = 4.7
+// Caméra orthographique reculée le long de sa direction de visée : en projection parallèle, la
+// distance ne change pas l'image des objets, mais elle garde tout le cadre au-dessus du tapis
+// (sinon le bas du cadre passe sous le plan et laisse apparaître le fond papier uni).
+const ORTHO_CAM_DIST = 110
+// Grand tapis : la grille couvre tout le cadre, même dézoomé ou à angle rasant.
+const TABLE_W = 300
+const TABLE_H = 300
+// Brouillard calé sur la cible : même fondu vers le papier qu'avec l'ancienne caméra proche.
+const FOG_NEAR = ORTHO_CAM_DIST + 7
+const FOG_FAR = ORTHO_CAM_DIST + 27
+
+// Place la caméra orthographique à distance fixe de sa cible, sur la direction pos → target.
+function orthoPos(pos, target) {
+  const p = Array.isArray(pos) ? new THREE.Vector3(...pos) : pos.clone()
+  const t = Array.isArray(target) ? new THREE.Vector3(...target) : target
+  return p.sub(t).setLength(ORTHO_CAM_DIST).add(t)
 }
 
-const V_ALIM = { pos: [-2.2, 5.0, 10.6], target: [-2.6, 0.5, 0.2] }
-const V_LCD = { pos: [0.2, 4.0, 8.6], target: [-0.5, 1.0, -0.2] }
-const V_BUS = { pos: [-1.4, 4.2, 9.0], target: [-1.8, 0.8, -0.4] }
-const V_DHT = { pos: [4.6, 3.8, 8.2], target: [2.0, 0.6, -0.1] }
-const V_HCSR = { pos: [7.2, 4.2, 8.6], target: [3.2, 0.8, 0.1] }
-const V_LEDS = { pos: [1.8, 4.8, 9.8], target: [1.2, 0.4, 0.6] }
-const V_CODE = { pos: [-4.2, 4.4, 10.4], target: [-2.8, 0.5, 0.2] }
+const VIEWS = {
+  // 3/4 classique : à droite, au-dessus, devant (azimut ~32°, élévation ~29°).
+  // Cible décalée à gauche / en bas : le montage se décale à droite de la fiche HUD.
+  hero: { pos: [7.2, 7.5, 11.0], target: [-0.25, 0.85, 0.1], half: ORTHO_HOME_HALF },
+  top: { pos: [0.3, 16.0, 1.7], target: [0.3, 0, 0.15], half: 4.6 },
+  side: { pos: [-16.5, 6.2, 6.0], target: [-0.6, 0.8, 0.1], half: 4.2 },
+  // Isométrique vrai : azimut 45°, élévation 35,26° (direction (1, 1, 1)).
+  iso: { pos: [9.8, 9.9, 9.8], target: [0.4, 0.55, 0.1], half: 4.8 },
+}
+
+const V_ALIM = { pos: [-2.2, 5.0, 10.6], target: [-2.6, 0.5, 0.2], half: 2.9 }
+const V_LCD = { pos: [0.6, 4.2, 8.6], target: [-0.55, 0.9, -0.15], half: 3.6 }
+const V_BUS = { pos: [-1.4, 4.2, 9.0], target: [-1.8, 0.8, -0.4], half: 2.6 }
+const V_DHT = { pos: [4.6, 3.8, 8.2], target: [2.0, 0.6, -0.1], half: 2.6 }
+const V_HCSR = { pos: [7.2, 4.2, 8.6], target: [3.2, 0.8, 0.1], half: 2.3 }
+const V_LEDS = { pos: [1.8, 4.8, 9.8], target: [1.2, 0.4, 0.6], half: 2.5 }
+const V_CODE = { pos: [-4.2, 4.4, 10.4], target: [-2.8, 0.5, 0.2], half: 2.6 }
 
 // Vue de caméra et légendes par identifiant d'étape (data.js).
 const STEP_VIEWS = {
@@ -1208,7 +1232,7 @@ const CALLOUTS = [
   ['code', 'Code téléversé', [-4.55, 0.95, 0.2]],
   ['test', 'Écran LCD', [LCD_CENTER.x, 2.3, LCD_CENTER.z]],
   ['test', 'HC-SR04', [4.175, 1.9, 0.34]],
-  ['test', 'LEDs', [1.05, 0.9, 0.82]],
+  ['test', 'LEDs', [1.7, 0.85, 0.82]],
 ]
 
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
@@ -1219,19 +1243,18 @@ const easeOutBack = (t) => {
   return 1 + (c + 1) * u * u * u + c * u * u
 }
 
+// Scène « papier clair » : le guide 3D et l'aperçu du montage gardent un fond papier lumineux
+// (comme une planche de carnet quadrillée), même quand l'interface est en thème sombre.
 function themeIsDark() {
-  return typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'dark'
+  return false
 }
 
-// Fond de scène et tapis de travail selon le thème clair / sombre (atelier de nuit).
-const THEME_BG = { light: 0xefebe4, dark: 0x0b1411 }
-// Éclairage par thème : le clair reste lumineux, la nuit tamise et réchauffe la lampe.
-// Éclairage par thème : lumière clé chaude + débouchage froid + contre-jour, tempérés par
-// l'environnement HDRI. Le thème clair est moins exposé qu'avant pour retrouver du contraste
-// (matières, ombres portées, reflets métalliques) ; la nuit garde une lampe chaude et un
-// contre-jour bleuté plus marqué.
+// Fond de scène et tapis de travail : papier crème chaud (#f4efe6).
+const THEME_BG = { light: PAPER, dark: 0x0b1411 }
+// Éclairage « planche technique » : toon à paliers, lumière douce, pas de reflets.
+// (La rampe toon est dans iso-style.js : hemi + key donnent ~1,0 sur les faces éclairées.)
 const THEME_LIGHTS = {
-  light: { hemi: 0.24, key: 2.15, fill: 0.14, rim: 0.45, rimColor: 0xdfe9ff, env: 0.72, exposure: 0.86 },
+  light: { hemi: 0.95, key: 1.25, fill: 0.34, rim: 0.0, rimColor: 0xf2f6ff, env: 0.2, exposure: 1.0 },
   dark: { hemi: 0.25, key: 1.8, fill: 0.18, rim: 1.0, rimColor: 0xbfe0ff, env: 0.95, exposure: 1.0 },
 }
 
@@ -1296,8 +1319,8 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     renderer.shadowMap.type = THREE.PCFShadowMap
     renderer.shadowMap.autoUpdate = false
   }
-  renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.06
+  renderer.toneMapping = THREE.NoToneMapping
+  renderer.toneMappingExposure = 1.0
   renderer.domElement.setAttribute('aria-hidden', 'true')
 
   renderer.domElement.addEventListener('webglcontextlost', (event) => {
@@ -1308,19 +1331,34 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   const scene = new THREE.Scene()
   const startDark = themeIsDark()
   scene.background = new THREE.Color(startDark ? THEME_BG.dark : THEME_BG.light)
-  scene.fog = new THREE.Fog(startDark ? THEME_BG.dark : THEME_BG.light, 22, 42)
+  scene.fog = new THREE.Fog(startDark ? THEME_BG.dark : THEME_BG.light, FOG_NEAR, FOG_FAR)
 
-  const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100)
-  camera.position.set(...VIEWS.hero.pos)
+  // Caméra orthographique en vue isométrique : lignes parallèles, proportions constantes.
+  let viewW = 0
+  let viewH = 0
+  let orthoHalf = ORTHO_HOME_HALF
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400)
+  camera.position.copy(orthoPos(VIEWS.hero.pos, VIEWS.hero.target))
+  // Cadre orthographique : demi-hauteur `orthoHalf` au rapport de référence, élargi sur écrans étroits.
+  const applyOrtho = () => {
+    const a = viewW && viewH ? viewW / viewH : ISO_BASE_ASPECT
+    const h = orthoHalf * (a >= ISO_BASE_ASPECT ? 1 : ISO_BASE_ASPECT / a)
+    camera.left = -h * a
+    camera.right = h * a
+    camera.top = h
+    camera.bottom = -h
+    camera.updateProjectionMatrix()
+  }
 
   const controls = new OrbitControls(camera, renderer.domElement)
   controls.enableDamping = true
   controls.dampingFactor = 0.08
   controls.enablePan = false
-  controls.minDistance = 4.2
-  controls.maxDistance = 22
+  controls.minZoom = 0.5
+  controls.maxZoom = 9
   controls.minPolarAngle = 0.12
-  controls.maxPolarAngle = Math.PI * 0.48
+  // Angle rasant limité : le tapis couvre toujours le bas du cadre.
+  controls.maxPolarAngle = Math.PI * 0.42
   controls.rotateSpeed = 0.8
   controls.zoomSpeed = 0.9
   controls.autoRotateSpeed = 1.35
@@ -1333,7 +1371,8 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
 
   // Environnement PBR : HDRI déjà décodé (préchargé) → conversion directe, sans repli coûteux.
   // En rendu logiciel, aucun PMREM : les lumières directes sont renforcées à la place.
-  env = createStudioEnvironment(renderer, scene, { intensity: ENV_INTENSITY.guide, skip: software })
+  // Style toon : aucun matériau n'utilise l'environnement PBR → ni HDRI ni PMREM à préparer.
+  env = createStudioEnvironment(renderer, scene, { intensity: ENV_INTENSITY.guide, skip: true })
   const hemi = new THREE.HemisphereLight(0xfff6e8, 0x9a8a76, 0.24)
   scene.add(hemi)
   // Lumière clé du studio : chaude, placée en hauteur devant à droite, elle porte les ombres.
@@ -1368,9 +1407,10 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   if (cancelled()) return abortPartial()
 
   // Tapis de travail : version papier claire et version nuit quadrillée, prêtes toutes les deux.
-  const tableTexLight = sharedTexture('table', tableTexture)
-  const tableTexDark = sharedTexture('table-dark', tableTextureDark)
-  const tableAniso = Math.min(software ? 1 : 8, caps.maxAniso)
+  const tableTexLight = sharedTex('table', tableTexture)
+  const tableTexDark = sharedTex('table-dark', tableTextureDark)
+  // Filtrage anisotrope poussé : la grille reste lisible à angle rasant et en dézoom max.
+  const tableAniso = Math.min(software ? 1 : 16, caps.maxAniso)
   tableTexLight.anisotropy = tableAniso
   tableTexDark.anisotropy = tableAniso
   MAT.table.map = startDark ? tableTexDark : tableTexLight
@@ -1378,10 +1418,17 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   MAT.table.roughness = 0.9
   MAT.table.metalness = 0.02
   MAT.table.needsUpdate = true
-  const table = new THREE.Mesh(new THREE.PlaneGeometry(44, 30), MAT.table)
+  const tableGeo = new THREE.PlaneGeometry(TABLE_W, TABLE_H)
+  // La texture du tapis est calée sur 44 × 30 (repeat 11 × 7,5) : on étire les UV dans la même
+  // proportion pour garder le pas de grille (4 unités par motif) sur ce grand tapis.
+  const tableUv = tableGeo.attributes.uv
+  for (let i = 0; i < tableUv.count; i++) tableUv.setXY(i, tableUv.getX(i) * (TABLE_W / 44), tableUv.getY(i) * (TABLE_H / 30))
+  tableUv.needsUpdate = true
+  const table = new THREE.Mesh(tableGeo, MAT.table)
   table.rotation.x = -Math.PI / 2
   table.receiveShadow = true
   table.userData.noWireframe = true
+  table.userData.noInk = true
   scene.add(table)
 
   if (cancelled()) return abortPartial()
@@ -1389,11 +1436,11 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   if (cancelled()) return abortPartial()
 
   // Textures et pièces
-  const bbTex = sharedTexture('breadboard', () => breadboardTexture(software))
+  const bbTex = sharedTex('station:breadboard', () => breadboardTexture(software))
   // Relief des trous de la breadboard : inutile en rendu logiciel (Lambert sans bump).
-  const bbBump = software ? null : sharedTexture('breadboardBump', () => breadboardBumpTexture())
-  const unoTex = sharedTexture('arduino', arduinoTexture)
-  const lcdTex = sharedTexture('lcd', lcdTexture)
+  const bbBump = software ? null : sharedTex('station:breadboardBump', () => breadboardBumpTexture())
+  const unoTex = sharedTex('station:arduino', arduinoTexture)
+  const lcdTex = sharedTex('station:lcd', lcdTexture)
   const maxAniso = Math.min(software ? 1 : 16, caps.maxAniso)
   for (const tex of [bbTex, unoTex, lcdTex, bbBump]) if (tex) tex.anisotropy = maxAniso
 
@@ -1414,20 +1461,16 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   }
   for (const p of Object.values(parts)) scene.add(p)
 
-  // Écran LCD dynamique, posé devant le module (procédural ou réel), avec vitre brillante.
-  // Rétroéclairage : texte émissif, vernis épais et rugosité basse pour la vitre de l'écran.
-  let lcdScreenMat = software
-    ? new THREE.MeshStandardMaterial({ map: lcdTex, emissive: 0xffffff, emissiveMap: lcdTex, emissiveIntensity: 0.5, roughness: 0.32, metalness: 0 })
-    : new THREE.MeshPhysicalMaterial({ map: lcdTex, emissive: 0xffffff, emissiveMap: lcdTex, emissiveIntensity: 0.36, roughness: 0.1, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.04, specularIntensity: 1 })
+  // Écran LCD dynamique, posé devant le module : texture affichée à plat, sans éclairage
+  // (couleurs franches et lisibles comme sur une illustration), avec un léger reflet de vitre.
+  let lcdScreenMat = new THREE.MeshBasicMaterial({ map: lcdTex })
   const lcdScreen = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.9), lcdScreenMat)
   lcdScreen.position.set(LCD_CENTER.x, LCD_CENTER.y, LCD_SCREEN_Z)
   lcdScreen.userData.noWireframe = true
   scene.add(lcdScreen)
   const lcdGlass = new THREE.Mesh(
     new THREE.PlaneGeometry(3.24, 0.94),
-    software
-      ? new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.05, depthWrite: false, toneMapped: false })
-      : new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.025, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, ior: 1.5, transparent: true, opacity: 0.085, depthWrite: false, envMapIntensity: 1.5 }),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.06, depthWrite: false }),
   )
   lcdGlass.position.set(LCD_CENTER.x, LCD_CENTER.y, LCD_SCREEN_Z + 0.006)
   lcdGlass.userData.noWireframe = true
@@ -1661,38 +1704,17 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     return { active, changed }
   }
 
-  // Matériaux partagés à ne jamais libérer lors du remplacement d'une pièce (MAT + ceux marqués
-  // `userData.shared` par parts3d-common : M.*, caches de matériaux des pièces).
-  const sharedMats = new Set(Object.values(MAT))
-  function disposeObject(obj, withMaterials = false) {
-    obj.traverse((o) => {
-      if (!o.isMesh) return
-      // Les géométries partagées (cache de module) ne sont jamais libérées avec une pièce.
-      if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose()
-      // InstancedMesh : libère le tampon d'instances (instanceMatrix), propre au maillage.
-      if (o.isInstancedMesh) o.dispose()
-      if (!withMaterials) return
-      const mats = Array.isArray(o.material) ? o.material : [o.material]
-      for (const m of mats) {
-        if (!m || sharedMats.has(m) || m.userData?.shared) continue
-        for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
-          const t = m[k]
-          if (t && !SHARED_TEXTURE_SET.has(t) && !t.userData?.shared) t.dispose()
-        }
-        m.dispose()
-      }
-    })
-  }
-
   function swapPart(key, real) {
     if (disposed) {
-      disposeObject(real, true)
+      disposeLocal(real)
       return
     }
     const old = parts[key]
     scene.remove(old)
-    disposeObject(old)
+    disposeLocal(old)
     if (software) simplifyMaterials(real, THREE, { lambert: true })
+    // Modèle réel : même rendu toon + contours encre que le reste de la scène.
+    applyToonLook(real)
     parts[key] = real
     scene.add(real)
     if (wireframe) {
@@ -1751,22 +1773,25 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
       MAT.table.map = nextTex
       MAT.table.needsUpdate = true
     }
-    // Papier du tapis légèrement assombri en thème clair : plus de contraste avec les composants.
-    MAT.table.color.setHex(dark ? 0xffffff : 0xe6dfd2)
+    // Papier : le tapis garde la teinte crème de sa texture (#f4efe6), identique au fond de scène.
+    MAT.table.color.setHex(0xffffff)
+    // Ombres portées douces sur papier (plus marquées dans l'atelier de nuit).
+    key.shadow.intensity = dark ? 1 : 0.58
+    key.shadow.radius = dark ? 5 : 7
+    if (!software) renderer.shadowMap.needsUpdate = true
     const tune = THEME_LIGHTS[dark ? 'dark' : 'light']
-    // Sans environnement PMREM (rendu logiciel), les lumières directes prennent le relais.
-    hemi.intensity = tune.hemi + (software ? 0.58 : 0)
-    hemi.color.setHex(dark ? 0xb6ccda : 0xfff6e8)
-    hemi.groundColor.setHex(dark ? 0x22342c : 0x9a8a76)
-    key.intensity = tune.key + (software ? 0.35 : 0)
-    key.color.setHex(dark ? 0xffe2c2 : 0xfff0dc)
-    fill.intensity = tune.fill + (software ? 0.3 : 0)
-    rim.intensity = tune.rim + (software ? 0.15 : 0)
+    // Rendu toon : la lumière ne dépend pas de l'environnement, mêmes réglages en GPU et en logiciel.
+    hemi.intensity = tune.hemi
+    hemi.color.setHex(dark ? 0xb6ccda : 0xfffaf2)
+    hemi.groundColor.setHex(dark ? 0x22342c : 0xd9cdbb)
+    key.intensity = tune.key
+    key.color.setHex(dark ? 0xffe2c2 : 0xfff6ea)
+    fill.intensity = tune.fill
+    rim.intensity = tune.rim
     rim.color.setHex(tune.rimColor)
     env.setIntensity(tune.env)
-    renderer.toneMappingExposure = tune.exposure + (software ? 0.1 : 0)
-    // Écran LCD : rétroéclairage un peu plus présent la nuit.
-    lcdScreenMat.emissiveIntensity = dark ? (software ? 0.62 : 0.52) : software ? 0.5 : 0.36
+    renderer.toneMappingExposure = tune.exposure
+    // Écran LCD : matériau non éclairé (MeshBasic), rien à régler ici.
     dirty = true
     schedule()
   }
@@ -1786,18 +1811,34 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     },
   })
 
-  // Distance cible du zoom fluide (molette / pincement / boutons) ; 0 = aucun zoom en cours.
-  let zoomTarget = 0
-  const zoomDir = new THREE.Vector3()
+  // Zoom fluide partagé (molette, pincement ctrl + molette, boutons) ; le pincement tactile à
+  // deux doigts reste celui d'OrbitControls.
+  const orbitZoom = createOrbitZoom({
+    camera,
+    controls,
+    container,
+    onInteract: () => {
+      camAnim = null
+      if (wiring) cancelWiring()
+    },
+    noteMotion: () => quality.noteMotion(),
+    schedule,
+  })
 
   function animateCamera(view, dur = 0.9) {
     quality.noteMotion()
-    zoomTarget = 0
+    orbitZoom.cancel()
     camAnim = {
       fromPos: camera.position.clone(),
-      toPos: new THREE.Vector3(...view.pos),
+      toPos: orthoPos(view.pos, view.target),
       fromTarget: controls.target.clone(),
       toTarget: new THREE.Vector3(...view.target),
+      fromHalf: orthoHalf,
+      toHalf: view.half ?? ORTHO_HOME_HALF,
+      // Recentrer, changer de vue ou d'étape ramène le zoom à 1 (seules les vues qui portent
+      // un `zoom` explicite, comme l'aperçu 3D, imposent un autre facteur).
+      fromZoom: camera.zoom,
+      toZoom: view.zoom ?? 1,
       t: 0,
       dur,
     }
@@ -1816,29 +1857,11 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     schedule()
   })
 
-  // Zoom fluide à la molette / au pincement : la molette fixe une distance cible, la caméra la
-  // rejoint en quelques images. Le pincement (ctrl + molette) est traité ici aussi pour rester
-  // fluide et ne pas zoomer la page.
-  function onZoomWheel(event) {
-    if (disposed) return
-    event.preventDefault()
-    event.stopPropagation()
-    if (camAnim) camAnim = null
-    if (wiring) cancelWiring()
-    const raw = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 100 : 1) * (event.ctrlKey ? 10 : 1)
-    const delta = Math.max(-320, Math.min(320, raw))
-    if (!delta) return
-    const dist = camera.position.distanceTo(controls.target)
-    // ~11 % par cran de molette (deltaY = 100), borné par minDistance / maxDistance.
-    zoomTarget = Math.max(controls.minDistance, Math.min(controls.maxDistance, (zoomTarget || dist) * Math.exp(delta * 0.0011)))
-    quality.noteMotion()
-    schedule()
-  }
-  container.addEventListener('wheel', onZoomWheel, { passive: false, capture: true })
-
   /* ---------- Animation de branchement : zoom sur les broches et tracé du fil ---------- */
-  const W_CLOSE = new THREE.Vector3(0.56, 1.46, 1.3)
-  const WIRE_MIN_DISTANCE = controls.minDistance
+  // Direction du gros plan sur un fil : même recul que la caméra ortho (l'image ne change pas).
+  const W_OFFSET = new THREE.Vector3(0.56, 1.46, 1.3).setLength(ORTHO_CAM_DIST)
+  // Grossissement orthographique pendant l'animation (la caméra ortho ne rapproche pas en bougeant).
+  const WIRE_ZOOM = 2.6
   const tmpPos = new THREE.Vector3()
 
   // Place l'anneau-repère face à la caméra, juste devant le point visé.
@@ -1849,16 +1872,16 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     spot.quaternion.copy(camera.quaternion)
   }
 
+  // Tous les fils restent opaques et lisibles ; ceux de l'étape en cours rayonnent légèrement
+  // (éclat + halo discret) pour guider l'œil sans laver leur couleur.
   function setWireGlow(w, active, boost = 0) {
     const ud = w.userData
     for (const m of ud.materials) {
-      m.opacity = active ? 1 : 0.22
-      m.depthWrite = active
       m.emissive.copy(ud.baseColor)
-      m.emissiveIntensity = active ? 0.36 + boost : 0
+      m.emissiveIntensity = active ? 0.2 + boost : 0
     }
     ud.glow.visible = active
-    ud.glowMat.opacity = active ? 0.2 + boost : 0
+    ud.glowMat.opacity = active ? 0.15 + boost : 0
   }
 
   function resetWireAnimState(w) {
@@ -1982,10 +2005,12 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   // Arrête l'animation en cours et remet les fils dans l'état de l'étape.
   function cancelWiring() {
     if (!wiring) return
+    camera.zoom = wiring.zoomFrom
+    orthoHalf = wiring.halfFrom
+    applyOrtho()
     wiring = null
     tip.visible = false
     spot.visible = false
-    controls.minDistance = WIRE_MIN_DISTANCE
     for (const w of wires) {
       resetWireAnimState(w)
       setWireGlow(w, w.userData.step === currentStep)
@@ -1999,7 +2024,6 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     wiring = null
     tip.visible = false
     spot.visible = false
-    controls.minDistance = WIRE_MIN_DISTANCE
     for (const w of wires) {
       resetWireAnimState(w)
       setWireGlow(w, w.userData.step === currentStep)
@@ -2015,7 +2039,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     cancelWireIn()
     if (wiring) cancelWiring()
     camAnim = null
-    zoomTarget = 0
+    orbitZoom.cancel()
     quality.noteMotion()
     const main = list[0]
     const stepId = steps[currentStep] ? steps[currentStep].id : ''
@@ -2026,7 +2050,6 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
       setWireGlow(w, true)
       setWiringProgress(w, 0)
     }
-    controls.minDistance = 0.7
     const pts = main.userData.pts
     // Pour un trou de breadboard, on vise la surface de la plaque ; sinon le bout de la broche.
     const focusOf = (p) => (p.y < 0.2 ? new THREE.Vector3(p.x, 0.235, p.z) : p.clone())
@@ -2040,10 +2063,15 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
       timing: { zoom: 0.8, dwell: 0.55, draw: 2.3, hold: 0.85, back: 0.8 },
       fromPos: camera.position.clone(),
       fromTarget: controls.target.clone(),
+      zoomFrom: camera.zoom,
+      // Grossit toujours par rapport à la vue de l'utilisateur (jamais de dézoom si déjà zoomé).
+      zoomTo: Math.max(camera.zoom, WIRE_ZOOM),
+      halfFrom: orthoHalf,
+      homeHalf: home.half ?? ORTHO_HOME_HALF,
       start,
       end,
       follow: start.clone(),
-      home: { pos: new THREE.Vector3(...home.pos), target: new THREE.Vector3(...home.target) },
+      home: { pos: orthoPos(home.pos, home.target), target: new THREE.Vector3(...home.target) },
     }
     // Dès le début du zoom, la pointe lumineuse et l'anneau montrent le point exact de départ.
     tip.position.copy(start)
@@ -2066,8 +2094,12 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     if (a.phase === 'zoom') {
       const k = Math.min(1, a.t / tm.zoom)
       const e = easeInOut(k)
-      camera.position.lerpVectors(a.fromPos, tmpPos.copy(a.start).add(W_CLOSE), e)
+      camera.position.lerpVectors(a.fromPos, tmpPos.copy(a.start).add(W_OFFSET), e)
       controls.target.lerpVectors(a.fromTarget, a.start, e)
+      // Grossit et recadre sur la vue de l'étape (caméra orthographique).
+      camera.zoom = a.zoomFrom + (a.zoomTo - a.zoomFrom) * e
+      orthoHalf = a.halfFrom + (a.homeHalf - a.halfFrom) * e
+      applyOrtho()
       placeSpot(a.start)
       if (k >= 1) {
         a.phase = 'dwell'
@@ -2103,7 +2135,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
       const p = a.main.userData.curve.getPointAt(Math.max(0.001, Math.min(0.999, e)))
       a.follow.copy(p)
       controls.target.copy(p)
-      camera.position.copy(p).add(W_CLOSE)
+      camera.position.copy(p).add(W_OFFSET)
       tip.position.copy(p)
       if (k >= 1) {
         for (const w of a.list) setWiringProgress(w, 1)
@@ -2113,7 +2145,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
         a.holdFromPos = camera.position.clone()
         a.holdFromTarget = controls.target.clone()
         a.holdToTarget = a.end.clone()
-        a.holdToPos = a.end.clone().add(W_CLOSE)
+        a.holdToPos = a.end.clone().add(W_OFFSET)
         spot.position.copy(a.end)
         spot.scale.setScalar(1)
         spot.material.opacity = 0.9
@@ -2149,6 +2181,8 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
       const e = easeInOut(k)
       camera.position.lerpVectors(a.backFromPos, a.home.pos, e)
       controls.target.lerpVectors(a.backFromTarget, a.home.target, e)
+      camera.zoom = a.zoomTo + (a.zoomFrom - a.zoomTo) * e
+      applyOrtho()
       if (k >= 1) {
         finishWiring(true)
         return false
@@ -2170,7 +2204,8 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
       const s = w.userData.step
       w.visible = showAll || s <= currentStep
       resetWireAnimState(w)
-      setWireGlow(w, showAll || s === currentStep)
+      // Aperçu 3D (montage fini) : tous les fils sont opaques, sans halo d'étape.
+      setWireGlow(w, !showAll && s === currentStep)
     }
     const stepId = steps[currentStep] ? steps[currentStep].id : ''
     for (const c of callouts) c.el.classList.toggle('is-visible', calloutsVisible && c.step === stepId)
@@ -2183,8 +2218,6 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   }
 
   const proj = new THREE.Vector3()
-  let viewW = 0
-  let viewH = 0
   function updateCallouts() {
     if (!calloutsVisible) return
     const w = viewW || container.clientWidth
@@ -2214,6 +2247,9 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
       const k = easeInOut(Math.min(1, camAnim.t))
       camera.position.lerpVectors(camAnim.fromPos, camAnim.toPos, k)
       controls.target.lerpVectors(camAnim.fromTarget, camAnim.toTarget, k)
+      orthoHalf = camAnim.fromHalf + (camAnim.toHalf - camAnim.fromHalf) * k
+      camera.zoom = camAnim.fromZoom + (camAnim.toZoom - camAnim.fromZoom) * k
+      applyOrtho()
       if (camAnim.t >= 1) camAnim = null
       else animating = true
       needsRender = true
@@ -2230,23 +2266,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
       needsRender = true
       animating = true
     }
-    let zooming = false
-    if (zoomTarget) {
-      zoomDir.copy(camera.position).sub(controls.target)
-      const dist = zoomDir.length()
-      if (dist > 1e-4) {
-        // Lissage exponentiel : rapide au début, sans à-coup à l'arrivée.
-        let next = dist + (zoomTarget - dist) * (1 - Math.exp(-dt * 14))
-        if (Math.abs(next - zoomTarget) < 0.01) {
-          next = zoomTarget
-          zoomTarget = 0
-        }
-        camera.position.copy(controls.target).addScaledVector(zoomDir, next / dist)
-        zooming = true
-      } else {
-        zoomTarget = 0
-      }
-    }
+    const zooming = orbitZoom.update(dt)
     const moved = controls.update()
     if (moved || zooming) needsRender = true
     const pop = updatePops(dt)
@@ -2281,25 +2301,13 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     viewW = w
     viewH = h
     renderer.setSize(w, h, false)
-    camera.aspect = w / h
-    // Garde le montage entier visible sur les écrans étroits
-    const baseAspect = 1.3
-    const baseHalf = Math.tan(THREE.MathUtils.degToRad(19))
-    camera.fov = camera.aspect >= baseAspect ? 38 : Math.min(62, THREE.MathUtils.radToDeg(2 * Math.atan((baseHalf * baseAspect) / camera.aspect)))
-    camera.updateProjectionMatrix()
+    // Cadre orthographique : le montage entier reste visible sur les écrans étroits (applyOrtho).
+    applyOrtho()
     dirty = true
     schedule()
   }
   // Prépare l'environnement et compile les shaders pendant que la vue se peint : les liaisons
   // de programmes se font en parallèle (KHR_parallel_shader_compile) sans bloquer l'interface.
-  // Rendu logiciel : matériaux clearcoat/physiques remplacés par des MeshStandardMaterial.
-  if (software) {
-    simplifyMaterials(scene, THREE, { lambert: true })
-    // Le tapis et l'écran ont été convertis en Lambert : applyThemeColors doit piloter les
-    // matériaux réellement rendus.
-    MAT.table = table.material
-    lcdScreenMat = lcdScreen.material
-  }
   if (cancelled()) return abortPartial()
   await env.ready
   if (cancelled()) return abortPartial()
@@ -2309,6 +2317,13 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   // (déjà détaillés), puis les modèles réels arrivent sans bloquer la première image.
   if (!software) await Promise.race([realModelsReady, new Promise((resolve) => setTimeout(resolve, 1500))])
   if (cancelled()) return abortPartial()
+  // Rendu logiciel : matériaux physiques allégés avant la passe toon.
+  if (software) simplifyMaterials(scene, THREE, { lambert: true })
+  // Style « planche technique » : matériaux toon à paliers + contours encre sur les arêtes vives.
+  // (Les fils, l'écran et le tapis sont déjà en matériaux toon / non éclairés : inchangés.)
+  applyToonLook(scene)
+  // applyThemeColors doit piloter le matériau réellement rendu du tapis (toon).
+  MAT.table = table.material
   await precompileScene(renderer, scene, camera)
   if (cancelled()) return abortPartial()
 
@@ -2354,9 +2369,8 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
       animateCamera(v)
       return
     }
-    const target = new THREE.Vector3(...v.target)
-    const pos = new THREE.Vector3(...v.pos).sub(target).multiplyScalar(zoom).add(target)
-    animateCamera({ pos: [pos.x, pos.y, pos.z], target: v.target })
+    // Caméra orthographique : un `zoom` < 1 rapproche (facteur de zoom = 1 / zoom).
+    animateCamera({ ...v, zoom: 1 / zoom })
   }
   function resetCamera() {
     if (wiring) cancelWiring()
@@ -2370,13 +2384,8 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     return controls.autoRotate
   }
   function zoomBy(delta) {
-    if (wiring) cancelWiring()
-    camAnim = null
-    const dist = camera.position.distanceTo(controls.target)
     // Même zoom fluide que la molette : on empile une distance cible au lieu de sauter.
-    zoomTarget = Math.max(controls.minDistance, Math.min(controls.maxDistance, (zoomTarget || dist) + delta))
-    quality.noteMotion()
-    schedule()
+    orbitZoom.zoomBy(delta)
   }
   function toggleWireframe() {
     wireframe = !wireframe
@@ -2406,15 +2415,15 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     io.disconnect()
     document.removeEventListener('visibilitychange', onVisibility)
     window.removeEventListener('pinpilot:themechange', onThemeChange)
-    container.removeEventListener('wheel', onZoomWheel, { capture: true })
+    orbitZoom.dispose()
     controls.dispose()
     env.dispose()
     // Libère toutes les ressources propres à la scène (pièces, fils, écran, barrette, résistances,
-    // pointes et anneaux d'animation, tapis) ; les géométries/matériaux/textures partagés
-    // (userData.shared, SHARED_TEXTURE_SET, MAT) sont conservés pour les scènes suivantes.
-    for (const p of Object.values(parts)) disposeObject(p, true)
-    for (const o of [lcdScreen, lcdGlass, pot, dht, hcsr, resistorBank, ...wires, tip, spot]) disposeObject(o, true)
-    if (table.geometry && !table.geometry.userData.shared) table.geometry.dispose()
+    // pointes et anneaux d'animation, tapis) ; les ressources marquées `userData.shared` sont
+    // conservées pour les scènes suivantes.
+    for (const p of Object.values(parts)) disposeLocal(p)
+    for (const o of [lcdScreen, lcdGlass, pot, dht, hcsr, resistorBank, ...wires, tip, spot]) disposeLocal(o)
+    disposeLocal(table)
     for (const c of callouts) c.el.remove()
     try {
       renderer.dispose()
