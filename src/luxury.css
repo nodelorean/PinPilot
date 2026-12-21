@@ -4108,4 +4108,12 @@ html[data-theme="dark"] .viz-fallback p {
   color: #4f5a66;
 }
 
+/* — Rendu logiciel : vitre nue sur les vues 3D — */
+/* Le reflet de verre en biais (voile blanc) reste un décor GPU : en rendu logiciel il lavait
+   les détails de la scène et ajoutait un calque de fusion plein cadre à chaque image. */
+html.low-power .viewport::before,
+html.low-power .viz-viewport::before {
+  display: none;
+}
+
 /* CSS-END */

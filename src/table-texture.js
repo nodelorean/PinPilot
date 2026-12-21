@@ -113,9 +113,12 @@ export function paintTableTexture(ctx, W, H, p) {
 
 function makeTableTexture(palette) {
   const canvas = document.createElement('canvas')
-  canvas.width = 512
-  canvas.height = 512
-  paintTableTexture(canvas.getContext('2d'), 512, 512, palette)
+  // 1024 px (dessin à l'échelle 2 du motif 512) : trame et grain nets même en gros plan.
+  canvas.width = 1024
+  canvas.height = 1024
+  const ctx = canvas.getContext('2d')
+  ctx.scale(2, 2)
+  paintTableTexture(ctx, 512, 512, palette)
   const tex = new THREE.CanvasTexture(canvas)
   tex.colorSpace = THREE.SRGBColorSpace
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping

@@ -136,7 +136,10 @@ function readRendererCaps(renderer) {
   }
   if (caps.software) markLowPower('renderer')
   try {
-    caps.maxAniso = caps.software ? 1 : renderer.capabilities.getMaxAnisotropy()
+    // Anisotropie réelle même en rendu logiciel (SwiftShader la prend en charge) : les textures
+    // du tapis et des circuits restent nettes à angle rasant.
+    const max = renderer.capabilities.getMaxAnisotropy()
+    caps.maxAniso = Number.isFinite(max) && max >= 1 ? max : 1
   } catch {
     /* ignoré */
   }

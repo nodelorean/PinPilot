@@ -66,13 +66,13 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 /* ---------- Helpers 3D (scènes, visionneuse) ---------- */
 
 // Configure un renderer WebGL pour le rendu logiciel : pas d'ombres (passe de profondeur et
-// échantillonnage PCF en moins), résolution 1× fixe.
+// échantillonnage PCF en moins). La résolution reste pilotée par la scène et sa qualité
+// adaptative (nette au repos sur écran HiDPI, 1× pendant les mouvements uniquement).
 export function applyLowPowerRenderer(renderer) {
   if (!renderer) return
   try {
     renderer.shadowMap.enabled = false
     renderer.shadowMap.autoUpdate = false
-    renderer.setPixelRatio(1)
   } catch {
     /* ignoré */
   }

@@ -3,11 +3,12 @@
 // conique qui rejoint l'isolant du fil (rayon 0,056) sans marche visible.
 import * as THREE from 'three'
 
-const cache = {}
+let hiGeo = null
 
-export function wireEndGeometry(software) {
-  const key = software ? 'low' : 'hi'
-  if (!cache[key]) {
+// Géométrie unique (14 segments) pour tous les modes : les embouts restent ronds de près,
+// y compris en rendu logiciel.
+export function wireEndGeometry() {
+  if (!hiGeo) {
     // Profil de révolution [rayon, hauteur] : base (y = 0) au point de branchement, sommet
     // fondu dans le tube du fil.
     const profile = [
@@ -22,9 +23,8 @@ export function wireEndGeometry(software) {
       [0.059, 0.168],
       [0.056, 0.19],
     ]
-    const geo = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), software ? 8 : 14)
-    geo.userData.shared = true
-    cache[key] = geo
+    hiGeo = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 14)
+    hiGeo.userData.shared = true
   }
-  return cache[key]
+  return hiGeo
 }

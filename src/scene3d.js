@@ -16,7 +16,7 @@ import { createOrbitZoom } from './orbit-zoom.js'
 import { tableTexture, tableTextureDark } from './table-texture.js'
 import { wireEndGeometry } from './wire-geo.js'
 import { createSceneQuality } from './scene-quality.js'
-import { isLowPower, applyLowPowerRenderer, simplifyMaterials } from './low-power.js'
+import { isLowPower, applyLowPowerRenderer } from './low-power.js'
 import { applyToonLook, toonGradient, ISO_BASE_ASPECT, PAPER } from './iso-style.js'
 
 const BB = { x: 1.4, z: 0.2 }
@@ -132,9 +132,9 @@ function canvasTexture(width, height, draw) {
 
 /* ---------- Textures dessinées ---------- */
 
-function breadboardTexture(software = false) {
-  // 2048 × 664 sur GPU (trous et repères nets même de près) ; 1024 × 332 en rendu logiciel.
-  const K = software ? 1 : 2
+function breadboardTexture() {
+  // 2048 × 664 dans tous les modes (trous et repères nets même de près, y compris en rendu logiciel).
+  const K = 2
   return canvasTexture(1024 * K, 332 * K, (ctx, W, H) => {
     // Mappage UV réel du GLB : u = (x + 4,13) / 8,26 et v = (z + 1,37) / 2,74, inversé sur le canevas.
     // Les trous dessinés coïncident ainsi avec les points d'arrivée des fils (colX, RAIL, ROWS).
@@ -954,13 +954,13 @@ function plugBreadboard(points) {
 const WIRE_RADIUS = 0.056
 const WIRE_COUNT = (geo) => (geo.index ? geo.index.count : geo.attributes.position.count)
 
-function buildWire(colorHex, points, stepIndex, software) {
+function buildWire(colorHex, points, stepIndex) {
   const pts = plugBreadboard(points)
   const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.5)
-  // Courbe plus finement échantillonnée (et section plus ronde sur GPU) : les boucles des fils
-  // restent lisses même en gros plan. Le tracé (points de routage) n'est pas modifié.
-  const segs = Math.max(software ? 12 : 30, Math.round(curve.getLength() * (software ? 5 : 10)))
-  const geo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS, software ? 6 : 12, false)
+  // Courbe finement échantillonnée et section ronde dans tous les modes : les boucles des fils
+  // restent lisses même en gros plan (y compris en rendu logiciel). Le tracé n'est pas modifié.
+  const segs = Math.max(30, Math.round(curve.getLength() * 10))
+  const geo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS, 12, false)
   // Fils toon opaques : couleur franche légèrement désaturée vers le gris chaud, paliers de
   // lumière plats (style illustration). Le matériau reste la référence utilisée par setWireGlow
   // (éclat émissif sur les fils de l'étape en cours). Identique en GPU et en rendu logiciel.
@@ -982,7 +982,7 @@ function buildWire(colorHex, points, stepIndex, software) {
     depthWrite: false,
     toneMapped: false,
   })
-  const glowGeo = new THREE.TubeGeometry(curve, software ? Math.max(8, Math.round(segs * 0.7)) : segs, WIRE_RADIUS + 0.036, software ? 4 : 7, false)
+  const glowGeo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS + 0.036, 7, false)
   const glow = new THREE.Mesh(glowGeo, glowMat)
   glow.visible = false
   glow.renderOrder = 2
@@ -990,7 +990,7 @@ function buildWire(colorHex, points, stepIndex, software) {
   group.add(glow)
 
   // Embouts : manchon de connecteur et pastille à chaque bout, pour bien voir où le fil se branche.
-  const endGeo = wireEndGeometry(software)
+  const endGeo = wireEndGeometry()
   const up = new THREE.Vector3(0, 1, 0)
   const endPartsOf = (atStart) => {
     const p = atStart ? pts[0] : pts[pts.length - 1]
@@ -1022,9 +1022,9 @@ function buildWire(colorHex, points, stepIndex, software) {
 }
 
 // Chaque fil est rattaché à une étape par son identifiant (data.js) : si les étapes changent, les fils suivent.
-function buildWires(software, si) {
+function buildWires(si) {
   const wires = []
-  const add = (stepId, color, pts) => wires.push(buildWire(WIRE[color], pts, si(stepId), software))
+  const add = (stepId, color, pts) => wires.push(buildWire(WIRE[color], pts, si(stepId)))
   // Arrivée sur une broche Arduino : le fil passe au-dessus de la barrette puis entre à la verticale dans la prise.
   const overPin = (p) => [[p[0], 0.86, p[2] - 0.17], [p[0], 0.9, p[2]]]
   // Broche du LCD : elle est plantée dans la rangée a (z = −0,70). Sur une breadboard, les trous
@@ -1284,8 +1284,9 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   const caps = getRendererCaps(renderer)
   const software = caps.software || isLowPower()
   const dpr = window.devicePixelRatio || 1
-  // Légère super-résolution pour des bords nets (1,4 à 2×). En rendu logiciel : 1× fixe.
-  const fullRatio = software ? 1 : Math.min(2, Math.max(1.4, dpr * 1.3))
+  // Légère super-résolution pour des bords nets (1,4 à 2×). En rendu logiciel : résolution native
+  // de l'écran au repos (1,25 à 1,75×), la qualité adaptative ne baisse qu'en mouvement.
+  const fullRatio = software ? Math.min(1.75, Math.max(1.25, dpr)) : Math.min(2, Math.max(1.4, dpr * 1.3))
 
   let disposed = false
   let env = null
@@ -1351,7 +1352,9 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   }
 
   const controls = new OrbitControls(camera, renderer.domElement)
-  controls.enableDamping = true
+  // Rendu logiciel : pas d'inertie (la caméra s'arrête au relâchement) pour retrouver vite
+  // l'image nette au repos ; en GPU, amorti habituel.
+  controls.enableDamping = !software
   controls.dampingFactor = 0.08
   controls.enablePan = false
   controls.minZoom = 0.5
@@ -1410,7 +1413,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   const tableTexLight = sharedTex('table', tableTexture)
   const tableTexDark = sharedTex('table-dark', tableTextureDark)
   // Filtrage anisotrope poussé : la grille reste lisible à angle rasant et en dézoom max.
-  const tableAniso = Math.min(software ? 1 : 16, caps.maxAniso)
+  const tableAniso = Math.min(16, caps.maxAniso)
   tableTexLight.anisotropy = tableAniso
   tableTexDark.anisotropy = tableAniso
   MAT.table.map = startDark ? tableTexDark : tableTexLight
@@ -1436,12 +1439,12 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   if (cancelled()) return abortPartial()
 
   // Textures et pièces
-  const bbTex = sharedTex('station:breadboard', () => breadboardTexture(software))
+  const bbTex = sharedTex('station:breadboard', breadboardTexture)
   // Relief des trous de la breadboard : inutile en rendu logiciel (Lambert sans bump).
   const bbBump = software ? null : sharedTex('station:breadboardBump', () => breadboardBumpTexture())
   const unoTex = sharedTex('station:arduino', arduinoTexture)
   const lcdTex = sharedTex('station:lcd', lcdTexture)
-  const maxAniso = Math.min(software ? 1 : 16, caps.maxAniso)
+  const maxAniso = Math.min(16, caps.maxAniso)
   for (const tex of [bbTex, unoTex, lcdTex, bbBump]) if (tex) tex.anisotropy = maxAniso
 
   // LED procédurales : affichage immédiat, remplacées par les LED réelles au chargement.
@@ -1540,7 +1543,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     return i ?? 0
   }
 
-  const wires = buildWires(software, si)
+  const wires = buildWires(si)
   for (const w of wires) scene.add(w)
 
   // Pointe lumineuse qui parcourt le fil pendant l'animation de branchement.
@@ -1589,6 +1592,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   let camAnim = null
   let wiring = null
   let wireIn = null
+  let interacting = false
   let visible = true
   let raf = 0
   let dirty = true
@@ -1712,8 +1716,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     const old = parts[key]
     scene.remove(old)
     disposeLocal(old)
-    if (software) simplifyMaterials(real, THREE, { lambert: true })
-    // Modèle réel : même rendu toon + contours encre que le reste de la scène.
+    // Modèle réel : même rendu toon + contours encre que le reste de la scène, en GPU comme en logiciel.
     applyToonLook(real)
     parts[key] = real
     scene.add(real)
@@ -1845,9 +1848,14 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     schedule()
   }
   controls.addEventListener('start', () => {
+    interacting = true
     camAnim = null
     if (wiring) cancelWiring()
     quality.noteMotion()
+  })
+  controls.addEventListener('end', () => {
+    interacting = false
+    schedule()
   })
   // Un changement de caméra (rotation amortie, zoom…) doit toujours déclencher un rendu : le zoom
   // d'OrbitControls est appliqué immédiatement, donc `controls.update()` dans la boucle ne voit
@@ -2277,10 +2285,11 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
       popPending = false
       if (!software) renderer.shadowMap.needsUpdate = true
     }
-    const busy = animating || moved || zooming || pop.active
+    // `interacting` couvre tout le glisser (sans amorti, OrbitControls applique la rotation
+    // dans l'événement pointeur et `controls.update()` ne signale plus de mouvement).
+    const busy = animating || moved || zooming || pop.active || interacting
     let renderCost = 0
     if (needsRender) {
-      quality.noteMotion()
       const t0 = performance.now()
       renderer.render(scene, camera)
       renderCost = (performance.now() - t0) / 1000
@@ -2317,8 +2326,6 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   // (déjà détaillés), puis les modèles réels arrivent sans bloquer la première image.
   if (!software) await Promise.race([realModelsReady, new Promise((resolve) => setTimeout(resolve, 1500))])
   if (cancelled()) return abortPartial()
-  // Rendu logiciel : matériaux physiques allégés avant la passe toon.
-  if (software) simplifyMaterials(scene, THREE, { lambert: true })
   // Style « planche technique » : matériaux toon à paliers + contours encre sur les arêtes vives.
   // (Les fils, l'écran et le tapis sont déjà en matériaux toon / non éclairés : inchangés.)
   applyToonLook(scene)

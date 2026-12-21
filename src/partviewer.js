@@ -259,14 +259,15 @@ export async function createPartViewer() {
   const preLow = isLowPower()
   const renderer = createViewRenderer({ alpha: true })
   if (!renderer) return null
-  // Rendu logiciel : résolution 1× fixe, sans ombres ni PMREM ; sinon qualité GPU habituelle.
+  // Rendu logiciel : pas d'ombres ni de PMREM, mais résolution nette au repos sur écran HiDPI
+  // (1× seulement pendant la rotation) ; sinon qualité GPU habituelle.
   const software = preLow || isSoftwareRenderer(renderer)
   const dpr = window.devicePixelRatio || 1
-  const fullRatio = software ? 1 : Math.min(2, Math.max(1.5, dpr * 1.5))
+  const fullRatio = software ? Math.min(1.75, Math.max(1.25, dpr)) : Math.min(2, Math.max(1.5, dpr * 1.5))
   let ratio = fullRatio
+  renderer.setPixelRatio(ratio)
   if (software) applyLowPowerRenderer(renderer)
   else {
-    renderer.setPixelRatio(ratio)
     renderer.shadowMap.enabled = true
     renderer.shadowMap.type = THREE.PCFShadowMap
   }
@@ -275,7 +276,8 @@ export async function createPartViewer() {
   const canvas = renderer.domElement
   canvas.className = 'part-viewer__canvas'
   canvas.setAttribute('aria-hidden', 'true')
-  const maxAniso = Math.min(software ? 1 : 8, renderer.capabilities.getMaxAnisotropy())
+  const realAniso = renderer.capabilities.getMaxAnisotropy()
+  const maxAniso = Math.min(8, Number.isFinite(realAniso) && realAniso >= 1 ? realAniso : 1)
   const scene = setupScene(renderer, software)
   const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 40)
   camera.position.copy(CAM_DIR).multiplyScalar(CAM_DIST)
@@ -283,7 +285,8 @@ export async function createPartViewer() {
   const controls = new OrbitControls(camera, canvas)
   controls.enablePan = false
   controls.enableZoom = false
-  controls.enableDamping = true
+  // Rendu logiciel : pas d'inertie, retour immédiat au net après le relâchement.
+  controls.enableDamping = !software
   controls.dampingFactor = 0.08
   controls.rotateSpeed = 0.9
   controls.minPolarAngle = 0.3
@@ -300,6 +303,7 @@ export async function createPartViewer() {
   let disposed = false
   let needsRender = true
   let token = 0
+  let interacting = false
 
   function schedule() {
     if (!raf && !disposed) raf = requestAnimationFrame(loop)
@@ -315,26 +319,34 @@ export async function createPartViewer() {
     raf = 0
     if (disposed || !visible || document.hidden) return
     const moved = controls.update()
-    if (moved || needsRender) {
+    const active = moved || interacting
+    if (active || needsRender) {
       renderer.render(scene, camera)
       needsRender = false
     }
-    if (software && moved && ratio !== 1) setRatio(1)
-    if (controls.autoRotate || moved) schedule()
+    if (software && active && ratio !== 1) setRatio(1)
+    if (controls.autoRotate || active) schedule()
     else if (software && ratio !== fullRatio && !hiTimer) {
       hiTimer = window.setTimeout(() => {
         hiTimer = 0
         if (!disposed) setRatio(fullRatio)
-      }, 140)
+      }, 180)
     }
   }
   controls.addEventListener('start', () => {
+    interacting = true
     if (!software) return
     if (hiTimer) {
       window.clearTimeout(hiTimer)
       hiTimer = 0
     }
     setRatio(1)
+    schedule()
+  })
+  controls.addEventListener('end', () => {
+    interacting = false
+    needsRender = true
+    schedule()
   })
   controls.addEventListener('change', () => {
     needsRender = true

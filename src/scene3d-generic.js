@@ -9,7 +9,7 @@ import { precompileScene } from './scene-precompile.js'
 import { waitForIdlePaint } from './paint-wait.js'
 import { warmUpGpu } from './gpu-warmup.js'
 import { takeWarmRenderer, createRendererWithFallback, noteSceneStart, scheduleReplenish, getRendererCaps } from './warm-renderer.js'
-import { applyLowPowerRenderer, simplifyMaterials, isLowPower } from './low-power.js'
+import { applyLowPowerRenderer, isLowPower } from './low-power.js'
 import { buildPart } from './parts3d.js'
 import { rng, sharedTex, disposeLocal } from './parts3d-common.js'
 import { createOrbitZoom } from './orbit-zoom.js'
@@ -71,14 +71,13 @@ function canvasTexture(width, height, draw) {
   return tex
 }
 
-// Texture de breadboard du modèle réel (mêmes trous et rails que l'inventaire).
-function breadboardTexture(software = false) {
+// Texture de breadboard du modèle réel (mêmes trous et rails que l'inventaire), pleine résolution
+// dans tous les modes (y compris en rendu logiciel).
+function breadboardTexture() {
   const c = document.createElement('canvas')
-  // Rendu logiciel : texture dessinée à moitié résolution (mêmes coordonnées via ctx.scale).
-  c.width = software ? 512 : 1024
-  c.height = software ? 256 : 512
+  c.width = 1024
+  c.height = 512
   const ctx = c.getContext('2d')
-  if (software) ctx.scale(0.5, 0.5)
   ctx.fillStyle = '#e3d9c5'
   ctx.fillRect(0, 0, 1024, 512)
   ctx.fillStyle = '#c9bfa8'
@@ -262,8 +261,9 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
   const software = caps.software || isLowPower()
 
   const dpr = window.devicePixelRatio || 1
-  // Légère super-résolution pour des bords nets (1,4 à 2×). En rendu logiciel : 1× fixe.
-  const fullRatio = software ? 1 : Math.min(2, Math.max(1.4, dpr * 1.3))
+  // Légère super-résolution pour des bords nets (1,4 à 2×). En rendu logiciel : résolution native
+  // de l'écran au repos (1,25 à 1,75×), la qualité adaptative ne baisse qu'en mouvement.
+  const fullRatio = software ? Math.min(1.75, Math.max(1.25, dpr)) : Math.min(2, Math.max(1.4, dpr * 1.3))
 
   let disposed = false
   let env = null
@@ -334,10 +334,12 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     camera.updateProjectionMatrix()
   }
 
-  const maxAniso = Math.min(software ? 1 : 8, caps.maxAniso)
+  const maxAniso = Math.min(8, caps.maxAniso)
 
   const controls = new OrbitControls(camera, renderer.domElement)
-  controls.enableDamping = true
+  // Rendu logiciel : pas d'inertie (la caméra s'arrête au relâchement) pour retrouver vite
+  // l'image nette au repos ; en GPU, amorti habituel.
+  controls.enableDamping = !software
   controls.dampingFactor = 0.08
   controls.enablePan = false
   controls.minZoom = 0.5
@@ -391,7 +393,7 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
   const tableTexLight = sharedTex('table', tableTexture)
   const tableTexDark = sharedTex('table-dark', tableTextureDark)
   // Filtrage anisotrope poussé : la grille reste lisible à angle rasant et en dézoom max.
-  const tableAniso = Math.min(software ? 1 : 16, caps.maxAniso)
+  const tableAniso = Math.min(16, caps.maxAniso)
   tableTexLight.anisotropy = tableAniso
   tableTexDark.anisotropy = tableAniso
   let tableMat = new THREE.MeshStandardMaterial({ map: startDark ? tableTexDark : tableTexLight, roughness: 0.9, metalness: 0.02, color: 0xffffff })
@@ -469,6 +471,7 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     }
     lcdGroup.add(lcdModule)
     const screenTex = lcdTexture(plan.lcd.lines)
+    screenTex.anisotropy = maxAniso
     // Écran affiché à plat, sans éclairage : couleurs franches et lisibles.
     const screenMat = new THREE.MeshBasicMaterial({ map: screenTex })
     const screen = new THREE.Mesh(new THREE.PlaneGeometry(3.28, 0.96), screenMat)
@@ -567,7 +570,6 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
         // Normalisation Box3 : largeur 3,43 unités, centre XZ et base à y = 0 (même échelle que le guide station).
         const fitted = normalizeModel(model, { target: 3.43, mode: 'width', center: true, sitOnGround: true })
         prepareModel(fitted, maxAniso)
-        if (software) simplifyMaterials(fitted, THREE, { lambert: true })
         replaceGroupChildren(arduinoGroup, fitted)
       })
       .catch(() => {}),
@@ -578,7 +580,7 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
           return
         }
         const plate = new THREE.Group()
-        const bbTex = sharedTex(software ? 'generic:breadboard-low' : 'generic:breadboard', () => breadboardTexture(software))
+        const bbTex = sharedTex('generic:breadboard', breadboardTexture)
         bbTex.anisotropy = maxAniso
         const meshes = []
         // On collecte d'abord : déplacer un mesh pendant traverse() fausse la boucle.
@@ -597,7 +599,6 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
         // Normalisation Box3 : emprise 8,25 × 2,75 et épaisseur 0,22 (fils alignés sur la surface).
         const fitted = normalizeModel(plate, { target: { width: 8.25, height: 0.22, depth: 2.75 }, sitOnGround: true })
         prepareModel(fitted, maxAniso)
-        if (software) simplifyMaterials(fitted, THREE, { lambert: true })
         replaceGroupChildren(breadboardGroup, fitted)
       })
       .catch(() => {}),
@@ -617,7 +618,6 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
         pivot.rotation.z = Math.PI
         const fitted = normalizeModel(pivot, { target: 4.0, mode: 'width', center: true })
         prepareModel(fitted, maxAniso)
-        if (software) simplifyMaterials(fitted, THREE, { lambert: true })
         replaceGroupChildren(lcdModule, fitted)
       })
       .catch(() => {}),
@@ -697,8 +697,8 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     // Centripète : la courbe ne dépasse pas des points de contrôle (pas de ventre qui frôlerait
     // le fil voisin ou la couche inférieure dans les virages).
     const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'centripetal', 0.5)
-    const segs = Math.max(software ? 12 : 26, Math.round(curve.getLength() * (software ? 5 : 8)))
-    const geo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS, software ? 6 : 10, false)
+    const segs = Math.max(26, Math.round(curve.getLength() * 8))
+    const geo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS, 10, false)
     // Fils toon opaques : couleur franche légèrement désaturée vers le gris chaud, paliers de
     // lumière plats (style illustration). Le matériau reste la référence utilisée par setWireGlow.
     const wireColor = new THREE.Color(colorHex)
@@ -718,7 +718,7 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
       depthWrite: false,
       toneMapped: false,
     })
-    const glowGeo = new THREE.TubeGeometry(curve, software ? Math.max(8, Math.round(segs * 0.65)) : segs, WIRE_RADIUS + 0.036, software ? 4 : 7, false)
+    const glowGeo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS + 0.036, 7, false)
     const glow = new THREE.Mesh(glowGeo, glowMat)
     glow.visible = false
     glow.renderOrder = 2
@@ -726,7 +726,7 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     group.add(glow)
 
     // Embout unique (pastille + manchon soudés) partagé par tous les fils de la scène.
-    const endGeo = wireEndGeometry(software)
+    const endGeo = wireEndGeometry()
     const up = new THREE.Vector3(0, 1, 0)
     const endPartsOf = (atStart) => {
       const p = atStart ? points[0] : points[points.length - 1]
@@ -814,6 +814,7 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
   let camAnim = null
   let wiring = null
   let wireIn = null
+  let interacting = false
   let visible = true
   let raf = 0
   let dirty = true
@@ -908,9 +909,14 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     schedule()
   }
   controls.addEventListener('start', () => {
+    interacting = true
     camAnim = null
     if (wiring) cancelWiring()
     quality.noteMotion()
+  })
+  controls.addEventListener('end', () => {
+    interacting = false
+    schedule()
   })
   // Un changement de caméra (rotation amortie, zoom…) doit toujours déclencher un rendu : le zoom
   // d'OrbitControls est appliqué immédiatement, donc `controls.update()` dans la boucle ne voit
@@ -1343,10 +1349,11 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
       popPending = false
       if (!software) renderer.shadowMap.needsUpdate = true
     }
-    const busy = animating || moved || zooming || pop.active
+    // `interacting` couvre tout le glisser (sans amorti, OrbitControls applique la rotation
+    // dans l'événement pointeur et `controls.update()` ne signale plus de mouvement).
+    const busy = animating || moved || zooming || pop.active || interacting
     let renderCost = 0
     if (needsRender) {
-      quality.noteMotion()
       const t0 = performance.now()
       renderer.render(scene, camera)
       renderCost = (performance.now() - t0) / 1000
@@ -1381,8 +1388,6 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
   // (déjà détaillés), puis les modèles réels arrivent et sont simplifiés à leur tour.
   if (!software) await Promise.race([realModelsReady, new Promise((resolve) => setTimeout(resolve, 1500))])
   if (cancelled()) return abortPartial()
-  // Rendu logiciel : matériaux physiques allégés avant la passe toon.
-  if (software) simplifyMaterials(scene, THREE, { lambert: true })
   // Style « planche technique » : matériaux toon à paliers + contours encre sur les arêtes vives.
   // (Les fils et l'écran sont déjà en matériaux toon / non éclairés : inchangés.)
   applyToonLook(scene)
