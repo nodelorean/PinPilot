@@ -338,13 +338,13 @@ export const partsById = Object.fromEntries(parts.map((p) => [p.id, p]))
 export const categories = [...new Set(parts.map((p) => p.category))]
 
 export const wireColors = {
-  red: { label: 'Rouge', hex: '#d64b3f' },
-  black: { label: 'Noir', hex: '#2f2c28' },
-  yellow: { label: 'Jaune', hex: '#e0b23a' },
-  orange: { label: 'Orange', hex: '#de7c33' },
-  green: { label: 'Vert', hex: '#4f9a63' },
-  blue: { label: 'Bleu', hex: '#3f77b8' },
-  white: { label: 'Blanc', hex: '#f4efe4' },
+  red: { label: 'Rouge', hex: '#dc2626' },
+  black: { label: 'Noir', hex: '#1c1f26' },
+  yellow: { label: 'Jaune', hex: '#eab308' },
+  orange: { label: 'Orange', hex: '#ea580c' },
+  green: { label: 'Vert', hex: '#16a34a' },
+  blue: { label: 'Bleu', hex: '#2563eb' },
+  white: { label: 'Blanc', hex: '#f1f5f9' },
 }
 
 const code = `/*

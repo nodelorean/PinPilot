@@ -1,0 +1,66 @@
+units("mm")
+
+# DHT11 temperature & humidity sensor module
+# Exact PinPilot coordinates (x20 mm, Z-up in sculta -> Y-up in glTF: X=X, Y=Z, Z=-Y):
+#   PCB: 20.0 x 15.6 x 1.6 mm -> 1.0 x 0.78 x 0.08 scene units, z=[4.6, 6.2] -> y=[0.23, 0.31]
+#   Blue vented housing: 12.0 x 4.8 x 16.8 mm, front facing -Y (= Three.js +Z)
+#   3 pins at x=[-5, 0, 5] mm, y=-6.6 mm (+0.33 scene Z), z=[2.2..11.4] mm
+
+_pcb_raw = box(20.0, 15.6, 1.6, z0=4.6) | bevel("all", 0.22, 2)
+_hole_pts = [(-8.4, 6.0), (8.4, 6.0), (-8.4, -6.8), (8.4, -6.8)]
+_holes = [cyl(0.95, 3.0, segs=20, at=(hx, hy, 5.4)) for (hx, hy) in _hole_pts]
+
+pcb = _pcb_raw
+  | cut(_holes)
+  | mat("M_PcbBlue", color=(0.08, 0.27, 0.58), metallic=0.04, roughness=0.34)
+
+_ring_proto = pipe(1.45, 0.96, 1.72)
+mounting_rings = add([_ring_proto | move(hx, hy, 5.4) for (hx, hy) in _hole_pts])
+  | mat("M_PinGold", color=(0.86, 0.70, 0.34), metallic=1.0, roughness=0.22)
+
+# Blue housing with recessed shell cavity + true boolean ventilation grid cutouts on front (-Y)
+_shell_base = box(12.8, 6.0, 1.1, at=(0.0, 0.2, 6.7)) | bevel("all", 0.16, 2)
+_shell_body = box(12.0, 4.8, 16.8, at=(0.0, 0.4, 14.8)) | bevel("all", 0.45, 2)
+
+# 6 horizontal x 4 vertical grid openings cut cleanly into the front face
+_slot_xs = [-3.6, -1.2, 1.2, 3.6]
+_slot_zs = [9.4, 11.7, 14.0, 16.3, 18.6, 20.9]
+def vent_row(sz) = add([box(1.65, 2.8, 1.55, at=(sx, -1.55, sz)) for sx in _slot_xs])
+_vent_cuts = add([vent_row(sz) for sz in _slot_zs])
+
+# Side cooling ribs
+_rib_zs = [10.0, 13.6, 17.2, 20.8]
+_ribs = [box(0.55, 4.2, 0.65, at=(-6.05, 0.4, rz)) for rz in _rib_zs] + [box(0.55, 4.2, 0.65, at=(6.05, 0.4, rz)) for rz in _rib_zs]
+
+housing = _shell_body
+  | add(_shell_base)
+  | cut(_vent_cuts)
+  | add(_ribs)
+  | mat("M_DhtBlue", color=(0.17, 0.54, 0.82), metallic=0.02, roughness=0.62)
+
+# Dark inner sensor element sitting inside the vented cavity
+inner_core = box(9.4, 2.2, 13.4, at=(0.0, 0.25, 14.9))
+  | mat("M_SensorDark", color=(0.06, 0.10, 0.16), metallic=0.05, roughness=0.78)
+
+# Carrier PCB SMD pull-up resistor & cap behind the sensor
+_cap_body = cyl(1.05, 2.2, segs=20, at=(-5.6, 5.6, 7.3)) | bevel("top_rim", 0.15, 2)
+_res_body = box(1.2, 3.2, 1.1, at=(6.0, 5.6, 6.75)) | bevel("all", 0.08, 1)
+smd_parts = _cap_body
+  | add(_res_body)
+  | mat("M_HousingBlack", color=(0.10, 0.11, 0.14), metallic=0.05, roughness=0.68)
+
+# 3 header pins at exact PinPilot locations: x=[-5, 0, 5] mm, y=-6.6 mm (Three.js z=+0.33)
+_pin_xs = [-5.0, 0.0, 5.0]
+_hdr_block = box(12.6, 2.3, 2.1, at=(0.0, -6.6, 7.25)) | bevel("all", 0.16, 2)
+header_plastic = _hdr_block
+  | mat("M_DupontBlack", color=(0.08, 0.09, 0.11), metallic=0.05, roughness=0.70)
+
+def make_pin_gold(px) = (box(1.0, 1.0, 4.2, at=(px, -6.6, 8.3)) | bevel("vertical", 0.06, 1)) | add(cone(0.68, 0.12, 1.1, segs=4, at=(px, -6.6, 10.95), rot=(0, 0, 45)))
+
+pins_gold = add([make_pin_gold(px) for px in _pin_xs])
+  | mat("M_PinGold", color=(0.86, 0.70, 0.34), metallic=1.0, roughness=0.20)
+
+def make_pin_tin(px) = (box(1.0, 1.0, 4.0, at=(px, -6.6, 4.2)) | bevel("vertical", 0.06, 1)) | add(cone(1.22, 0.70, 1.15, segs=12, at=(px, -6.6, 6.75)))
+
+pins_tin = add([make_pin_tin(px) for px in _pin_xs])
+  | mat("M_PinTin", color=(0.79, 0.81, 0.84), metallic=1.0, roughness=0.22)

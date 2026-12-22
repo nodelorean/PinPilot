@@ -536,7 +536,7 @@ export function catalogTemplate(view) {
     <div class="page page--montages">
       <section class="banner">
         <div class="banner__text">
-          <p class="eyebrow"><span class="eyebrow__dash"></span>Atelier v1.4 · Sans soudure</p>
+          <p class="eyebrow"><span class="eyebrow__dash"></span>Atelier 3D · Sans soudure</p>
           <h1>Qu'est-ce qu'on monte <em>aujourd'hui</em> ?</h1>
           <p class="banner__lead">Choisis un montage, décris une idée ou coche tes pièces dans l'inventaire. PinPilot vérifie la compatibilité et t'explique chaque branchement, broche par broche.</p>
         </div>
@@ -545,28 +545,53 @@ export function catalogTemplate(view) {
         </button>
         <div class="banner__art" aria-hidden="true">
           <svg class="hero-board" viewBox="0 0 420 310" fill="none" focusable="false">
-            <rect x="112" y="58" width="208" height="194" rx="18" class="hb-board" />
-            <rect x="132" y="80" width="46" height="26" rx="5" class="hb-module" />
-            <path d="M132 58V48M148 58V48M164 58V48M180 58V48M196 58V48M212 58V48M228 58V48M244 58V48M260 58V48M276 58V48M292 58V48M132 252V262M148 252V262M164 252V262M180 252V262M196 252V262M212 252V262M228 252V262M244 252V262M260 252V262M276 252V262M292 252V262" class="hb-pins" />
-            <circle cx="206" cy="102" r="3" class="hb-led" />
-            <circle cx="224" cy="102" r="3" class="hb-led hb-led--signal" />
-            <rect x="188" y="120" width="64" height="68" rx="9" class="hb-chip" />
-            <path d="M176 136h12M176 152h12M176 168h12M176 184h12M252 136h12M252 152h12M252 168h12M252 184h12" class="hb-pins" />
-            <path d="M86 116H130V136H176" class="hb-trace hb-trace--copper" />
-            <path d="M264 152H338V98H380" class="hb-trace hb-trace--green" />
-            <path d="M264 168H322V244H356" class="hb-trace hb-trace--signal" />
-            <path d="M220 188V224H146V272H98" class="hb-trace" />
-            <path d="M86 116H130V136H176" class="hb-flow" />
-            <g class="hb-pad"><circle cx="86" cy="116" r="8" /><circle cx="86" cy="116" r="3" class="hb-pad__core" /></g>
-            <g class="hb-pad"><circle cx="380" cy="98" r="8" /><circle cx="380" cy="98" r="3" class="hb-pad__core" /></g>
-            <g class="hb-pad"><circle cx="356" cy="244" r="8" /><circle cx="356" cy="244" r="3" class="hb-pad__core" /></g>
-            <g class="hb-pad"><circle cx="98" cy="272" r="8" /><circle cx="98" cy="272" r="3" class="hb-pad__core" /></g>
-            <text x="68" y="100" class="hb-label">5V</text>
-            <text x="366" y="80" class="hb-label">D7</text>
-            <text x="342" y="270" class="hb-label">D2</text>
-            <text x="66" y="296" class="hb-label">GND</text>
-            <text x="136" y="123" class="hb-note">UNO</text>
-            <text x="136" y="137" class="hb-note hb-note--dim">R3 · 5V</text>
+            <defs>
+              <radialGradient id="hb-sapphire-halo" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#3B82F6" stop-opacity="0.42" />
+                <stop offset="52%" stop-color="#2563EB" stop-opacity="0.14" />
+                <stop offset="100%" stop-color="#050811" stop-opacity="0" />
+              </radialGradient>
+              <linearGradient id="hb-die-fill" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#1E3A8A" stop-opacity="0.78" />
+                <stop offset="50%" stop-color="#0D1528" stop-opacity="0.96" />
+                <stop offset="100%" stop-color="#080D1A" stop-opacity="0.98" />
+              </linearGradient>
+              <linearGradient id="hb-die-rim" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#93C5FD" stop-opacity="0.9" />
+                <stop offset="48%" stop-color="#3B82F6" stop-opacity="0.55" />
+                <stop offset="100%" stop-color="#1D4ED8" stop-opacity="0.25" />
+              </linearGradient>
+              <linearGradient id="hb-trace-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#2563EB" stop-opacity="0.15" />
+                <stop offset="50%" stop-color="#60A5FA" stop-opacity="0.95" />
+                <stop offset="100%" stop-color="#2563EB" stop-opacity="0.15" />
+              </linearGradient>
+            </defs>
+            <circle cx="210" cy="155" r="136" fill="url(#hb-sapphire-halo)" />
+            <rect x="86" y="42" width="248" height="226" rx="28" class="hb-board" />
+            <rect x="116" y="72" width="188" height="166" rx="20" class="hb-frame" />
+            <path d="M138 72V56M156 72V56M174 72V56M192 72V56M210 72V56M228 72V56M246 72V56M264 72V56M282 72V56M138 238V254M156 238V254M174 238V254M192 238V254M210 238V254M228 238V254M246 238V254M264 238V254M282 238V254" class="hb-pins" />
+            <path d="M116 106H98M116 126H98M116 146H98M116 166H98M116 186H98M116 206H98M304 106H322M304 126H322M304 146H322M304 166H322M304 186H322M304 206H322" class="hb-pins" />
+            <path d="M38 110H98M38 156H116M38 202H98M382 110H322M382 156H304M382 202H322" class="hb-trace" />
+            <path d="M38 110H98" class="hb-trace hb-trace--cobalt" />
+            <path d="M322 156H382" class="hb-trace hb-trace--ice" />
+            <path d="M322 202H362V256H382" class="hb-trace hb-trace--signal" />
+            <path d="M38 110H98M116 146H158" class="hb-flow" />
+            <rect x="148" y="96" width="124" height="118" rx="18" fill="url(#hb-die-fill)" stroke="url(#hb-die-rim)" stroke-width="1.6" class="hb-chip" />
+            <rect x="160" y="108" width="100" height="94" rx="12" class="hb-die-inner" />
+            <circle cx="174" cy="122" r="3" class="hb-led" />
+            <circle cx="187" cy="122" r="3" class="hb-led hb-led--signal" />
+            <path d="M180 156h18l8-14h14l8 28h12" class="hb-trace hb-trace--ice" stroke-width="2" />
+            <text x="210" y="182" text-anchor="middle" class="hb-note">PINPILOT</text>
+            <text x="210" y="195" text-anchor="middle" class="hb-note hb-note--dim">UNO R3 · 5V</text>
+            <g class="hb-pad"><circle cx="38" cy="110" r="7" /><circle cx="38" cy="110" r="2.6" class="hb-pad__core" /></g>
+            <g class="hb-pad"><circle cx="382" cy="156" r="7" /><circle cx="382" cy="156" r="2.6" class="hb-pad__core" /></g>
+            <g class="hb-pad"><circle cx="382" cy="256" r="7" /><circle cx="382" cy="256" r="2.6" class="hb-pad__core" /></g>
+            <g class="hb-pad"><circle cx="38" cy="202" r="7" /><circle cx="38" cy="202" r="2.6" class="hb-pad__core" /></g>
+            <text x="26" y="96" class="hb-label">5V</text>
+            <text x="368" y="142" class="hb-label">D7</text>
+            <text x="366" y="280" class="hb-label">D2</text>
+            <text x="18" y="226" class="hb-label">GND</text>
           </svg>
         </div>
       </section>

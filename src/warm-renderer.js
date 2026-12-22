@@ -45,7 +45,8 @@ bindActivity()
 // en gardant un seul contexte et aucun antialiasing matériel (MSAA très coûteux en SwiftShader).
 function tryContextRenderer({ alpha = false, preserveDrawingBuffer = false } = {}) {
   const variants = [
-    { antialias: false, alpha, depth: true, stencil: false, premultipliedAlpha: true, preserveDrawingBuffer, powerPreference: 'low-power' },
+    { antialias: true, alpha, depth: true, stencil: false, premultipliedAlpha: true, preserveDrawingBuffer, powerPreference: 'high-performance' },
+    { antialias: true, alpha, depth: true, stencil: false, premultipliedAlpha: true, preserveDrawingBuffer, powerPreference: 'default' },
     { antialias: false, alpha, depth: true, stencil: false, premultipliedAlpha: true, preserveDrawingBuffer, powerPreference: 'default' },
   ]
   for (const attrs of variants) {

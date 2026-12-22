@@ -13,6 +13,11 @@ export const MODELS = {
   breadboard: 'breadboard-with-jumper-wires.glb',
   leds: 'through-hole-leds.glb',
   pi: 'single-board-computer.glb',
+  dupont: 'sculta/dupont-housing.glb',
+  hcsr: 'sculta/hc-sr04.glb',
+  dht: 'sculta/dht11.glb',
+  pot: 'sculta/potentiometer.glb',
+  chassis: 'sculta/kit-chassis.glb',
 }
 
 // Les GLB actuels ne sont pas compressés : le décodeur Draco n'est téléchargé que si un

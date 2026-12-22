@@ -9,19 +9,19 @@ import { precompileScene } from './scene-precompile.js'
 import { waitForIdlePaint } from './paint-wait.js'
 import { warmUpGpu } from './gpu-warmup.js'
 import { takeWarmRenderer, createRendererWithFallback, noteSceneStart, scheduleReplenish, getRendererCaps } from './warm-renderer.js'
-import { applyLowPowerRenderer, isLowPower } from './low-power.js'
+import { isLowPower } from './low-power.js'
 import { buildPart } from './parts3d.js'
 import { rng, sharedTex, disposeLocal } from './parts3d-common.js'
 import { createOrbitZoom } from './orbit-zoom.js'
-import { applyToonLook, toonGradient, PAPER } from './iso-style.js'
+import { PAPER } from './iso-style.js'
 import { tableTexture, tableTextureDark } from './table-texture.js'
-import { wireEndGeometry } from './wire-geo.js'
+import { createDupontEnd } from './wire-geo.js'
 import { createSceneQuality } from './scene-quality.js'
 import { buildProjectScene, ARDUINO, LCD_CENTER, LCD_STAND } from './guide-scenes.js'
 import { createDemo, drawGenericLcd, DEMO_FRAME_MS, DEMO_MIN_DT } from './scene-demo.js'
 
 const BB = { x: 1.4, z: 0.2 }
-const WIRE_HEX = { red: 0xe23b2e, black: 0x26262b, yellow: 0xf5c21e, orange: 0xf08a24, blue: 0x2c74d6, green: 0x2f9e4f, white: 0xfbf7ee }
+const WIRE_HEX = { red: 0xdc2626, black: 0x1c1f26, yellow: 0xeab308, orange: 0xea580c, blue: 0x2563eb, green: 0x16a34a, white: 0xf1f5f9 }
 const FOV = 34
 const BASE_ASPECT = 1.6
 // Caméra orthographique reculée le long de sa direction de visée : en projection parallèle, la
@@ -202,18 +202,14 @@ function computeViews(bounds) {
   }
 }
 
-// Scène « papier clair » : les guides 3D gardent un fond papier lumineux (comme une planche de
-// carnet quadrillée), même quand l'interface est en thème sombre.
 function themeIsDark() {
-  return false
+  return true
 }
 
-// Fond de scène et tapis de travail : papier crème chaud (#f4efe6).
-const THEME_BG = { light: PAPER, dark: 0x0b1411 }
-// Éclairage « planche technique » : toon à paliers, lumière douce, pas de reflets.
+const THEME_BG = { light: PAPER, dark: 0x060a14 }
 const THEME_LIGHTS = {
-  light: { hemi: 0.95, key: 1.25, fill: 0.34, rim: 0.0, rimColor: 0xf2f6ff, env: 0.2, exposure: 1.0 },
-  dark: { hemi: 0.44, key: 2.15, fill: 0.3, rim: 0.85, rimColor: 0xbfe0ff, env: 0.62, exposure: 0.96 },
+  light: { hemi: 0.95, key: 1.25, fill: 0.34, rim: 0.0, rimColor: 0xf2f6ff, env: 0.5, exposure: 1.05 },
+  dark: { hemi: 0.62, key: 2.5, fill: 0.65, rim: 2.15, rimColor: 0x60a5fa, env: 1.05, exposure: 1.08 },
 }
 
 // Cède le fil principal entre deux étapes de construction : l'interface reste réactive
@@ -225,33 +221,23 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
   const plan = buildProjectScene(projectId, steps)
   if (!plan) return null
   noteSceneStart()
-  // Renderer préchauffé pendant un temps mort si possible ; sinon on attend la fin de l'amorçage GPU.
   let renderer = takeWarmRenderer()
   if (!renderer) {
     await warmUpGpu()
     if (cancelled()) return null
     renderer = createRendererWithFallback()
     if (!renderer) return null
-    // Création à froid (lien direct, clic très précoce) : prépare une réserve pour les
-    // prochains changements de guide.
     scheduleReplenish()
   }
   if (!renderer) return null
   renderer.debug.checkShaderErrors = false
-  // Capacités lues au préchauffage (ou ici une seule fois) : aucun contexte WebGL jetable n'est créé.
   const caps = getRendererCaps(renderer)
   const software = caps.software || isLowPower()
-
-  const dpr = window.devicePixelRatio || 1
-  // Légère super-résolution pour des bords nets (1,4 à 2×). En rendu logiciel : résolution native
-  // de l'écran au repos (1,25 à 1,75×), la qualité adaptative ne baisse qu'en mouvement.
-  const fullRatio = software ? Math.min(1.75, Math.max(1.25, dpr)) : Math.min(2, Math.max(1.4, dpr * 1.3))
+  const fullRatio = Math.min(window.devicePixelRatio || 1, 2)
 
   let disposed = false
   let env = null
   const createdCallouts = []
-  // Abandon en cours de construction (changement d'onglet, de guide ou fermeture de la vue 3D) :
-  // libère le contexte et les ressources déjà créées.
   const abortPartial = () => {
     disposed = true
     if (env) env.dispose()
@@ -267,20 +253,13 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     return null
   }
 
-  // Compte à rebours lancé dès le début : laisse la vue finir sa première peinture pendant que la
-  // scène se construit et compile ses shaders, sans temps mort supplémentaire.
   const paintReady = waitForIdlePaint()
 
-  if (software) {
-    // Rendu logiciel : pas de passe d'ombres, résolution 1× (voir low-power.js).
-    applyLowPowerRenderer(renderer)
-  } else {
-    renderer.shadowMap.enabled = true
-    renderer.shadowMap.type = THREE.PCFShadowMap
-    renderer.shadowMap.autoUpdate = false
-  }
-  renderer.toneMapping = THREE.NoToneMapping
-  renderer.toneMappingExposure = 1.0
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = THREE.PCFShadowMap
+  renderer.shadowMap.autoUpdate = false
+  renderer.toneMapping = THREE.ACESFilmicToneMapping
+  renderer.toneMappingExposure = 1.08
   renderer.domElement.setAttribute('aria-hidden', 'true')
   renderer.domElement.style.width = '100%'
   renderer.domElement.style.height = '100%'
@@ -290,8 +269,6 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     event.preventDefault()
     if (onContextLost) onContextLost()
   })
-  // Contexte restauré par le navigateur : three.js se réinitialise seul, on redemande une image
-  // et on signale que la vue 3D est de nouveau opérationnelle (masque l'illustration de secours).
   renderer.domElement.addEventListener('webglcontextrestored', () => {
     if (disposed) return
     dirty = true
@@ -307,13 +284,11 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
   const VIEWS = computeViews(plan.bounds)
   const radius = 0.5 * Math.hypot(plan.bounds.max[0] - plan.bounds.min[0], plan.bounds.max[1] - plan.bounds.min[1], plan.bounds.max[2] - plan.bounds.min[2])
 
-  // Caméra orthographique en vue isométrique : lignes parallèles, proportions constantes.
   let viewW = 0
   let viewH = 0
   let orthoHalf = VIEWS.hero.half
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400)
   camera.position.copy(orthoPos(VIEWS.hero.pos, VIEWS.hero.target))
-  // Cadre orthographique : demi-hauteur `orthoHalf` au rapport de référence, élargi sur écrans étroits.
   const applyOrtho = () => {
     const a = viewW && viewH ? viewW / viewH : BASE_ASPECT
     const h = orthoHalf * (a >= BASE_ASPECT ? 1 : BASE_ASPECT / a)
@@ -327,37 +302,30 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
   const maxAniso = Math.min(8, caps.maxAniso)
 
   const controls = new OrbitControls(camera, renderer.domElement)
-  // Rendu logiciel : pas d'inertie (la caméra s'arrête au relâchement) pour retrouver vite
-  // l'image nette au repos ; en GPU, amorti habituel.
-  controls.enableDamping = !software
+  controls.enableDamping = true
   controls.dampingFactor = 0.08
   controls.enablePan = false
   controls.minZoom = 0.5
   controls.maxZoom = 9
   controls.minPolarAngle = 0.12
-  // Angle rasant limité : le tapis couvre toujours le bas du cadre.
   controls.maxPolarAngle = Math.PI * 0.42
   controls.rotateSpeed = 0.8
   controls.zoomSpeed = 0.9
   controls.autoRotateSpeed = 1.35
   controls.target.set(...VIEWS.hero.target)
 
-  // Environnement PBR : HDRI studio (RGBELoader + PMREMGenerator) avec repli immédiat, mêmes réglages que la scène station-météo.
   if (cancelled()) return abortPartial()
   await yieldToMain()
   if (cancelled()) return abortPartial()
 
-  // Environnement PBR : HDRI déjà décodé (préchargé) → conversion directe, sans repli coûteux.
-  // HDRI déjà décodé (préchargé) → conversion directe. En rendu logiciel, aucun PMREM :
-  // les lumières directes sont renforcées à la place.
-  // Style toon : aucun matériau n'utilise l'environnement PBR → ni HDRI ni PMREM à préparer.
-  env = createStudioEnvironment(renderer, scene, { intensity: ENV_INTENSITY.guide, skip: true })
-  const hemi = new THREE.HemisphereLight(0xfff6e8, 0x9a8a76, 0.62)
+  // Environnement PBR studio (studio.hdr ou repli immédiat RoomEnvironment)
+  env = createStudioEnvironment(renderer, scene, { intensity: 1.05, skip: false })
+  const hemi = new THREE.HemisphereLight(0xdbeafe, 0x0b1224, 0.62)
   scene.add(hemi)
-  const key = new THREE.DirectionalLight(0xfff0dc, 2.5)
+  const key = new THREE.DirectionalLight(0xfff4e6, 2.5)
   key.position.set(5, 12, 9)
-  key.castShadow = !software
-  key.shadow.mapSize.set(software ? 512 : 2048, software ? 512 : 2048)
+  key.castShadow = true
+  key.shadow.mapSize.set(2048, 2048)
   const shadowSpan = Math.max(9, radius * 1.15)
   key.shadow.camera.left = -shadowSpan
   key.shadow.camera.right = shadowSpan
@@ -367,11 +335,12 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
   key.shadow.camera.far = 40
   key.shadow.bias = -0.0004
   key.shadow.normalBias = 0.02
+  key.shadow.radius = 5
   scene.add(key)
-  const fill = new THREE.DirectionalLight(0xcfe0ff, 0.45)
+  const fill = new THREE.DirectionalLight(0x93c5fd, 0.65)
   fill.position.set(-8, 6, -7)
   scene.add(fill)
-  const rim = new THREE.DirectionalLight(0xdfe9ff, 0.55)
+  const rim = new THREE.DirectionalLight(0x60a5fa, 2.15)
   rim.position.set(-4, 5, -10)
   scene.add(rim)
 
@@ -538,8 +507,6 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
       // Libère la géométrie du repli et ses matériaux propres (les ressources partagées restent).
       disposeLocal(old)
     }
-    // Modèle réel : même rendu toon + contours encre que le reste de la scène.
-    applyToonLook(child)
     group.add(child)
     if (wireframe) {
       child.traverse((o) => {
@@ -692,45 +659,43 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     // Centripète : la courbe ne dépasse pas des points de contrôle (pas de ventre qui frôlerait
     // le fil voisin ou la couche inférieure dans les virages).
     const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'centripetal', 0.5)
-    const segs = Math.max(26, Math.round(curve.getLength() * 8))
-    const geo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS, 10, false)
-    // Fils toon opaques : couleur franche légèrement désaturée vers le gris chaud, paliers de
-    // lumière plats (style illustration). Le matériau reste la référence utilisée par setWireGlow.
-    const wireColor = new THREE.Color(colorHex)
-    wireColor.lerp(new THREE.Color(0xb9b2a6), 0.08)
-    const material = new THREE.MeshToonMaterial({ color: wireColor, gradientMap: toonGradient() })
+    const segs = Math.max(32, Math.round(curve.getLength() * 11))
+    const geo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS, 14, false)
+    const baseColor = new THREE.Color(colorHex)
+    const material = new THREE.MeshPhysicalMaterial({
+      color: baseColor,
+      roughness: 0.34,
+      metalness: 0.02,
+      clearcoat: 0.38,
+      clearcoatRoughness: 0.26,
+    })
     const group = new THREE.Group()
     const tube = new THREE.Mesh(geo, material)
-    tube.castShadow = !software
+    tube.castShadow = true
+    tube.receiveShadow = true
     tube.renderOrder = 1
     group.add(tube)
 
-    const baseColor = new THREE.Color(colorHex)
     const glowMat = new THREE.MeshBasicMaterial({
-      color: baseColor.clone().lerp(new THREE.Color(0xffffff), 0.25),
+      color: baseColor.clone().lerp(new THREE.Color(0xffffff), 0.28),
       transparent: true,
       opacity: 0,
       depthWrite: false,
       toneMapped: false,
     })
-    const glowGeo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS + 0.036, 7, false)
+    const glowGeo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS + 0.036, 8, false)
     const glow = new THREE.Mesh(glowGeo, glowMat)
     glow.visible = false
     glow.renderOrder = 2
     glow.userData.noWireframe = true
     group.add(glow)
 
-    // Embout unique (pastille + manchon soudés) partagé par tous les fils de la scène.
-    const endGeo = wireEndGeometry()
-    const up = new THREE.Vector3(0, 1, 0)
+    // Connecteurs Dupont 1P noirs mats orientés selon la tangente aux deux extrémités.
     const endPartsOf = (atStart) => {
       const p = atStart ? points[0] : points[points.length - 1]
       const dir = curve.getTangentAt(atStart ? 0 : 1).normalize()
       if (!atStart) dir.negate()
-      const conn = new THREE.Mesh(endGeo, material)
-      conn.position.set(p[0], p[1], p[2])
-      conn.quaternion.setFromUnitVectors(up, dir)
-      conn.castShadow = !software
+      const conn = createDupontEnd(p, dir, true)
       group.add(conn)
       return [conn]
     }
@@ -762,9 +727,9 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
   // Pointe lumineuse qui parcourt le fil pendant l'animation.
   const tipHalo = new THREE.Mesh(
     new THREE.SphereGeometry(0.105, 12, 8),
-    new THREE.MeshBasicMaterial({ color: 0xffe7a3, transparent: true, opacity: 0.4, depthWrite: false, toneMapped: false }),
+    new THREE.MeshBasicMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.44, depthWrite: false, toneMapped: false }),
   )
-  const tipCore = new THREE.Mesh(new THREE.SphereGeometry(0.055, 14, 10), new THREE.MeshBasicMaterial({ color: 0xfff8e2, toneMapped: false }))
+  const tipCore = new THREE.Mesh(new THREE.SphereGeometry(0.055, 14, 10), new THREE.MeshBasicMaterial({ color: 0xf8fafc, toneMapped: false }))
   tipHalo.renderOrder = 3
   tipCore.renderOrder = 4
   tipHalo.userData.noWireframe = true
@@ -774,8 +739,8 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
   tip.visible = false
   scene.add(tip)
 
-  // Anneau orange qui entoure la broche ou le trou visé pendant l'animation.
-  const spotMat = new THREE.MeshBasicMaterial({ color: 0xe8552c, transparent: true, opacity: 0, depthTest: false, depthWrite: false, toneMapped: false })
+  // Anneau bleu cobalt qui entoure la broche ou le trou visé pendant l'animation.
+  const spotMat = new THREE.MeshBasicMaterial({ color: 0x3b82f6, transparent: true, opacity: 0, depthTest: false, depthWrite: false, toneMapped: false })
   const spot = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.016, 10, 40), spotMat)
   spot.renderOrder = 5
   spot.visible = false
@@ -842,17 +807,17 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     // Papier : le tapis garde la teinte crème de sa texture (#f4efe6), identique au fond de scène.
     tableMat.color.setHex(0xffffff)
     // Ombres portées douces sur papier (plus marquées dans l'atelier de nuit).
-    key.shadow.intensity = dark ? 1 : 0.58
+    key.shadow.intensity = dark ? 0.85 : 0.58
     key.shadow.radius = dark ? 5 : 7
-    if (!software) renderer.shadowMap.needsUpdate = true
+    renderer.shadowMap.needsUpdate = true
     const tune = THEME_LIGHTS[dark ? 'dark' : 'light']
-    // Rendu toon : la lumière ne dépend pas de l'environnement, mêmes réglages en GPU et en logiciel.
     hemi.intensity = tune.hemi
-    hemi.color.setHex(dark ? 0xb6ccda : 0xfffaf2)
-    hemi.groundColor.setHex(dark ? 0x22342c : 0xd9cdbb)
+    hemi.color.setHex(dark ? 0xdbeafe : 0xfffaf2)
+    hemi.groundColor.setHex(dark ? 0x0b1224 : 0xd9cdbb)
     key.intensity = tune.key
-    key.color.setHex(dark ? 0xffe2c2 : 0xfff6ea)
+    key.color.setHex(dark ? 0xfff4e6 : 0xfff6ea)
     fill.intensity = tune.fill
+    fill.color.setHex(dark ? 0x93c5fd : 0xcfe0ff)
     rim.intensity = tune.rim
     rim.color.setHex(tune.rimColor)
     env.setIntensity(tune.env)
@@ -1483,32 +1448,24 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     if (!w || !h) return
     viewW = w
     viewH = h
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
     renderer.setSize(w, h, false)
     // Cadre orthographique : le montage entier reste visible sur les écrans étroits (applyOrtho).
     applyOrtho()
     dirty = true
     schedule()
   }
-  // Prépare l'environnement et compile les shaders pendant que la vue se peint : les liaisons
-  // de programmes se font en parallèle (KHR_parallel_shader_compile) sans bloquer l'interface.
   if (cancelled()) return abortPartial()
   await env.ready
   if (cancelled()) return abortPartial()
-  // En rendu logiciel, on n'attend pas les GLB : la scène s'affiche tout de suite avec les replis
-  // (déjà détaillés), puis les modèles réels arrivent et sont simplifiés à leur tour.
-  if (!software) await Promise.race([realModelsReady, new Promise((resolve) => setTimeout(resolve, 1500))])
+  await Promise.race([realModelsReady, new Promise((resolve) => setTimeout(resolve, 1500))])
   if (cancelled()) return abortPartial()
-  // Style « planche technique » : matériaux toon à paliers + contours encre sur les arêtes vives.
-  // (Les fils et l'écran sont déjà en matériaux toon / non éclairés : inchangés.)
-  applyToonLook(scene)
-  // applyThemeColors doit piloter le matériau réellement rendu du tapis (toon).
   tableMat = table.material
   await precompileScene(renderer, scene, camera)
   if (cancelled()) return abortPartial()
-  // La vue a eu le temps de se peindre : dimensionner le canvas WebGL n'attend plus le GPU.
   await paintReady
   if (cancelled()) return abortPartial()
-  renderer.setPixelRatio(fullRatio)
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
 
   const ro = new ResizeObserver(resize)
   ro.observe(container)

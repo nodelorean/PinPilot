@@ -3,17 +3,22 @@
 export const logoMark = `<svg viewBox="0 0 44 44" aria-hidden="true" focusable="false">
   <defs>
     <linearGradient id="pp-logo" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#F6A16C"/>
-      <stop offset="0.5" stop-color="#E87A3E"/>
-      <stop offset="1" stop-color="#BF5A26"/>
+      <stop offset="0" stop-color="#60A5FA"/>
+      <stop offset="0.48" stop-color="#3B82F6"/>
+      <stop offset="1" stop-color="#1D4ED8"/>
     </linearGradient>
+    <radialGradient id="pp-logo-glow" cx="24%" cy="18%" r="76%">
+      <stop offset="0" stop-color="#DBEAFE" stop-opacity="0.48"/>
+      <stop offset="0.55" stop-color="#3B82F6" stop-opacity="0"/>
+    </radialGradient>
   </defs>
   <rect x="1" y="1" width="42" height="42" rx="13" fill="url(#pp-logo)"/>
-  <rect x="1.6" y="1.6" width="40.8" height="40.8" rx="12.4" fill="none" stroke="rgba(255,255,255,0.4)" stroke-width="1.2"/>
-  <path d="M12 30c0-7 5-7 10-7s10 0 10-8" fill="none" stroke="#180C06" stroke-width="2.6" stroke-linecap="round"/>
-  <circle cx="12" cy="31" r="4" fill="#180C06"/>
-  <circle cx="32" cy="13" r="3.6" fill="#180C06"/>
-  <circle cx="22" cy="23" r="2" fill="#180C06"/>
+  <rect x="1" y="1" width="42" height="42" rx="13" fill="url(#pp-logo-glow)"/>
+  <rect x="1.6" y="1.6" width="40.8" height="40.8" rx="12.4" fill="none" stroke="rgba(255,255,255,0.42)" stroke-width="1.2"/>
+  <path d="M12 30c0-7 5-7 10-7s10 0 10-8" fill="none" stroke="#F8FAFC" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="12" cy="31" r="4" fill="#F8FAFC"/>
+  <circle cx="32" cy="13" r="3.6" fill="#F8FAFC"/>
+  <circle cx="22" cy="23" r="2.2" fill="#080D1A" stroke="#DBEAFE" stroke-width="1.2"/>
 </svg>`
 
 const ic = (paths) =>
@@ -50,7 +55,7 @@ export const icons = {
   send: ic('<path d="M21 3L10.5 13.5M21 3l-6.5 18-4-7.5L3 9.5 21 3Z"/>'),
 }
 
-// Petite scène isométrique décorative : secours si la 3D ne démarre pas.
+// Scène isométrique de secours en thème Obsidian Midnight / Cobalt.
 export function stageArt() {
   const ax = 60, ay = 132
   const ux = 136, uy = -38
@@ -61,33 +66,39 @@ export function stageArt() {
   for (const s of [0.16, 0.26, 0.64, 0.74]) {
     for (let t = 0.08; t <= 0.92; t += 0.085) {
       const [x, y] = pt(t, s)
-      holes += `<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="2.7" ry="1.6" fill="#c6baa5" opacity="0.85"/>`
+      holes += `<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="2.7" ry="1.6" fill="#0F172A" opacity="0.65"/>`
     }
   }
 
   return `<svg viewBox="0 0 320 210" aria-hidden="true" focusable="false">
-    <ellipse cx="164" cy="170" rx="112" ry="16" fill="#8a6f45" opacity="0.13"/>
-    <polygon points="96,60 140,86 140,94 96,68" fill="#1f6b70"/>
-    <polygon points="140,86 240,57 240,65 140,94" fill="#1a5d62"/>
-    <polygon points="96,52 196,25 240,49 140,78" fill="#2f8f95" stroke="#1f6b70" stroke-width="1.5"/>
-    <path d="M112 58 L168 43" stroke="#2c2a27" stroke-width="5" stroke-linecap="round"/>
-    <path d="M120 65 L160 54" stroke="#2c2a27" stroke-width="4" stroke-linecap="round"/>
-    <path d="M172 36 L206 27" stroke="#e4e0d8" stroke-width="6" stroke-linecap="round" opacity="0.85"/>
-    <circle cx="146" cy="59" r="3" fill="#ffd35c"/>
-    <polygon points="60,143 130,175 130,184 60,152" fill="#e0d5c1"/>
-    <polygon points="130,175 266,137 266,146 130,184" fill="#d4c7b0"/>
-    <polygon points="60,132 196,94 266,128 130,166" fill="#fffdf8" stroke="#d5c8b2" stroke-width="2" stroke-linejoin="round"/>
-    <line x1="${pt(0.05, 0.2)[0].toFixed(1)}" y1="${pt(0.05, 0.2)[1].toFixed(1)}" x2="${pt(0.95, 0.2)[0].toFixed(1)}" y2="${pt(0.95, 0.2)[1].toFixed(1)}" stroke="#d9695c" stroke-width="1.6" opacity="0.65"/>
-    <line x1="${pt(0.05, 0.1)[0].toFixed(1)}" y1="${pt(0.05, 0.1)[1].toFixed(1)}" x2="${pt(0.95, 0.1)[0].toFixed(1)}" y2="${pt(0.95, 0.1)[1].toFixed(1)}" stroke="#6a93c9" stroke-width="1.6" opacity="0.65"/>
+    <defs>
+      <radialGradient id="pp-stage-glow" cx="50%" cy="48%" r="55%">
+        <stop offset="0" stop-color="#3B82F6" stop-opacity="0.28"/>
+        <stop offset="1" stop-color="#050811" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+    <ellipse cx="164" cy="170" rx="116" ry="18" fill="url(#pp-stage-glow)"/>
+    <polygon points="96,60 140,86 140,94 96,68" fill="#1E3A8A"/>
+    <polygon points="140,86 240,57 240,65 140,94" fill="#172554"/>
+    <polygon points="96,52 196,25 240,49 140,78" fill="#2563EB" stroke="#60A5FA" stroke-width="1.3"/>
+    <path d="M112 58 L168 43" stroke="#080D1A" stroke-width="5" stroke-linecap="round"/>
+    <path d="M120 65 L160 54" stroke="#080D1A" stroke-width="4" stroke-linecap="round"/>
+    <path d="M172 36 L206 27" stroke="#CBD5E1" stroke-width="6" stroke-linecap="round" opacity="0.88"/>
+    <circle cx="146" cy="59" r="3" fill="#60A5FA"/>
+    <polygon points="60,143 130,175 130,184 60,152" fill="#1E293B"/>
+    <polygon points="130,175 266,137 266,146 130,184" fill="#0F172A"/>
+    <polygon points="60,132 196,94 266,128 130,166" fill="#1E293B" stroke="#334155" stroke-width="1.6" stroke-linejoin="round"/>
+    <line x1="${pt(0.05, 0.2)[0].toFixed(1)}" y1="${pt(0.05, 0.2)[1].toFixed(1)}" x2="${pt(0.95, 0.2)[0].toFixed(1)}" y2="${pt(0.95, 0.2)[1].toFixed(1)}" stroke="#F87171" stroke-width="1.6" opacity="0.65"/>
+    <line x1="${pt(0.05, 0.1)[0].toFixed(1)}" y1="${pt(0.05, 0.1)[1].toFixed(1)}" x2="${pt(0.95, 0.1)[0].toFixed(1)}" y2="${pt(0.95, 0.1)[1].toFixed(1)}" stroke="#60A5FA" stroke-width="1.6" opacity="0.72"/>
     ${holes}
-    <path d="M150 76 C 160 98, 148 108, 156 123" fill="none" stroke="#d64b3f" stroke-width="4.5" stroke-linecap="round"/>
-    <circle cx="150" cy="76" r="3" fill="#d64b3f"/>
-    <circle cx="156" cy="123" r="3" fill="#d64b3f"/>
-    <path d="M170 70 C 188 92, 176 102, 184 118" fill="none" stroke="#e0b23a" stroke-width="4.5" stroke-linecap="round"/>
-    <circle cx="170" cy="70" r="3" fill="#e0b23a"/>
-    <circle cx="184" cy="118" r="3" fill="#e0b23a"/>
-    <path d="M190 64 C 208 84, 198 96, 212 112" fill="none" stroke="#35322e" stroke-width="4.5" stroke-linecap="round"/>
-    <circle cx="190" cy="64" r="3" fill="#35322e"/>
-    <circle cx="212" cy="112" r="3" fill="#35322e"/>
+    <path d="M150 76 C 160 98, 148 108, 156 123" fill="none" stroke="#F87171" stroke-width="4.5" stroke-linecap="round"/>
+    <circle cx="150" cy="76" r="3" fill="#F87171"/>
+    <circle cx="156" cy="123" r="3" fill="#F87171"/>
+    <path d="M170 70 C 188 92, 176 102, 184 118" fill="none" stroke="#3B82F6" stroke-width="4.5" stroke-linecap="round"/>
+    <circle cx="170" cy="70" r="3" fill="#60A5FA"/>
+    <circle cx="184" cy="118" r="3" fill="#60A5FA"/>
+    <path d="M190 64 C 208 84, 198 96, 212 112" fill="none" stroke="#94A3B8" stroke-width="4.5" stroke-linecap="round"/>
+    <circle cx="190" cy="64" r="3" fill="#CBD5E1"/>
+    <circle cx="212" cy="112" r="3" fill="#CBD5E1"/>
   </svg>`
 }

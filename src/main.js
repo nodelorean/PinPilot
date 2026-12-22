@@ -1,7 +1,9 @@
+import '@fontsource-variable/outfit'
 import '@fontsource-variable/plus-jakarta-sans'
 import '@fontsource-variable/jetbrains-mono'
 import './style.css'
 import './luxury.css'
+import './ui-motion.js'
 import './intro.js'
 import { warmUpGpu } from './gpu-warmup.js'
 import { isLowPower } from './low-power.js'
@@ -316,9 +318,16 @@ function updateTabs() {
   updatePillIndicator()
 }
 
+function syncHeroVisibility() {
+  const heroEl = document.getElementById('hero-scrolly')
+  if (heroEl) heroEl.hidden = state.tab !== 'montages'
+  window.dispatchEvent(new CustomEvent('pinpilot:tabchange', { detail: { tab: state.tab } }))
+}
+
 function switchTab(name, after, instant = false) {
   if (!views[name]) return
   if (name === state.tab) {
+    syncHeroVisibility()
     if (typeof after === 'function') after()
     return
   }
@@ -331,6 +340,7 @@ function switchTab(name, after, instant = false) {
     state.tab = name
     saveState()
     updateTabs()
+    syncHeroVisibility()
     from.hidden = true
     from.classList.remove('is-leaving')
     to.hidden = false
@@ -1514,6 +1524,19 @@ function toggleChat() {
 /* ---------- Événements ---------- */
 
 document.addEventListener('click', (event) => {
+  const heroBtn = event.target.closest('[data-hero-action]')
+  if (heroBtn) {
+    const heroAction = heroBtn.dataset.heroAction
+    if (heroAction === 'explore-montages') {
+      document.getElementById('view-montages')?.scrollIntoView({
+        behavior: reduceMotion.matches ? 'auto' : 'smooth',
+        block: 'start',
+      })
+    } else if (heroAction === 'open-guide') {
+      switchTab('guide')
+    }
+    return
+  }
   const actionEl = event.target.closest('[data-action]')
   if (actionEl) {
     const { action } = actionEl.dataset
@@ -1831,6 +1854,7 @@ if (document.fonts && document.fonts.ready) {
 }
 applyUrlState()
 if (state.tab === 'montages' && state.startTab !== 'montages') switchTab(state.startTab, null, true)
+syncHeroVisibility()
 
 /* ---------- Préchargement intelligent ---------- */
 

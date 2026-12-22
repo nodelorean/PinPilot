@@ -14,10 +14,10 @@ import { buildDht, buildHcsr, buildLed, buildPot, resistorLayers } from './parts
 import { rng, grainRough, brushedRough, sharedGeo, sharedMat, sharedTex, disposeLocal, xform, instanced, mergeGeo } from './parts3d-common.js'
 import { createOrbitZoom } from './orbit-zoom.js'
 import { tableTexture, tableTextureDark } from './table-texture.js'
-import { wireEndGeometry } from './wire-geo.js'
+import { createDupontEnd } from './wire-geo.js'
 import { createSceneQuality } from './scene-quality.js'
-import { isLowPower, applyLowPowerRenderer } from './low-power.js'
-import { applyToonLook, toonGradient, ISO_BASE_ASPECT, PAPER } from './iso-style.js'
+import { isLowPower } from './low-power.js'
+import { ISO_BASE_ASPECT, PAPER } from './iso-style.js'
 import { createDemo, drawStationLcd, DEMO_FRAME_MS, DEMO_MIN_DT } from './scene-demo.js'
 
 const BB = { x: 1.4, z: 0.2 }
@@ -48,26 +48,24 @@ const LCD_CENTER = { x: LCD_PIN16_X + 7.37 * LCD_MM, y: BB_TOP + LCD_HDR.h - 0.0
 const LCD_SCREEN_Z = LCD_CENTER.z + 6.55 * LCD_MM + 0.021
 const RAIL = { topPlus: -1.04, topMinus: -0.88, botPlus: 1.28, botMinus: 1.44 }
 const ROWS = [-0.7, -0.54, -0.38, -0.22, -0.06, 0.42, 0.58, 0.74, 0.9, 1.06]
-const WIRE = { red: 0xe23b2e, black: 0x26262b, yellow: 0xf5c21e, orange: 0xf08a24, blue: 0x2c74d6, green: 0x2f9e4f, white: 0xfbf7ee }
+const WIRE = { red: 0xdc2626, black: 0x1c1f26, yellow: 0xeab308, orange: 0xea580c, blue: 0x2563eb, green: 0x16a34a, white: 0xf1f5f9 }
 
-// Matériaux partagés : moins de mémoire et de changements d'état au rendu.
-// Métaux : metalness 1 et rugosité basse → reflets nets de l'environnement HDRI sur les broches.
-// Plastiques et PCB : MeshPhysicalMaterial avec vernis (clearcoat) pour un reflet spéculaire réaliste.
+// Matériaux partagés : PBR studio haute précision (PCB verni, métal brillant, plastique mat).
 const MAT = {
-  gold: new THREE.MeshStandardMaterial({ color: 0xdcae55, metalness: 1, roughness: 0.28, envMapIntensity: 1.2 }),
-  metal: new THREE.MeshStandardMaterial({ color: 0xbfc3c9, metalness: 1, roughness: 0.3, roughnessMap: brushedRough(), envMapIntensity: 1.15 }),
-  solder: new THREE.MeshStandardMaterial({ color: 0xdde1e6, metalness: 1, roughness: 0.14, envMapIntensity: 1.35 }),
-  dark: new THREE.MeshPhysicalMaterial({ color: 0x1b1c20, roughness: 0.5, metalness: 0, roughnessMap: grainRough(), clearcoat: 0.35, clearcoatRoughness: 0.42 }),
-  lcdBlue: new THREE.MeshPhysicalMaterial({ color: 0x1f5fa8, roughness: 0.42, metalness: 0, clearcoat: 0.6, clearcoatRoughness: 0.24 }),
-  pcbTeal: new THREE.MeshPhysicalMaterial({ color: 0x1a6d84, roughness: 0.44, metalness: 0, roughnessMap: grainRough(), clearcoat: 0.85, clearcoatRoughness: 0.18 }),
-  capDark: new THREE.MeshPhysicalMaterial({ color: 0x26272b, roughness: 0.46, metalness: 0, clearcoat: 0.45, clearcoatRoughness: 0.32 }),
-  reset: new THREE.MeshPhysicalMaterial({ color: 0xdcd8d0, roughness: 0.44, metalness: 0, clearcoat: 0.25, clearcoatRoughness: 0.35 }),
-  hole: new THREE.MeshStandardMaterial({ color: 0x0e3155, roughness: 0.7 }),
-  lcdBezel: new THREE.MeshPhysicalMaterial({ color: 0x141d28, roughness: 0.4, metalness: 0.1, clearcoat: 0.55, clearcoatRoughness: 0.28 }),
-  breadboardBase: new THREE.MeshPhysicalMaterial({ color: 0xefe9dd, roughness: 0.58, metalness: 0, roughnessMap: grainRough(), clearcoat: 0.35, clearcoatRoughness: 0.4 }),
-  table: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92 }),
-  ledOn: new THREE.MeshStandardMaterial({ color: 0xffb347, emissive: 0xff9a1f, emissiveIntensity: 1.2 }),
-  ledL: new THREE.MeshStandardMaterial({ color: 0xffd76a, emissive: 0xffc233, emissiveIntensity: 0.9 }),
+  gold: new THREE.MeshStandardMaterial({ color: 0xe6be5c, metalness: 1, roughness: 0.2, envMapIntensity: 1.35 }),
+  metal: new THREE.MeshStandardMaterial({ color: 0xd4d9df, metalness: 1, roughness: 0.22, roughnessMap: brushedRough(), envMapIntensity: 1.3 }),
+  solder: new THREE.MeshStandardMaterial({ color: 0xeaf0f6, metalness: 1, roughness: 0.14, envMapIntensity: 1.4 }),
+  dark: new THREE.MeshPhysicalMaterial({ color: 0x161920, roughness: 0.68, metalness: 0, roughnessMap: grainRough(), clearcoat: 0.06, clearcoatRoughness: 0.5 }),
+  lcdBlue: new THREE.MeshPhysicalMaterial({ color: 0x154a96, roughness: 0.36, metalness: 0.04, clearcoat: 0.88, clearcoatRoughness: 0.14 }),
+  pcbTeal: new THREE.MeshPhysicalMaterial({ color: 0x0e5e7a, roughness: 0.36, metalness: 0.04, roughnessMap: grainRough(), clearcoat: 0.88, clearcoatRoughness: 0.14 }),
+  capDark: new THREE.MeshPhysicalMaterial({ color: 0x1d2129, roughness: 0.66, metalness: 0, clearcoat: 0.08, clearcoatRoughness: 0.45 }),
+  reset: new THREE.MeshPhysicalMaterial({ color: 0xdcd8d0, roughness: 0.48, metalness: 0, clearcoat: 0.15, clearcoatRoughness: 0.4 }),
+  hole: new THREE.MeshStandardMaterial({ color: 0x0c2444, roughness: 0.72 }),
+  lcdBezel: new THREE.MeshPhysicalMaterial({ color: 0x111824, roughness: 0.38, metalness: 0.22, clearcoat: 0.45, clearcoatRoughness: 0.28 }),
+  breadboardBase: new THREE.MeshPhysicalMaterial({ color: 0xeef2f6, roughness: 0.62, metalness: 0, roughnessMap: grainRough(), clearcoat: 0.12, clearcoatRoughness: 0.42 }),
+  table: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0.05 }),
+  ledOn: new THREE.MeshStandardMaterial({ color: 0x4ade80, emissive: 0x22c55e, emissiveIntensity: 1.4 }),
+  ledL: new THREE.MeshStandardMaterial({ color: 0x60a5fa, emissive: 0x3b82f6, emissiveIntensity: 1.3 }),
 }
 
 // Matériaux de la scène : partagés (jamais libérés par disposeLocal), comme ceux de parts3d-common.
@@ -923,50 +921,45 @@ const WIRE_COUNT = (geo) => (geo.index ? geo.index.count : geo.attributes.positi
 
 function buildWire(colorHex, points, stepIndex) {
   const pts = plugBreadboard(points)
-  const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.5)
-  // Courbe finement échantillonnée et section ronde dans tous les modes : les boucles des fils
-  // restent lisses même en gros plan (y compris en rendu logiciel). Le tracé n'est pas modifié.
-  const segs = Math.max(30, Math.round(curve.getLength() * 10))
-  const geo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS, 12, false)
-  // Fils toon opaques : couleur franche légèrement désaturée vers le gris chaud, paliers de
-  // lumière plats (style illustration). Le matériau reste la référence utilisée par setWireGlow
-  // (éclat émissif sur les fils de l'étape en cours). Identique en GPU et en rendu logiciel.
-  const wireColor = new THREE.Color(colorHex)
-  wireColor.lerp(new THREE.Color(0xb9b2a6), 0.08)
-  const material = new THREE.MeshToonMaterial({ color: wireColor, gradientMap: toonGradient() })
+  const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), false, 'centripetal', 0.5)
+  const segs = Math.max(36, Math.round(curve.getLength() * 12))
+  const geo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS, 14, false)
+  const baseColor = new THREE.Color(colorHex)
+  const material = new THREE.MeshPhysicalMaterial({
+    color: baseColor,
+    roughness: 0.34,
+    metalness: 0.02,
+    clearcoat: 0.38,
+    clearcoatRoughness: 0.26,
+  })
   const group = new THREE.Group()
   const tube = new THREE.Mesh(geo, material)
   tube.castShadow = true
+  tube.receiveShadow = true
   tube.renderOrder = 1
   group.add(tube)
 
   // Halo lumineux, visible seulement pour les fils de l'étape en cours.
-  const baseColor = new THREE.Color(colorHex)
   const glowMat = new THREE.MeshBasicMaterial({
-    color: baseColor.clone().lerp(new THREE.Color(0xffffff), 0.25),
+    color: baseColor.clone().lerp(new THREE.Color(0xffffff), 0.28),
     transparent: true,
     opacity: 0,
     depthWrite: false,
     toneMapped: false,
   })
-  const glowGeo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS + 0.036, 7, false)
+  const glowGeo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS + 0.036, 8, false)
   const glow = new THREE.Mesh(glowGeo, glowMat)
   glow.visible = false
   glow.renderOrder = 2
   glow.userData.noWireframe = true
   group.add(glow)
 
-  // Embouts : manchon de connecteur et pastille à chaque bout, pour bien voir où le fil se branche.
-  const endGeo = wireEndGeometry()
-  const up = new THREE.Vector3(0, 1, 0)
+  // Connecteurs Dupont 1P noirs mats orientés le long de la tangente aux deux extrémités.
   const endPartsOf = (atStart) => {
     const p = atStart ? pts[0] : pts[pts.length - 1]
     const dir = curve.getTangentAt(atStart ? 0 : 1).normalize()
     if (!atStart) dir.negate()
-    const conn = new THREE.Mesh(endGeo, material)
-    conn.position.set(...p)
-    conn.quaternion.setFromUnitVectors(up, dir)
-    conn.castShadow = true
+    const conn = createDupontEnd(p, dir, true)
     group.add(conn)
     return [conn]
   }
@@ -1210,19 +1203,15 @@ const easeOutBack = (t) => {
   return 1 + (c + 1) * u * u * u + c * u * u
 }
 
-// Scène « papier clair » : le guide 3D et l'aperçu du montage gardent un fond papier lumineux
-// (comme une planche de carnet quadrillée), même quand l'interface est en thème sombre.
+// Scène studio sombre PBR harmonisée avec le site Obsidian Midnight & Liquid Glass.
 function themeIsDark() {
-  return false
+  return true
 }
 
-// Fond de scène et tapis de travail : papier crème chaud (#f4efe6).
-const THEME_BG = { light: PAPER, dark: 0x0b1411 }
-// Éclairage « planche technique » : toon à paliers, lumière douce, pas de reflets.
-// (La rampe toon est dans iso-style.js : hemi + key donnent ~1,0 sur les faces éclairées.)
+const THEME_BG = { light: PAPER, dark: 0x060a14 }
 const THEME_LIGHTS = {
-  light: { hemi: 0.95, key: 1.25, fill: 0.34, rim: 0.0, rimColor: 0xf2f6ff, env: 0.2, exposure: 1.0 },
-  dark: { hemi: 0.25, key: 1.8, fill: 0.18, rim: 1.0, rimColor: 0xbfe0ff, env: 0.95, exposure: 1.0 },
+  light: { hemi: 0.95, key: 1.25, fill: 0.34, rim: 0.0, rimColor: 0xf2f6ff, env: 0.5, exposure: 1.05 },
+  dark: { hemi: 0.62, key: 2.5, fill: 0.65, rim: 2.15, rimColor: 0x60a5fa, env: 1.05, exposure: 1.08 },
 }
 
 // Cède le fil principal entre deux étapes de construction : l'interface reste réactive
@@ -1239,27 +1228,17 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     if (cancelled()) return null
     renderer = createRendererWithFallback()
     if (!renderer) return null
-    // Création à froid (lien direct, clic très précoce) : prépare une réserve pour les
-    // prochains changements de guide.
     scheduleReplenish()
   }
   if (!renderer) return null
   renderer.debug.checkShaderErrors = false
-  // Rendu logiciel (SwiftShader, WARP, Basic Render Driver…) : même qualité d'image qu'un GPU,
-  // mais résolution réduite pendant les mouvements puis affinée dès que la caméra se pose.
-  // Capacités lues au préchauffage (ou ici une seule fois) : aucun contexte WebGL jetable n'est créé.
   const caps = getRendererCaps(renderer)
   const software = caps.software || isLowPower()
-  const dpr = window.devicePixelRatio || 1
-  // Légère super-résolution pour des bords nets (1,4 à 2×). En rendu logiciel : résolution native
-  // de l'écran au repos (1,25 à 1,75×), la qualité adaptative ne baisse qu'en mouvement.
-  const fullRatio = software ? Math.min(1.75, Math.max(1.25, dpr)) : Math.min(2, Math.max(1.4, dpr * 1.3))
+  const fullRatio = Math.min(window.devicePixelRatio || 1, 2)
 
   let disposed = false
   let env = null
   const createdCallouts = []
-  // Abandon en cours de construction (changement d'onglet, de guide ou fermeture de la vue 3D) :
-  // libère le contexte et les ressources déjà créées.
   const abortPartial = () => {
     disposed = true
     if (env) env.dispose()
@@ -1275,28 +1254,19 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     return null
   }
 
-  // Compte à rebours lancé dès le début : laisse la vue (guide / aperçu) finir sa première peinture
-  // pendant que la scène se construit et compile ses shaders, sans temps mort supplémentaire.
   const paintReady = waitForIdlePaint()
 
-  if (software) {
-    // Rendu logiciel : pas de passe d'ombres, résolution 1× (voir low-power.js).
-    applyLowPowerRenderer(renderer)
-  } else {
-    renderer.shadowMap.enabled = true
-    renderer.shadowMap.type = THREE.PCFShadowMap
-    renderer.shadowMap.autoUpdate = false
-  }
-  renderer.toneMapping = THREE.NoToneMapping
-  renderer.toneMappingExposure = 1.0
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = THREE.PCFShadowMap
+  renderer.shadowMap.autoUpdate = false
+  renderer.toneMapping = THREE.ACESFilmicToneMapping
+  renderer.toneMappingExposure = 1.08
   renderer.domElement.setAttribute('aria-hidden', 'true')
 
   renderer.domElement.addEventListener('webglcontextlost', (event) => {
     event.preventDefault()
     if (onContextLost) onContextLost()
   })
-  // Contexte restauré par le navigateur : three.js se réinitialise seul, on redemande une image
-  // et on signale que la vue 3D est de nouveau opérationnelle (masque l'illustration de secours).
   renderer.domElement.addEventListener('webglcontextrestored', () => {
     if (disposed) return
     dirty = true
@@ -1315,7 +1285,6 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   let orthoHalf = ORTHO_HOME_HALF
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400)
   camera.position.copy(orthoPos(VIEWS.hero.pos, VIEWS.hero.target))
-  // Cadre orthographique : demi-hauteur `orthoHalf` au rapport de référence, élargi sur écrans étroits.
   const applyOrtho = () => {
     const a = viewW && viewH ? viewW / viewH : ISO_BASE_ASPECT
     const h = orthoHalf * (a >= ISO_BASE_ASPECT ? 1 : ISO_BASE_ASPECT / a)
@@ -1327,39 +1296,30 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   }
 
   const controls = new OrbitControls(camera, renderer.domElement)
-  // Rendu logiciel : pas d'inertie (la caméra s'arrête au relâchement) pour retrouver vite
-  // l'image nette au repos ; en GPU, amorti habituel.
-  controls.enableDamping = !software
+  controls.enableDamping = true
   controls.dampingFactor = 0.08
   controls.enablePan = false
   controls.minZoom = 0.5
   controls.maxZoom = 9
   controls.minPolarAngle = 0.12
-  // Angle rasant limité : le tapis couvre toujours le bas du cadre.
   controls.maxPolarAngle = Math.PI * 0.42
   controls.rotateSpeed = 0.8
   controls.zoomSpeed = 0.9
   controls.autoRotateSpeed = 1.35
   controls.target.set(...VIEWS.hero.target)
 
-  // Environnement PBR : HDRI studio (RGBELoader + PMREMGenerator) avec repli immédiat, identique GPU / rendu logiciel.
   if (cancelled()) return abortPartial()
   await yieldToMain()
   if (cancelled()) return abortPartial()
 
-  // Environnement PBR : HDRI déjà décodé (préchargé) → conversion directe, sans repli coûteux.
-  // En rendu logiciel, aucun PMREM : les lumières directes sont renforcées à la place.
-  // Style toon : aucun matériau n'utilise l'environnement PBR → ni HDRI ni PMREM à préparer.
-  env = createStudioEnvironment(renderer, scene, { intensity: ENV_INTENSITY.guide, skip: true })
-  const hemi = new THREE.HemisphereLight(0xfff6e8, 0x9a8a76, 0.24)
+  // Environnement PBR studio (studio.hdr ou repli immédiat RoomEnvironment)
+  env = createStudioEnvironment(renderer, scene, { intensity: 1.05, skip: false })
+  const hemi = new THREE.HemisphereLight(0xdbeafe, 0x0b1224, 0.62)
   scene.add(hemi)
-  // Lumière clé du studio : chaude, placée en hauteur devant à droite, elle porte les ombres.
-  const key = new THREE.DirectionalLight(0xfff0dc, 2.15)
+  const key = new THREE.DirectionalLight(0xfff4e6, 2.5)
   key.position.set(5, 11, 8)
-  key.castShadow = !software
-  key.shadow.mapSize.set(software ? 512 : 2048, software ? 512 : 2048)
-  // Cadre serré sur le montage (bornes mesurées dans le repère de la lumière) : chaque texel
-  // d'ombre couvre ~2,4× moins de surface qu'avec l'ancien cadre ±9, les ombres sont plus nettes.
+  key.castShadow = true
+  key.shadow.mapSize.set(2048, 2048)
   key.shadow.camera.left = -6.8
   key.shadow.camera.right = 6.6
   key.shadow.camera.top = 5.7
@@ -1368,15 +1328,12 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   key.shadow.camera.far = 18.5
   key.shadow.bias = -0.00035
   key.shadow.normalBias = 0.018
-  // Ombres douces : en three r187, PCF échantillonne un disque de Vogel dont `radius` (en
-  // texels) règle la largeur de la pénombre (PCFSoftShadowMap n'existe plus).
   key.shadow.radius = 5
   scene.add(key)
-  const fill = new THREE.DirectionalLight(0xcfe0ff, 0.14)
+  const fill = new THREE.DirectionalLight(0x93c5fd, 0.65)
   fill.position.set(-8, 6, -7)
   scene.add(fill)
-  // Contre-jour : détache les bords des composants du fond et fait luire les arêtes métalliques.
-  const rim = new THREE.DirectionalLight(0xdfe9ff, 0.45)
+  const rim = new THREE.DirectionalLight(0x60a5fa, 2.15)
   rim.position.set(-4, 5, -10)
   scene.add(rim)
 
@@ -1524,9 +1481,9 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   // Pointe lumineuse qui parcourt le fil pendant l'animation de branchement.
   const tipHalo = new THREE.Mesh(
     new THREE.SphereGeometry(0.105, 12, 8),
-    new THREE.MeshBasicMaterial({ color: 0xffe7a3, transparent: true, opacity: 0.4, depthWrite: false, toneMapped: false }),
+    new THREE.MeshBasicMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.44, depthWrite: false, toneMapped: false }),
   )
-  const tipCore = new THREE.Mesh(new THREE.SphereGeometry(0.055, 14, 10), new THREE.MeshBasicMaterial({ color: 0xfff8e2, toneMapped: false }))
+  const tipCore = new THREE.Mesh(new THREE.SphereGeometry(0.055, 14, 10), new THREE.MeshBasicMaterial({ color: 0xf8fafc, toneMapped: false }))
   tipHalo.renderOrder = 3
   tipCore.renderOrder = 4
   tipHalo.userData.noWireframe = true
@@ -1536,10 +1493,10 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   tip.visible = false
   scene.add(tip)
 
-  // Anneau orange qui entoure la broche ou le trou exact à brancher pendant l'animation.
+  // Anneau bleu cobalt qui entoure la broche ou le trou exact à brancher pendant l'animation.
   const spot = new THREE.Mesh(
     new THREE.TorusGeometry(0.115, 0.016, 10, 40),
-    new THREE.MeshBasicMaterial({ color: 0xe8552c, transparent: true, opacity: 0, depthTest: false, depthWrite: false, toneMapped: false }),
+    new THREE.MeshBasicMaterial({ color: 0x3b82f6, transparent: true, opacity: 0, depthTest: false, depthWrite: false, toneMapped: false }),
   )
   spot.renderOrder = 5
   spot.visible = false
@@ -1697,8 +1654,6 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     const old = parts[key]
     scene.remove(old)
     disposeLocal(old)
-    // Modèle réel : même rendu toon + contours encre que le reste de la scène, en GPU comme en logiciel.
-    applyToonLook(real)
     parts[key] = real
     scene.add(real)
     if (wireframe) {
@@ -1734,12 +1689,68 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     schedule()
   }
 
-  // Chargement automatique des modèles réels ; en cas d'échec, la pièce procédurale reste affichée.
+  const upgradeScultaModel = (root, scale) => {
+    root.scale.setScalar(scale)
+    root.traverse((o) => {
+      if (!o.isMesh) return
+      o.castShadow = true
+      o.receiveShadow = true
+      const m = o.material
+      if (!m) return
+      if (m.name === 'M_PcbBlue') {
+        o.material = new THREE.MeshPhysicalMaterial({
+          name: m.name,
+          color: m.color.clone(),
+          roughness: 0.34,
+          metalness: 0.04,
+          clearcoat: 0.88,
+          clearcoatRoughness: 0.14,
+        })
+        m.dispose?.()
+      } else if (m.name === 'M_PinGold' || m.name === 'M_PinTin' || m.name === 'M_MetalSilver' || m.name === 'M_MetalSteel') {
+        m.metalness = 1.0
+        m.roughness = 0.2
+        if ('envMapIntensity' in m) m.envMapIntensity = 1.35
+        m.needsUpdate = true
+      } else if (m.name === 'M_HousingBlack' || m.name === 'M_DupontBlack' || m.name === 'M_KnobBlack' || m.name === 'M_DhtBlue' || m.name === 'M_PotBlue') {
+        m.roughness = Math.max(m.roughness ?? 0.65, 0.62)
+        m.metalness = Math.min(m.metalness ?? 0.04, 0.06)
+        m.needsUpdate = true
+      }
+    })
+  }
+  const replaceChildren = (group, nextChild) => {
+    if (disposed) {
+      disposeLocal(nextChild)
+      return
+    }
+    while (group.children.length) {
+      const old = group.children[0]
+      group.remove(old)
+      disposeLocal(old)
+    }
+    group.add(nextChild)
+    if (wireframe) {
+      nextChild.traverse((o) => {
+        if (!o.isMesh) return
+        const mats = Array.isArray(o.material) ? o.material : [o.material]
+        for (const m of mats) if (m && 'wireframe' in m) m.wireframe = true
+      })
+    }
+    dirty = true
+    renderer.shadowMap.needsUpdate = true
+    schedule()
+  }
+
+  // Chargement automatique des modèles réels + sculta étanches ; repli procédural PBR immédiat.
   const realModelsReady = Promise.allSettled([
     buildRealBreadboard(bbTex, bbBump, maxAniso).then((m) => swapPart('breadboard', m)),
     buildRealArduino(maxAniso).then((m) => swapPart('arduino', m)),
     buildRealLCD(maxAniso).then((m) => swapPart('lcd', m)),
     buildRealLeds(maxAniso).then((m) => swapPart('leds', m)),
+    loadModel('pot').then((m) => { upgradeScultaModel(m, 50); replaceChildren(pot, m) }).catch(() => {}),
+    loadModel('dht').then((m) => { upgradeScultaModel(m, 50); replaceChildren(dht, m) }).catch(() => {}),
+    loadModel('hcsr').then((m) => { upgradeScultaModel(m, 1.75 / 0.045); replaceChildren(hcsr, m) }).catch(() => {}),
   ])
 
   function schedule() {
@@ -1760,17 +1771,17 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     // Papier : le tapis garde la teinte crème de sa texture (#f4efe6), identique au fond de scène.
     MAT.table.color.setHex(0xffffff)
     // Ombres portées douces sur papier (plus marquées dans l'atelier de nuit).
-    key.shadow.intensity = dark ? 1 : 0.58
+    key.shadow.intensity = dark ? 0.85 : 0.58
     key.shadow.radius = dark ? 5 : 7
-    if (!software) renderer.shadowMap.needsUpdate = true
+    renderer.shadowMap.needsUpdate = true
     const tune = THEME_LIGHTS[dark ? 'dark' : 'light']
-    // Rendu toon : la lumière ne dépend pas de l'environnement, mêmes réglages en GPU et en logiciel.
     hemi.intensity = tune.hemi
-    hemi.color.setHex(dark ? 0xb6ccda : 0xfffaf2)
-    hemi.groundColor.setHex(dark ? 0x22342c : 0xd9cdbb)
+    hemi.color.setHex(dark ? 0xdbeafe : 0xfffaf2)
+    hemi.groundColor.setHex(dark ? 0x0b1224 : 0xd9cdbb)
     key.intensity = tune.key
-    key.color.setHex(dark ? 0xffe2c2 : 0xfff6ea)
+    key.color.setHex(dark ? 0xfff4e6 : 0xfff6ea)
     fill.intensity = tune.fill
+    fill.color.setHex(dark ? 0x93c5fd : 0xcfe0ff)
     rim.intensity = tune.rim
     rim.color.setHex(tune.rimColor)
     env.setIntensity(tune.env)
@@ -2403,35 +2414,25 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     if (!w || !h) return
     viewW = w
     viewH = h
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
     renderer.setSize(w, h, false)
     // Cadre orthographique : le montage entier reste visible sur les écrans étroits (applyOrtho).
     applyOrtho()
     dirty = true
     schedule()
   }
-  // Prépare l'environnement et compile les shaders pendant que la vue se peint : les liaisons
-  // de programmes se font en parallèle (KHR_parallel_shader_compile) sans bloquer l'interface.
   if (cancelled()) return abortPartial()
   await env.ready
   if (cancelled()) return abortPartial()
-  // Les modèles GLB remplacent les replis procéduraux avant la compilation : leurs matériaux
-  // sont compilés avec les autres et la première image montre déjà les modèles réels.
-  // En rendu logiciel, on n'attend pas les GLB : la scène s'affiche tout de suite avec les replis
-  // (déjà détaillés), puis les modèles réels arrivent sans bloquer la première image.
-  if (!software) await Promise.race([realModelsReady, new Promise((resolve) => setTimeout(resolve, 1500))])
+  await Promise.race([realModelsReady, new Promise((resolve) => setTimeout(resolve, 1500))])
   if (cancelled()) return abortPartial()
-  // Style « planche technique » : matériaux toon à paliers + contours encre sur les arêtes vives.
-  // (Les fils, l'écran et le tapis sont déjà en matériaux toon / non éclairés : inchangés.)
-  applyToonLook(scene)
-  // applyThemeColors doit piloter le matériau réellement rendu du tapis (toon).
   MAT.table = table.material
   await precompileScene(renderer, scene, camera)
   if (cancelled()) return abortPartial()
 
-  // La vue a eu le temps de se peindre : dimensionner le canvas WebGL n'attend plus le GPU.
   await paintReady
   if (cancelled()) return abortPartial()
-  renderer.setPixelRatio(fullRatio)
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
 
   const ro = new ResizeObserver(resize)
   ro.observe(container)

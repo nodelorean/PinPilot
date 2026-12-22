@@ -93,11 +93,9 @@ export function releaseWarmEnvironment(renderer) {
  * @param {{ intensity?: number }} [options]
  * @returns {{ setIntensity(v:number):void, dispose():void, ready: Promise<void>, readonly source: 'hdri'|'room'|'none' }}
  */
-export function createStudioEnvironment(renderer, scene, { intensity = 0.85, skip = false } = {}) {
+export function createStudioEnvironment(renderer, scene, { intensity = 1.0, skip = false } = {}) {
   claimed.add(renderer)
-  // Rendu logiciel (ou environnement explicitement désactivé) : pas de PMREM du tout. Les scènes
-  // concernées renforcent leurs lumières directes pour garder un rendu lisible et contrasté.
-  if (skip || isLowPower()) {
+  if (skip) {
     return {
       get source() {
         return 'none'
@@ -107,6 +105,7 @@ export function createStudioEnvironment(renderer, scene, { intensity = 0.85, ski
       dispose() {},
     }
   }
+  const forceRoom = isLowPower()
   let disposed = false
   let envTexture = null
   let envTarget = null
@@ -193,7 +192,10 @@ export function createStudioEnvironment(renderer, scene, { intensity = 0.85, ski
   }
 
   if (!settled) {
-    if (hdrTexture) {
+    if (forceRoom && !hdrTexture) {
+      applyRoom()
+      settle()
+    } else if (hdrTexture) {
       // HDRI déjà décodé (préchargé) : conversion directe, sans RoomEnvironment ni double PMREM.
       if (!applyHdr(hdrTexture)) applyRoom()
       settle()

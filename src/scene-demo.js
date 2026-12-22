@@ -314,7 +314,7 @@ function makeBuzzerFx(part, root, color = 0xf08a24) {
   }
 }
 
-function makeSonarFx(part, root, color = 0xe8552c) {
+function makeSonarFx(part, root, color = 0x3b82f6) {
   const g = new THREE.Group()
   g.position.set(part.obj.position.x, part.obj.position.y + 1.13, part.obj.position.z + 0.42)
   const geo = new THREE.TorusGeometry(0.24, 0.026, 8, 24)

@@ -1,0 +1,46 @@
+units("mm")
+
+# Dupont 1P black matte connector housing (2.54 x 2.54 x 14.0 mm)
+# Z-up in sculta (mm) -> Y-up in glTF (m): X=X, Y=Z, Z=-Y.
+# Front face with crimp retention window faces -Y (Three.js +Z).
+# Bottom socket entry at z=0, pin tip down to z=-3.8, upper collar to z=14.6.
+
+_body_outer = box(2.54, 2.54, 14.0, z0=0.0) | bevel("all", 0.18, 2)
+
+# Anti-slip upper grip groove recessed around z = 10.6..11.8
+_groove_cut = box(2.70, 2.70, 1.15, z0=10.65) | cut(box(2.14, 2.14, 1.35, z0=10.55))
+
+# Retention window on front face (-Y -> Three.js +Z) exposing the gold crimp latch
+_window_cut = box(1.26, 0.90, 3.00, at=(0.0, -1.10, 4.30))
+
+# Slight hollow entry socket at bottom (z=0..1.6)
+_socket_bore = box(1.30, 1.30, 1.80, z0=-0.10)
+
+# Wire strain-relief bore at top (z=12.9..14.2)
+_top_bore = cyl(0.72, 1.40, segs=20, at=(0.0, 0.0, 13.50))
+
+# Small top guide chamfer collar
+_collar = box(2.16, 2.16, 0.65, z0=13.95) | bevel("top_rim", 0.14, 2)
+
+housing = _body_outer
+  | cut(_groove_cut)
+  | cut(_window_cut)
+  | cut(_socket_bore)
+  | cut(_top_bore)
+  | add(_collar)
+  | mat("M_DupontBlack", color=(0.075, 0.082, 0.102), metallic=0.05, roughness=0.68)
+
+# Gold-plated internal contact visible inside the crimp window + male pin
+_pin_shaft = box(0.64, 0.64, 3.80, z0=-3.40) | bevel("vertical", 0.05, 1)
+_pin_tip = cone(0.42, 0.14, 0.55, segs=4, at=(0.0, 0.0, -3.65), rot=(0, 0, 45))
+_latch_tab = box(1.02, 0.28, 2.35, at=(0.0, -0.78, 4.30)) | bevel("all", 0.04, 1)
+
+contact = _pin_shaft
+  | add(_pin_tip)
+  | add(_latch_tab)
+  | mat("M_PinGold", color=(0.86, 0.70, 0.34), metallic=1.0, roughness=0.20)
+
+# Tin crimp ferrule ring at the top entry where the wire meets the housing
+ferrule = pipe(0.74, 0.48, 0.85)
+  | move(0.0, 0.0, 14.45)
+  | mat("M_PinTin", color=(0.79, 0.81, 0.84), metallic=1.0, roughness=0.24)

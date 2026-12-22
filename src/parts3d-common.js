@@ -328,19 +328,19 @@ export function pcbTex({
 
 /* ---------- Matériaux ---------- */
 
-export function metal(color, rough = 0.28) {
+export function metal(color, rough = 0.22) {
   return new THREE.MeshStandardMaterial({
     color,
-    metalness: 1,
+    metalness: 1.0,
     roughness: rough,
     roughnessMap: brushedRough(),
     bumpMap: brushedRough(),
     bumpScale: 0.0015,
-    envMapIntensity: 1.15,
+    envMapIntensity: 1.35,
   })
 }
 
-export function plastic(color, { rough = 0.42, clear = 0.45, clearRough = 0.22, ...opts } = {}) {
+export function plastic(color, { rough = 0.68, clear = 0.08, clearRough = 0.42, ...opts } = {}) {
   return new THREE.MeshPhysicalMaterial({
     color,
     roughness: rough,
@@ -353,7 +353,7 @@ export function plastic(color, { rough = 0.42, clear = 0.45, clearRough = 0.22, 
 }
 
 export function gloss(color, opts = {}) {
-  return plastic(color, { rough: 0.16, clear: 1, clearRough: 0.06, ...opts })
+  return plastic(color, { rough: 0.14, clear: 1, clearRough: 0.06, ...opts })
 }
 
 export function rubber(color, opts = {}) {
@@ -367,10 +367,10 @@ export function ceramicMat(color, opts = {}) {
 export function pcbMat(color) {
   return new THREE.MeshPhysicalMaterial({
     color,
-    roughness: 0.42,
-    metalness: 0.05,
-    clearcoat: 0.35,
-    clearcoatRoughness: 0.3,
+    roughness: 0.36,
+    metalness: 0.04,
+    clearcoat: 0.88,
+    clearcoatRoughness: 0.14,
     roughnessMap: grainRough(),
   })
 }
@@ -378,40 +378,39 @@ export function pcbMat(color) {
 export function epoxy(color, opts = {}) {
   return new THREE.MeshPhysicalMaterial({
     color,
-    roughness: 0.12,
+    roughness: 0.1,
     metalness: 0,
     clearcoat: 1,
-    clearcoatRoughness: 0.05,
+    clearcoatRoughness: 0.04,
     transparent: true,
-    opacity: 0.86,
+    opacity: 0.88,
     emissive: color,
-    emissiveIntensity: 0.18,
+    emissiveIntensity: 0.22,
     ...opts,
   })
 }
 
 export const M = {
-  // Rugosités satinées : les reflets de l'environnement restent lisibles sans effet miroir noir.
-  gold: metal(0xd9b36a, 0.34),
-  tin: metal(0xc6cad0, 0.36),
-  silver: metal(0xcfd3d8, 0.26),
-  steel: metal(0xb9bec6, 0.36),
-  copper: metal(0xb5824e, 0.36),
-  solder: metal(0xe2e6ea, 0.13),
-  dark: plastic(0x1b1c1f, { rough: 0.5, clear: 0.25 }),
-  black: plastic(0x111214, { rough: 0.46, clear: 0.3 }),
-  charcoal: plastic(0x232428, { rough: 0.55, clear: 0.2 }),
-  pcbBlue: pcbMat(0x1f4f9c),
-  pcbDark: pcbMat(0x18284a),
-  pcbGreen: pcbMat(0x1f7a4a),
-  blue: plastic(0x2a66b8, { rough: 0.38, clear: 0.5 }),
-  relayBlue: plastic(0x1f5bb8, { rough: 0.34, clear: 0.55 }),
-  red: plastic(0xd0332a, { rough: 0.38, clear: 0.5 }),
-  orange: plastic(0xd9741f, { rough: 0.4, clear: 0.45 }),
-  white: plastic(0xf2efe8, { rough: 0.42, clear: 0.35 }),
-  cream: plastic(0xe6d7b4, { rough: 0.5, clear: 0.25 }),
+  gold: metal(0xe6be5c, 0.2),
+  tin: metal(0xd4d9df, 0.22),
+  silver: metal(0xe2e8f0, 0.18),
+  steel: metal(0xcbd5e1, 0.24),
+  copper: metal(0xc88f54, 0.22),
+  solder: metal(0xeaf0f6, 0.14),
+  dark: plastic(0x161920, { rough: 0.68, clear: 0.06 }),
+  black: plastic(0x111318, { rough: 0.7, clear: 0.06 }),
+  charcoal: plastic(0x1f242e, { rough: 0.72, clear: 0.06 }),
+  pcbBlue: pcbMat(0x154a96),
+  pcbDark: pcbMat(0x0f2447),
+  pcbGreen: pcbMat(0x146c43),
+  blue: plastic(0x2563eb, { rough: 0.62, clear: 0.1 }),
+  relayBlue: plastic(0x1d4ed8, { rough: 0.52, clear: 0.14 }),
+  red: plastic(0xdc2626, { rough: 0.55, clear: 0.12 }),
+  orange: plastic(0xea580c, { rough: 0.55, clear: 0.12 }),
+  white: plastic(0xf1f5f9, { rough: 0.66, clear: 0.08 }),
+  cream: plastic(0xe2e8f0, { rough: 0.68, clear: 0.06 }),
   ceramic: ceramicMat(0xe9e2d0),
-  rubber: rubber(0x17181b),
+  rubber: rubber(0x14171d),
 }
 // Matériaux du kit partagés par toutes les pièces : jamais libérés par une scène.
 for (const m of Object.values(M)) m.userData.shared = true

@@ -1,0 +1,55 @@
+units("mm")
+
+# Blue/black trimmer potentiometer (3362 style) with knurled dial and 3 aligned pins
+# Exact PinPilot coordinates (x20 mm, Z-up in sculta -> Y-up in glTF):
+#   Housing: 14.8 x 9.6 x 8.4 mm, z=[4.6, 13.0] -> y=[0.23, 0.65]
+#   3 pins at x=[-5.0, 0.0, 5.0] mm, y=0.0, z=[0.0, 9.6]
+
+_body_raw = box(14.8, 9.6, 8.4, z0=4.6) | bevel("all", 0.65, 2)
+_recess_top = cyl(4.65, 1.0, segs=36, at=(0.0, 0.0, 12.75))
+_feet = [cyl(0.85, 0.85, segs=16, at=(fx, -3.4, 4.4)) for fx in [-5.6, 5.6]] + [cyl(0.85, 0.85, segs=16, at=(fx, 3.4, 4.4)) for fx in [-5.6, 5.6]]
+_grip_cuts = [box(12.2, 0.35, 0.55, at=(0.0, s * 4.82, 10.6)) for s in [-1, 1]]
+
+housing = _body_raw
+  | cut(_recess_top)
+  | cut(_grip_cuts)
+  | add(_feet)
+  | mat("M_PotBlue", color=(0.14, 0.38, 0.72), metallic=0.02, roughness=0.62)
+
+# Knurled matte black/charcoal adjustment wheel with cross adjustment slot
+_wheel_base = cyl(4.25, 1.25, segs=36, at=(0.0, 0.0, 13.25)) | bevel("top_rim", 0.16, 2)
+_wheel_top = cyl(3.45, 1.65, segs=36, at=(0.0, 0.0, 14.50)) | bevel("top_rim", 0.22, 2)
+_knurl_teeth = [box(0.58, 0.62, 1.38, at=(3.50, 0.0, 14.42)) | rot(0, 0, i * 22.5) for i in range(16)]
+_slot_x = box(4.6, 1.05, 1.0, at=(0.0, 0.0, 15.10))
+_slot_y = box(1.05, 4.6, 1.0, at=(0.0, 0.0, 15.10))
+
+knob = _wheel_base
+  | add(_wheel_top)
+  | add(_knurl_teeth)
+  | cut(_slot_x)
+  | cut(_slot_y)
+  | mat("M_KnobBlack", color=(0.11, 0.12, 0.15), metallic=0.06, roughness=0.70)
+
+# Pointer index mark on the knob rim
+pointer = box(0.65, 1.55, 0.32)
+  | rot(0, 0, -45)
+  | move(1.75, -1.75, 15.30)
+  | mat("M_MarkWhite", color=(0.90, 0.93, 0.97), metallic=0.0, roughness=0.62)
+
+# Metal retention tabs & top bezel ring
+_ring = pipe(4.32, 3.88, 0.55) | move(0.0, 0.0, 13.05)
+_tabs = [(box(0.45, 2.4, 6.8, at=(s * 7.52, 0.0, 8.8)) | add(box(1.35, 2.4, 0.45, at=(s * 7.08, 0.0, 12.2)))) for s in [-1, 1]]
+hardware = _ring
+  | add(_tabs)
+  | mat("M_MetalSilver", color=(0.82, 0.84, 0.88), metallic=1.0, roughness=0.20)
+
+# 3 aligned tin pins at x=[-5.0, 0.0, 5.0] mm, y=0.0, z=0..9.6 mm
+_pin_xs = [-5.0, 0.0, 5.0]
+def make_pin(px) = (box(1.0, 1.0, 9.6, z0=0.0, at=(px, 0.0, 0.0)) | bevel("vertical", 0.06, 1)) | add(box(1.8, 1.8, 0.85, at=(px, 0.0, 4.9)))
+
+pins = add([make_pin(px) for px in _pin_xs])
+  | mat("M_PinTin", color=(0.79, 0.81, 0.84), metallic=1.0, roughness=0.22)
+
+# Gold wiper collar accents on top of the 3 pin exits
+collars = add([box(1.45, 1.45, 0.5, at=(px, 0.0, 9.6)) for px in _pin_xs])
+  | mat("M_PinGold", color=(0.86, 0.70, 0.34), metallic=1.0, roughness=0.20)

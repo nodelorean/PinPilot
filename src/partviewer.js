@@ -124,6 +124,13 @@ async function buildRealDisplayPart(id) {
     // Normalisation Box3 : largeur 8,25 unités (échelle 50 du modèle), centre ramené sur l'origine.
     return normalizeModel(g, { target: 8.25, mode: 'width', center: true })
   }
+  if (id === 'hcsr' || id === 'dht' || id === 'pot') {
+    const model = await loadModel(id)
+    // Conversion de l'orientation Z-up de Sculta (si déjà convertie par glTF, l'axe vertical est Y ;
+    // les modèles hcsr/dht sont déjà Y-up avec face vers +Z / -Z selon script sculta).
+    const wrap = normalizeModel(model, { target: id === 'hcsr' ? 2.8 : id === 'dht' ? 2.0 : 1.7, mode: 'max', center: true })
+    return wrap
+  }
   // LCD 1602 : écran vers +Z, broches en bas, écran dynamique devant la vitre.
   const model = await loadModel('lcd')
   const inner = new THREE.Group()
@@ -139,7 +146,7 @@ async function buildRealDisplayPart(id) {
   const tex = screenTexture()
   const screen = new THREE.Mesh(
     new THREE.PlaneGeometry(3.2, 0.9),
-    new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.38, roughness: 0.35 }),
+    new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.42, roughness: 0.25 }),
   )
   const fittedSize = new THREE.Vector3(4.0, 0, 0)
   new THREE.Box3().setFromObject(normalized).getSize(fittedSize)
@@ -153,7 +160,7 @@ export async function buildDisplayPart(part, maxAniso = 8) {
   const id = typeof part === 'string' ? part : part.id
   let group = null
   let isReal = false
-  if (id === 'uno' || id === 'breadboard' || id === 'lcd' || id === 'pi') {
+  if (id === 'uno' || id === 'breadboard' || id === 'lcd' || id === 'pi' || id === 'hcsr' || id === 'dht' || id === 'pot') {
     try {
       group = await buildRealDisplayPart(id)
       isReal = Boolean(group)
@@ -196,16 +203,15 @@ function contactShadowTexture() {
   return new THREE.CanvasTexture(c)
 }
 
-function setupScene(renderer, software = false) {
+function setupScene(renderer) {
   const scene = new THREE.Scene()
-  // Environnement PBR : HDRI studio (RGBELoader + PMREMGenerator) avec repli immédiat.
-  // En rendu logiciel : aucun PMREM, lumières directes renforcées.
-  scene.userData.env = createStudioEnvironment(renderer, scene, { intensity: ENV_INTENSITY.viewer, skip: software })
-  scene.add(new THREE.HemisphereLight(0xfff6e8, 0x8a7a66, software ? 1.25 : 0.85))
-  const key = new THREE.DirectionalLight(0xfff1dd, 2.6)
+  scene.userData.env = createStudioEnvironment(renderer, scene, { intensity: 1.05, skip: false })
+  scene.add(new THREE.HemisphereLight(0xdbeafe, 0x0b1224, 0.72))
+  const key = new THREE.DirectionalLight(0xfff4e6, 2.75)
   key.position.set(3.4, 5.6, 4.4)
-  key.castShadow = !software
-  key.shadow.mapSize.set(software ? 512 : 1024, software ? 512 : 1024)
+  key.castShadow = true
+  key.shadow.mapSize.set(2048, 2048)
+  key.shadow.radius = 5
   key.shadow.camera.left = -2.4
   key.shadow.camera.right = 2.4
   key.shadow.camera.top = 2.4
@@ -215,19 +221,19 @@ function setupScene(renderer, software = false) {
   key.shadow.bias = -0.0004
   key.shadow.normalBias = 0.02
   scene.add(key)
-  const fill = new THREE.DirectionalLight(0xd6e4ff, software ? 1.0 : 0.8)
+  const fill = new THREE.DirectionalLight(0x93c5fd, 0.95)
   fill.position.set(-4.5, 2.6, 3.2)
   scene.add(fill)
-  const rim = new THREE.DirectionalLight(0xffffff, software ? 1.15 : 1.0)
+  const rim = new THREE.DirectionalLight(0x3b82f6, 2.1)
   rim.position.set(-1.6, 3.6, -4.2)
   scene.add(rim)
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), new THREE.ShadowMaterial({ opacity: 0.2 }))
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), new THREE.ShadowMaterial({ opacity: 0.28 }))
   ground.rotation.x = -Math.PI / 2
   ground.receiveShadow = true
   scene.add(ground)
   const contact = new THREE.Mesh(
     new THREE.PlaneGeometry(3.4, 3.4),
-    new THREE.MeshBasicMaterial({ map: contactShadowTexture(), transparent: true, opacity: 0.32, depthWrite: false, toneMapped: false }),
+    new THREE.MeshBasicMaterial({ map: contactShadowTexture(), transparent: true, opacity: 0.36, depthWrite: false, toneMapped: false }),
   )
   contact.rotation.x = -Math.PI / 2
   contact.position.y = 0.001
@@ -254,39 +260,28 @@ function normalizePart(group, scene) {
 /* ---------- Visionneuse interactive (inventaire) ---------- */
 
 export async function createPartViewer() {
-  // Renderer créé par warm-renderer.js (même chemin silencieux que les scènes 3D) : en rendu
-  // logiciel le contexte est créé directement, et sans WebGL la fiche garde son illustration.
-  const preLow = isLowPower()
   const renderer = createViewRenderer({ alpha: true })
   if (!renderer) return null
-  // Rendu logiciel : pas d'ombres ni de PMREM, mais résolution nette au repos sur écran HiDPI
-  // (1× seulement pendant la rotation) ; sinon qualité GPU habituelle.
-  const software = preLow || isSoftwareRenderer(renderer)
-  const dpr = window.devicePixelRatio || 1
-  const fullRatio = software ? Math.min(1.75, Math.max(1.25, dpr)) : Math.min(2, Math.max(1.5, dpr * 1.5))
-  let ratio = fullRatio
-  renderer.setPixelRatio(ratio)
-  if (software) applyLowPowerRenderer(renderer)
-  else {
-    renderer.shadowMap.enabled = true
-    renderer.shadowMap.type = THREE.PCFShadowMap
-  }
+  const software = isLowPower() || isSoftwareRenderer(renderer)
+  const fullRatio = Math.min(window.devicePixelRatio || 1, 2)
+  renderer.setPixelRatio(fullRatio)
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = THREE.PCFShadowMap
   renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.08
+  renderer.toneMappingExposure = 1.1
   const canvas = renderer.domElement
   canvas.className = 'part-viewer__canvas'
   canvas.setAttribute('aria-hidden', 'true')
   const realAniso = renderer.capabilities.getMaxAnisotropy()
   const maxAniso = Math.min(8, Number.isFinite(realAniso) && realAniso >= 1 ? realAniso : 1)
-  const scene = setupScene(renderer, software)
+  const scene = setupScene(renderer)
   const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 40)
   camera.position.copy(CAM_DIR).multiplyScalar(CAM_DIST)
   camera.lookAt(0, 0, 0)
   const controls = new OrbitControls(camera, canvas)
   controls.enablePan = false
   controls.enableZoom = false
-  // Rendu logiciel : pas d'inertie, retour immédiat au net après le relâchement.
-  controls.enableDamping = !software
+  controls.enableDamping = true
   controls.dampingFactor = 0.08
   controls.rotateSpeed = 0.9
   controls.minPolarAngle = 0.3
@@ -309,17 +304,10 @@ export async function createPartViewer() {
     if (!raf && !disposed) raf = requestAnimationFrame(loop)
   }
   let hiTimer = 0
-  function setRatio(next) {
-    if (next === ratio) return
-    ratio = next
-    renderer.setPixelRatio(ratio)
-    resize()
-  }
   let lastNow = 0
   function loop(now) {
     raf = 0
     if (disposed || !visible || document.hidden) return
-    // Rotation automatique à la bonne vitesse même à cadence réduite (rendu logiciel).
     const dtRaw = lastNow ? Math.min(0.2, Math.max(0, (now - lastNow) / 1000)) : 1 / 60
     lastNow = now
     const moved = controls.update(dtRaw)
@@ -328,23 +316,10 @@ export async function createPartViewer() {
       renderer.render(scene, camera)
       needsRender = false
     }
-    if (software && active && ratio !== 1) setRatio(1)
     if (controls.autoRotate || active) schedule()
-    else if (software && ratio !== fullRatio && !hiTimer) {
-      hiTimer = window.setTimeout(() => {
-        hiTimer = 0
-        if (!disposed) setRatio(fullRatio)
-      }, 180)
-    }
   }
   controls.addEventListener('start', () => {
     interacting = true
-    if (!software) return
-    if (hiTimer) {
-      window.clearTimeout(hiTimer)
-      hiTimer = 0
-    }
-    setRatio(1)
     schedule()
   })
   controls.addEventListener('end', () => {
@@ -362,6 +337,7 @@ export async function createPartViewer() {
     const w = stage.clientWidth
     const h = stage.clientHeight
     if (!w || !h) return
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
     renderer.setSize(w, h, false)
     camera.aspect = w / h
     const baseAspect = 1.5
@@ -383,11 +359,9 @@ export async function createPartViewer() {
     resize()
     const group = await buildDisplayPart(part, maxAniso)
     if (disposed || my !== token || !group) {
-      // Pièce devenue obsolète pendant le chargement (double-clic rapide) : on libère ses ressources.
       if (group) disposeLocal(group)
       return
     }
-    if (software) simplifyMaterials(group, THREE, { lambert: true })
     if (current) {
       scene.remove(current)
       disposeLocal(current)
