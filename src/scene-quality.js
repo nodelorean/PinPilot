@@ -1,16 +1,21 @@
-// Qualité de rendu haute netteté constante : conserve Math.min(window.devicePixelRatio, 2)
-// sur tous les écrans (sans baisse floue à 1× pendant les mouvements ni en mode logiciel).
-export function createSceneQuality({ renderer, container, fullRatio: initialFullRatio, isDisposed, onChange }) {
-  const targetRatio = () => {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2)
-    return initialFullRatio > 0 ? Math.max(dpr, Math.min(2, initialFullRatio)) : dpr
-  }
-  let ratio = targetRatio()
+// Qualité adaptative fluide : pleine netteté HiDPI au repos, résolution allégée pendant les
+// mouvements rapides de caméra ou en mode GPU faible puissance (retour net en 140 ms).
+import { isLowPower } from './low-power.js'
 
-  function sync() {
+export function createSceneQuality({ renderer, container, fullRatio: initialFullRatio, isDisposed, onChange }) {
+  const lowPower = isLowPower()
+  const restRatio = () => {
+    const dpr = Math.min(window.devicePixelRatio || 1, lowPower ? 1.25 : 2)
+    return initialFullRatio > 0 ? Math.min(lowPower ? 1.25 : 2, Math.max(dpr, initialFullRatio)) : dpr
+  }
+  const motionRatio = () => (lowPower ? 1.0 : Math.min(restRatio(), 1.25))
+
+  let ratio = restRatio()
+  let restoreTimer = 0
+
+  function applyRatio(next) {
     if (isDisposed && isDisposed()) return
-    const next = targetRatio()
-    if (Math.abs(next - ratio) < 0.01) return
+    if (Math.abs(next - ratio) < 0.02) return
     ratio = next
     renderer.setPixelRatio(ratio)
     const w = container.clientWidth
@@ -24,11 +29,21 @@ export function createSceneQuality({ renderer, container, fullRatio: initialFull
       return ratio
     },
     noteMotion() {
-      // Conserve la pleine netteté en permanence.
+      applyRatio(motionRatio())
+      if (restoreTimer) window.clearTimeout(restoreTimer)
+      restoreTimer = window.setTimeout(() => {
+        restoreTimer = 0
+        applyRatio(restRatio())
+      }, 140)
     },
     sample() {
-      sync()
+      if (!restoreTimer) applyRatio(restRatio())
     },
-    dispose() {},
+    dispose() {
+      if (restoreTimer) {
+        window.clearTimeout(restoreTimer)
+        restoreTimer = 0
+      }
+    },
   }
 }

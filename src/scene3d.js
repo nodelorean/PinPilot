@@ -1256,7 +1256,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
 
   const paintReady = waitForIdlePaint()
 
-  renderer.shadowMap.enabled = true
+  renderer.shadowMap.enabled = !software
   renderer.shadowMap.type = THREE.PCFShadowMap
   renderer.shadowMap.autoUpdate = false
   renderer.toneMapping = THREE.ACESFilmicToneMapping
@@ -1318,8 +1318,8 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   scene.add(hemi)
   const key = new THREE.DirectionalLight(0xfff4e6, 2.5)
   key.position.set(5, 11, 8)
-  key.castShadow = true
-  key.shadow.mapSize.set(2048, 2048)
+  key.castShadow = !software
+  key.shadow.mapSize.set(1024, 1024)
   key.shadow.camera.left = -6.8
   key.shadow.camera.right = 6.6
   key.shadow.camera.top = 5.7

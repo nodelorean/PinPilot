@@ -1,3 +1,4 @@
+import '@fontsource-variable/space-grotesk'
 import '@fontsource-variable/outfit'
 import '@fontsource-variable/plus-jakarta-sans'
 import '@fontsource-variable/jetbrains-mono'

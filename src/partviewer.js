@@ -210,8 +210,8 @@ function setupScene(renderer) {
   const key = new THREE.DirectionalLight(0xfff4e6, 2.75)
   key.position.set(3.4, 5.6, 4.4)
   key.castShadow = true
-  key.shadow.mapSize.set(2048, 2048)
-  key.shadow.radius = 5
+  key.shadow.mapSize.set(1024, 1024)
+  key.shadow.radius = 4
   key.shadow.camera.left = -2.4
   key.shadow.camera.right = 2.4
   key.shadow.camera.top = 2.4
@@ -263,10 +263,11 @@ export async function createPartViewer() {
   const renderer = createViewRenderer({ alpha: true })
   if (!renderer) return null
   const software = isLowPower() || isSoftwareRenderer(renderer)
-  const fullRatio = Math.min(window.devicePixelRatio || 1, 2)
+  const fullRatio = Math.min(window.devicePixelRatio || 1, software ? 1.25 : 1.75)
   renderer.setPixelRatio(fullRatio)
-  renderer.shadowMap.enabled = true
+  renderer.shadowMap.enabled = !software
   renderer.shadowMap.type = THREE.PCFShadowMap
+  renderer.shadowMap.autoUpdate = false
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.1
   const canvas = renderer.domElement
@@ -287,7 +288,7 @@ export async function createPartViewer() {
   controls.minPolarAngle = 0.3
   controls.maxPolarAngle = Math.PI / 2 + 0.1
   controls.autoRotate = !software && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  controls.autoRotateSpeed = 1.5
+  controls.autoRotateSpeed = 1.2
 
   let current = null
   let stage = null
@@ -337,7 +338,7 @@ export async function createPartViewer() {
     const w = stage.clientWidth
     const h = stage.clientHeight
     if (!w || !h) return
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, software ? 1.25 : 1.75))
     renderer.setSize(w, h, false)
     camera.aspect = w / h
     const baseAspect = 1.5
@@ -368,6 +369,7 @@ export async function createPartViewer() {
     }
     current = normalizePart(group, scene)
     scene.add(current)
+    if (!software) renderer.shadowMap.needsUpdate = true
     needsRender = true
     schedule()
   }
