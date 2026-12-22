@@ -1,5 +1,6 @@
 // Mises en page 3D et résolution des fils pour les 14 guides pas à pas du catalogue.
 // Module pur (aucun import de Three) : testable en Node.
+import { wireRoutes } from './wire-routes.generated.js'
 // Repère : 1 unité = 2 cm ; breadboard centrée en BB (1.4, 0.2), surface à y ≈ 0,22 ;
 // Arduino Uno à (-4.55, 0, 0.2). Les x/z des pièces sont relatifs au centre de la breadboard.
 
@@ -106,7 +107,7 @@ export const guideScenes = {
   },
   'lampe-rgb': {
     parts: [
-      { id: 'ir', x: -0.6, z: -0.2, y: 0.28 },
+      { id: 'ir', x: -0.6, z: -0.2 },
       { id: 'led-rgb', x: 1.9, z: -0.45 },
       R(1.9, 0.62, 'led-rgb'),
     ],
@@ -325,55 +326,44 @@ function isFinitePoint(p) {
 
 /* ---------- Obstacles et routage des fils ---------- */
 
-const WIRE_RADIUS = 0.055
-const CRUISE_Y = 0.52 // hauteur de croisière de la première couche
-const GRID_STEP = 0.05
-const GRID_CLEAR = 0.17 // rayon du fil + jeu latéral confortable
-
-/* Routage des fils sans contact, sur plusieurs couches :
-   - six hauteurs de croisière (CRUISE_Y + l × LAYER_STEP) : l'écart vertical 0,16 dépasse le
-     diamètre d'un fil (0,11), donc deux fils de couches différentes ne se touchent jamais ;
-   - chaque fil garde sa couche de bout en bout ; une pièce ne bloque une couche que si son
-     sommet dépasse la hauteur de croisière de cette couche : les fils passent au-dessus des
-     composants bas, et au-dessus de l'Arduino sur la dernière couche ;
-   - sur une même couche, chaque fil routé trace son axe dans une carte de chaleur : noyau à
-     moins de HEAT_CORE_R (interdit en mode strict), couronne jusqu'à HEAT_RING_R (petit
-     surcoût : deux fils peuvent cheminer en parallèle sans se toucher) ;
-   - les portes de sortie, les raccords broche → porte et la colonne de descente d'une porte
-     sont réservés dans la carte de chaleur : aucun autre fil ne passe dessous ni dessus ;
-   - hors de l'emprise du matériel (breadboard, Arduino, pièces), chaque pas coûte beaucoup
-     plus cher : les fils restent au-dessus du montage au lieu de faire le tour de la table ;
-   - si aucune couche n'offre de passage strict, A* passe en mode souple (coût élevé) : le
-     routage aboutit toujours. */
-const PORT_SEP = 0.12
-const HEAT_CORE_R = 0.14
-const HEAT_RING_R = 0.23
-const HEAT_CORE = 0.8
-const HEAT_RING = 0.05
-const HEAT_PENALTY = 14
-const SHORTCUT_MAX_HEAT = 0.4
-const HEAT_MAX = 2
-// Six couches de croisière : 0,52 · 0,68 · 0,84 · 1,00 · 1,16 · 1,32.
-const LAYER_COUNT = 6
-const LAYER_STEP = 0.16
+// Câblage « plat » réaliste : les fils de jumper sont des fils rigides posés à plat sur la
+// breadboard, en faisceaux parallèles, avec des virages à 90° arrondis et des segments
+// parfaitement droits.
+//   - une grille orthogonale au pas de 0,13 (plus que le diamètre d'un fil : deux fils voisins
+//     ne se touchent pas et forment une nappe régulière) ;
+//   - 3 couches basses (0,34 / 0,47 / 0,60) : la couche 0 porte les fils à plat au-dessus de la
+//     plaque ; les couches 1 et 2 ne servent qu'à de courts ponts de croisement (un fil passe
+//     au-dessus d'un autre puis redescend), comme de vrais jumpers qui se croisent ;
+//   - les pièces sont contournées (aucun fil ne vole au-dessus d'un composant) ; les fils
+//     peuvent passer sous le module LCD, comme sur un vrai montage ;
+//   - chaque fil est validé sur sa vraie courbe (aucun contact avec une pièce ou un autre fil)
+//     avant de réserver ses cases ; en cas de refus, le routeur décale le tracé et réessaie.
+const WIRE_RADIUS = 0.056
+const CRUISE_Y = 0.34
+const LAYER_STEP = 0.13
+const LAYER_COUNT = 3
+const MAX_LAYERS = 3
 const layerY = (layer) => CRUISE_Y + layer * LAYER_STEP
-// Sommet de pièce franchissable par une couche (rayon du fil + jeu de 0,02).
-const layerClear = (layer) => layerY(layer) - WIRE_RADIUS - 0.02
-const SOFT_COST = 3.2 // multiplicateur de coût hors de l'emprise du matériel
-const RISER_CLEAR = 0.13 // écart vertical minimal entre un fil et le raccord d'un autre fil
-const DOCK = 0.28 // longueur du tronçon par lequel un fil quitte sa porte, dans l'axe de la broche
-const QUAY_R = 0.145 // rayon des abords d'une porte, que les voies de croisière évitent
-const QUAY_COST = 5 // surcoût d'un pas dans les abords d'une porte
-
-function segDist2(px, pz, x0, z0, x1, z1) {
-  const dx = x1 - x0
-  const dz = z1 - z0
-  const l2 = dx * dx + dz * dz
-  let t = l2 > 1e-12 ? ((px - x0) * dx + (pz - z0) * dz) / l2 : 0
-  if (t < 0) t = 0
-  else if (t > 1) t = 1
-  return Math.hypot(px - (x0 + dx * t), pz - (z0 + dz * t))
-}
+const GRID_P = 0.13
+// Origine calée sur les broches de l'Arduino (x = −4,845 et z = −1,005) pour que les fils
+// sortent des barrettes bien parallèles.
+const GRID_X0 = -7.055
+const GRID_Z0 = -2.175
+const GRID_NX = 128
+const GRID_NZ = 38
+const OBST_MARGIN = 0.085 // marge horizontale autour des pièces (rayon du fil + jeu)
+const OBST_CLEAR = 0.06 // jeu vertical minimal au-dessus (ou au-dessous) d'une pièce
+const VALID_CLEAR = 0.124 // distance 3D minimale validée entre deux courbes réelles (hors extrémités)
+const WIRE_END = 0.17 // zone d'extrémité ignorée pour les contacts entre fils
+const COLL_END = 0.16 // zone d'extrémité ignorée pour les collisions avec les pièces
+const PIECE_PAD = 0.055 // marge de validation fil / pièce (l'audit utilise 0,041)
+const FILLET_R = 0.07 // rayon d'arrondi des virages
+const TURN_COST = 0.085 // surcoût d'un virage (unités de longueur)
+const VERT_COST = 0.11 // surcoût d'un changement de couche (pont)
+const LAYER_MULT = [1, 1.32, 1.62] // surcoût d'un pas sur les couches hautes
+const LAYER_PENALTY = [0, 0.35, 0.7] // surcoût d'un raccord arrivant sur une couche haute
+const SOFT_COST = 3.2 // surcoût hors de l'emprise du matériel (table)
+const STACK_COST = 0.22 // surcoût d'un pas au-dessus d'un fil déjà posé
 
 // Boîtes 3D locales [x0, x1, y0, y1, z0, z1] des pièces (repère de la pièce, avant rotation et y de pose).
 // Elles servent au routage (emprise au sol) et à la validation des collisions.
@@ -433,23 +423,14 @@ const PART_BOXES = {
   ],
   motor: [
     [-0.32, 0.32, 0.04, 0.64, -0.49, 0.29],
-    [-0.72, 0.72, 0.0, 1.06, 0.41, 0.51],
+    [-0.34, 0.34, 0.03, 0.65, 0.41, 0.51],
   ],
   ldr: [[-0.31, 0.31, 0.64, 1.26, -0.05, 0.05]],
   ir: [
     [0.37, 1.06, 0.31, 0.42, -0.31, 0.27],
     [0.50, 0.95, 0.40, 0.74, -0.22, 0.16],
     [0.50, 0.94, 0.395, 0.495, 0.17, 0.29],
-    [-1.06, -0.04, 0.02, 0.80, -0.92, 0.92],
-  ],
-}
-
-// Rects de routage locaux [x0, x1, z0, z1] : par défaut l'emprise des boîtes de la pièce.
-// La télécommande IR est séparée du module récepteur pour laisser passer les fils devant celui-ci.
-const PART_ROUTE_RECTS = {
-  ir: [
-    [0.34, 1.10, -0.36, 0.34],
-    [-1.10, 0.0, -0.96, 0.96],
+    [-1.06, -0.04, 0.50, 1.28, -0.92, 0.92],
   ],
 }
 
@@ -481,70 +462,328 @@ function pieceBoxes(piece) {
   return out
 }
 
-// Grille 2D (x, z) à hauteurs de croisière : cases bloquées par les pièces (selon leur hauteur et
-// la couche), carte de chaleur laissée par les fils déjà routés (noyau dur + couronne), chemin
-// A* qui évite les noyaux. `rects` : { x0, x1, z0, z1, top } ; `footprint` : rectangles du
-// matériel (le reste de la table est pénalisé).
-function createWireRouter(rects, hint, footprint = null) {
-  let minX = Math.min(hint.x0, -6.65)
-  let maxX = Math.max(hint.x1, 5.8)
-  let minZ = Math.min(hint.z0, -1.4)
-  let maxZ = Math.max(hint.z1, 1.9)
-  for (const r of rects) {
-    minX = Math.min(minX, r.x0 - GRID_CLEAR)
-    maxX = Math.max(maxX, r.x1 + GRID_CLEAR)
-    minZ = Math.min(minZ, r.z0 - GRID_CLEAR)
-    maxZ = Math.max(maxZ, r.z1 + GRID_CLEAR)
+// Échantillonne la vraie courbe Catmull-Rom centripète (même interpolation que Three.js,
+// écrite en JS pur pour garder ce module testable sans Three) : renvoie [x, y, z, abscisse].
+function sampleWire(points, step = 0.025) {
+  const l = points.length
+  const out = []
+  if (!l) return out
+  if (l === 1) return [[points[0][0], points[0][1], points[0][2], 0]]
+  const at = (i) => {
+    if (i < 0) return [2 * points[0][0] - points[1][0], 2 * points[0][1] - points[1][1], 2 * points[0][2] - points[1][2]]
+    if (i >= l) return [2 * points[l - 1][0] - points[l - 2][0], 2 * points[l - 1][1] - points[l - 2][1], 2 * points[l - 1][2] - points[l - 2][2]]
+    return points[i]
   }
-  minX -= 0.25
-  maxX += 0.25
-  minZ -= 0.25
-  maxZ += 0.25
-  const cols = Math.ceil((maxX - minX) / GRID_STEP) + 1
-  const rows = Math.ceil((maxZ - minZ) / GRID_STEP) + 1
-  const N = cols * rows
-  const blockedLayers = Array.from({ length: LAYER_COUNT }, () => new Uint8Array(N))
-  const soft = new Uint8Array(N)
-  const heat = Array.from({ length: LAYER_COUNT }, () => new Float32Array(N))
-  const cx = (ix) => minX + (ix + 0.5) * GRID_STEP
-  const cz = (iz) => minZ + (iz + 0.5) * GRID_STEP
-  const cellOf = (x, z) => [
-    Math.max(0, Math.min(cols - 1, Math.floor((x - minX) / GRID_STEP))),
-    Math.max(0, Math.min(rows - 1, Math.floor((z - minZ) / GRID_STEP))),
-  ]
-  // La couche 0 est la plus contrainte : une case libre en couche 0 l'est sur toutes les autres.
-  const blocked = blockedLayers[0]
-  const freeOn = (layer, ix, iz) => ix >= 0 && iz >= 0 && ix < cols && iz < rows && !blockedLayers[layer][iz * cols + ix]
-  const free = (ix, iz) => ix >= 0 && iz >= 0 && ix < cols && iz < rows && !blocked[iz * cols + ix]
-  for (const r of rects) {
-    const c = r.clear ?? GRID_CLEAR
-    const x0 = r.x0 - c
-    const x1 = r.x1 + c
-    const z0 = r.z0 - c
-    const z1 = r.z1 + c
-    const i0 = Math.max(0, Math.floor((x0 - minX) / GRID_STEP))
-    const i1 = Math.min(cols - 1, Math.floor((x1 - minX) / GRID_STEP))
-    const j0 = Math.max(0, Math.floor((z0 - minZ) / GRID_STEP))
-    const j1 = Math.min(rows - 1, Math.floor((z1 - minZ) / GRID_STEP))
-    const top = r.top ?? Infinity
-    for (let l = 0; l < LAYER_COUNT; l++) {
-      if (top <= layerClear(l)) continue
-      const grid = blockedLayers[l]
+  let acc = 0
+  let last = null
+  const push = (x, y, z) => {
+    if (last) acc += Math.hypot(x - last[0], y - last[1], z - last[2])
+    last = [x, y, z, acc]
+    out.push(last)
+  }
+  const d2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2
+  for (let i = 0; i < l - 1; i++) {
+    const p0 = at(i - 1)
+    const p1 = points[i]
+    const p2 = points[i + 1]
+    const p3 = at(i + 2)
+    let dt0 = Math.pow(d2(p0, p1), 0.25)
+    let dt1 = Math.pow(d2(p1, p2), 0.25)
+    let dt2 = Math.pow(d2(p2, p3), 0.25)
+    if (dt1 < 1e-4) dt1 = 1.0
+    if (dt0 < 1e-4) dt0 = dt1
+    if (dt2 < 1e-4) dt2 = dt1
+    const poly = (x0, x1, x2, x3) => {
+      let t1 = (x1 - x0) / dt0 - (x2 - x0) / (dt0 + dt1) + (x2 - x1) / dt1
+      let t2 = (x2 - x1) / dt1 - (x3 - x1) / (dt1 + dt2) + (x3 - x2) / dt2
+      t1 *= dt1
+      t2 *= dt1
+      return [x1, t1, -3 * x1 + 3 * x2 - 2 * t1 - t2, 2 * x1 - 2 * x2 + t1 + t2]
+    }
+    const ax = poly(p0[0], p1[0], p2[0], p3[0])
+    const ay = poly(p0[1], p1[1], p2[1], p3[1])
+    const az = poly(p0[2], p1[2], p2[2], p3[2])
+    const chord = Math.sqrt(d2(p1, p2))
+    const n = Math.max(1, Math.ceil(chord / step))
+    for (let k = 0; k < n; k++) {
+      const t = k / n
+      const t2 = t * t
+      const t3 = t2 * t
+      push(
+        ax[0] + ax[1] * t + ax[2] * t2 + ax[3] * t3,
+        ay[0] + ay[1] * t + ay[2] * t2 + ay[3] * t3,
+        az[0] + az[1] * t + az[2] * t2 + az[3] * t3,
+      )
+    }
+  }
+  const e = points[l - 1]
+  push(e[0], e[1], e[2])
+  return out
+}
+
+function dist3(a, b) {
+  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+}
+
+// Direction de grille (0 = est, 1 = ouest, 2 = sud (+z), 3 = nord (−z), 4 = verticale).
+function gridDir(dx, dy, dz) {
+  if (Math.abs(dy) >= Math.max(Math.abs(dx), Math.abs(dz))) return 4
+  return Math.abs(dx) >= Math.abs(dz) ? (dx >= 0 ? 0 : 1) : dz >= 0 ? 2 : 3
+}
+
+// Supprime les points alignés d'une polyligne (segments droits conservés tels quels).
+function compressPolyline(pts) {
+  const clean = []
+  for (const p of pts) {
+    const last = clean[clean.length - 1]
+    if (last && dist3(last, p) < 1e-4) continue
+    clean.push(p)
+  }
+  if (clean.length <= 2) return clean
+  const res = [clean[0]]
+  for (let i = 1; i < clean.length - 1; i++) {
+    const a = res[res.length - 1]
+    const b = clean[i]
+    const c = clean[i + 1]
+    const ux = b[0] - a[0]
+    const uy = b[1] - a[1]
+    const uz = b[2] - a[2]
+    const vx = c[0] - b[0]
+    const vy = c[1] - b[1]
+    const vz = c[2] - b[2]
+    const lu = Math.hypot(ux, uy, uz)
+    const lv = Math.hypot(vx, vy, vz)
+    if (lu < 1e-6 || lv < 1e-6) continue
+    const dot = (ux * vx + uy * vy + uz * vz) / (lu * lv)
+    const cr = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / (lu * lv)
+    if (dot > 0.9995 && cr < 0.02) continue
+    res.push(b)
+  }
+  res.push(clean[clean.length - 1])
+  return res
+}
+
+// Arrondit chaque angle d'une polyligne 3D par une courbe de Bézier quadratique (rayon
+// FILLET_R, réduit si un des segments voisins est court). Les segments restent droits.
+function filletPolyline(pts, radius = FILLET_R) {
+  const clean = []
+  for (const p of pts) {
+    const last = clean[clean.length - 1]
+    if (last && dist3(last, p) < 1e-4) continue
+    clean.push(p)
+  }
+  const n = clean.length
+  if (n < 3) return clean.map((p) => p.slice())
+  const segLen = []
+  for (let i = 1; i < n; i++) segLen.push(dist3(clean[i - 1], clean[i]))
+  const corners = new Array(n).fill(null)
+  for (let i = 1; i < n - 1; i++) {
+    const A = clean[i - 1]
+    const B = clean[i]
+    const C = clean[i + 1]
+    const l1 = segLen[i - 1]
+    const l2 = segLen[i]
+    if (l1 < 1e-4 || l2 < 1e-4) continue
+    const u = [(B[0] - A[0]) / l1, (B[1] - A[1]) / l1, (B[2] - A[2]) / l1]
+    const v = [(C[0] - B[0]) / l2, (C[1] - B[1]) / l2, (C[2] - B[2]) / l2]
+    const cos = Math.max(-1, Math.min(1, u[0] * v[0] + u[1] * v[1] + u[2] * v[2]))
+    const turn = Math.acos(cos)
+    if (turn < 0.03) continue
+    const d = radius * Math.tan(Math.min(turn, 2.6) / 2)
+    corners[i] = { B, u, v, d }
+  }
+  // Deux angles voisins ne se chevauchent pas sur le segment qui les sépare.
+  for (let i = 1; i < n - 2; i++) {
+    const c1 = corners[i]
+    const c2 = corners[i + 1]
+    if (!c1 || !c2) continue
+    const L = segLen[i]
+    if (c1.d + c2.d > 0.86 * L) {
+      const s = (0.86 * L) / (c1.d + c2.d)
+      c1.d *= s
+      c2.d *= s
+    }
+  }
+  const out = [clean[0].slice()]
+  const push = (p) => out.push([p[0], p[1], p[2]])
+  for (let i = 1; i < n - 1; i++) {
+    const c = corners[i]
+    if (!c || c.d < 0.004) {
+      push(clean[i])
+      continue
+    }
+    const B = c.B
+    const A2 = [B[0] - c.u[0] * c.d, B[1] - c.u[1] * c.d, B[2] - c.u[2] * c.d]
+    const C2 = [B[0] + c.v[0] * c.d, B[1] + c.v[1] * c.d, B[2] + c.v[2] * c.d]
+    const steps = 6
+    for (let k = 0; k <= steps; k++) {
+      const t = k / steps
+      const w0 = (1 - t) * (1 - t)
+      const w1 = 2 * (1 - t) * t
+      const w2 = t * t
+      push([w0 * A2[0] + w1 * B[0] + w2 * C2[0], w0 * A2[1] + w1 * B[1] + w2 * C2[1], w0 * A2[2] + w1 * B[2] + w2 * C2[2]])
+    }
+  }
+  push(clean[n - 1])
+  const res = []
+  for (const p of out) {
+    const last = res[res.length - 1]
+    if (last && dist3(last, p) < 0.004) continue
+    res.push(p)
+  }
+  return res
+}
+
+// Densifie les segments droits (pas maximal) pour que la spline centripète reste bien droite.
+function densifyPolyline(pts, maxStep = 0.4) {
+  const out = [pts[0].slice()]
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1]
+    const b = pts[i]
+    const d = dist3(a, b)
+    const n = Math.max(1, Math.ceil(d / maxStep))
+    for (let k = 1; k <= n; k++) {
+      const t = k / n
+      out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t])
+    }
+  }
+  return out
+}
+
+// Routeur des fils d'un guide : grille orthogonale 3 couches, A* (distance de Manhattan à la
+// porte d'arrivée + pénalités de virage, de couche et de croisement), validation des courbes.
+function routeAllWires(wireDefs, obstacles) {
+  const NX = GRID_NX
+  const NZ = GRID_NZ
+  const NODES = NX * NZ
+  const gx = (ix) => GRID_X0 + ix * GRID_P
+  const gz = (iz) => GRID_Z0 + iz * GRID_P
+  const nodeOf = (ix, iz) => iz * NX + ix
+  const fullNode = (l, ix, iz) => (l * NZ + iz) * NX + ix
+
+  /* ---------- Réservation des colonnes de montée (trous de rail, broches verticales) ---------- */
+
+  // Un trou de breadboard ou une broche « verticale » (74HC595, afficheur) monte à la verticale
+  // au droit de la broche : réserve les cases proches pour qu'aucun autre fil ne passe dans la
+  // colonne du raccord. holeBlock : 0 libre, > 0 propriétaire, -1 plusieurs broches.
+  const holeBlock = new Int16Array(NODES)
+  // apron[k] : cases de la couche k situées juste devant la sortie d'une broche latérale dont
+  // le brin à hauteur de broche est proche de la couche (le brin passerait sous/sur les fils
+  // de la couche). Même convention : 0 libre, > 0 propriétaire, -1 plusieurs broches.
+  const apron = Array.from({ length: MAX_LAYERS }, () => new Int16Array(NODES))
+  const own = (arr, n, id) => {
+    if (arr[n] === 0) arr[n] = id
+    else if (arr[n] !== id) arr[n] = -1
+  }
+  let riseCount = 0
+  for (const def of wireDefs) {
+    for (const info of [def.a, def.b]) {
+      if (!info) continue
+      if (!(info.plug || info.mode === 'vertical')) {
+        // Broche latérale : réserve son couloir de sortie sur les couches proches du brin.
+        const p = info.p
+        const e = info.exit || [0, 1]
+        const el = Math.hypot(e[0], e[1]) || 1
+        const ex = e[0] / el
+        const ez = e[1] / el
+        const py = p[1]
+        const R = VALID_CLEAR + 0.002
+        // Seules les broches sous la première couche (LED, résistances, afficheur, HC-SR04) :
+        // leur brin court sous les fils de la couche 0, qui ne doivent pas passer dessus.
+        let any = false
+        if (py >= layerY(0) - 0.02) continue
+        for (let k = 0; k < MAX_LAYERS; k++) {
+          const dy = layerY(k) - py
+          if (dy <= 0 || dy >= R) continue
+          const r = Math.sqrt(R * R - dy * dy)
+          if (r < 0.035) continue
+          if (!any) {
+            riseCount += 1
+            info.riseId = riseCount
+            any = true
+          }
+          const i0 = Math.max(0, Math.floor((p[0] - 0.5 - GRID_X0) / GRID_P))
+          const i1 = Math.min(NX - 1, Math.ceil((p[0] + 0.5 - GRID_X0) / GRID_P))
+          const j0 = Math.max(0, Math.floor((p[2] - 0.5 - GRID_Z0) / GRID_P))
+          const j1 = Math.min(NZ - 1, Math.ceil((p[2] + 0.5 - GRID_Z0) / GRID_P))
+          for (let iz = j0; iz <= j1; iz++) {
+            for (let ix = i0; ix <= i1; ix++) {
+              const vx = gx(ix) - p[0]
+              const vz = gz(iz) - p[2]
+              const along = vx * ex + vz * ez
+              const lat = Math.abs(vx * ez - vz * ex)
+              if (along < -r || along > 0.45 + r || lat > r) continue
+              own(apron[k], nodeOf(ix, iz), info.riseId)
+            }
+          }
+        }
+        continue
+      }
+      riseCount += 1
+      info.riseId = riseCount
+      const px = info.p[0]
+      const pz = info.p[2]
+      // Rayon de réservation : les trous de rail sont espacés (0,25) et réservent large ;
+      // les broches du 74HC595 sont à 0,18, on serre pour laisser une colonne à chacune.
+      const rr = info.plug ? 0.118 : 0.105
+      const i0 = Math.max(0, Math.floor((px - 0.12 - GRID_X0) / GRID_P))
+      const i1 = Math.min(NX - 1, Math.ceil((px + 0.12 - GRID_X0) / GRID_P))
+      const j0 = Math.max(0, Math.floor((pz - 0.12 - GRID_Z0) / GRID_P))
+      const j1 = Math.min(NZ - 1, Math.ceil((pz + 0.12 - GRID_Z0) / GRID_P))
       for (let iz = j0; iz <= j1; iz++) {
         for (let ix = i0; ix <= i1; ix++) {
-          const x = cx(ix)
-          const z = cz(iz)
-          if (x >= x0 && x <= x1 && z >= z0 && z <= z1) grid[iz * cols + ix] = 1
+          const dx = gx(ix) - px
+          const dz = gz(iz) - pz
+          if (dx * dx + dz * dz > rr * rr) continue
+          own(holeBlock, nodeOf(ix, iz), riseCount)
         }
       }
     }
   }
+
+  /* ---------- Pièces bloquantes par couche, emprise du matériel ---------- */
+
+  const blocked = []
+  for (let l = 0; l < MAX_LAYERS; l++) {
+    const arr = new Uint8Array(NODES)
+    const y = layerY(l)
+    for (const b of obstacles) {
+      // Une pièce laisse passer la couche si elle est entièrement au-dessus (module LCD sur
+      // sa barrette : les fils glissent dessous) ou entièrement au-dessous (résistance sous
+      // un pont de couche 2).
+      if (b.y0 >= y + OBST_CLEAR || b.y1 <= y - OBST_CLEAR) continue
+      const x0 = b.x0 - OBST_MARGIN
+      const x1 = b.x1 + OBST_MARGIN
+      const z0 = b.z0 - OBST_MARGIN
+      const z1 = b.z1 + OBST_MARGIN
+      const i0 = Math.max(0, Math.floor((x0 - GRID_X0) / GRID_P) - 1)
+      const i1 = Math.min(NX - 1, Math.ceil((x1 - GRID_X0) / GRID_P) + 1)
+      const j0 = Math.max(0, Math.floor((z0 - GRID_Z0) / GRID_P) - 1)
+      const j1 = Math.min(NZ - 1, Math.ceil((z1 - GRID_Z0) / GRID_P) + 1)
+      for (let iz = j0; iz <= j1; iz++) {
+        const z = gz(iz)
+        if (z < z0 - 1e-9 || z > z1 + 1e-9) continue
+        for (let ix = i0; ix <= i1; ix++) {
+          const x = gx(ix)
+          if (x < x0 - 1e-9 || x > x1 + 1e-9) continue
+          arr[nodeOf(ix, iz)] = 1
+        }
+      }
+    }
+    blocked.push(arr)
+  }
+
   // Emprise du matériel : au-delà (table), chaque pas coûte SOFT_COST fois plus cher.
-  const zones = footprint && footprint.length ? footprint : [hint]
-  for (let iz = 0; iz < rows; iz++) {
-    for (let ix = 0; ix < cols; ix++) {
-      const x = cx(ix)
-      const z = cz(iz)
+  const zones = [
+    { x0: -6.95, x1: -2.45, z0: -2.3, z1: 2.3 },
+    { x0: -2.9, x1: 5.7, z0: -1.6, z1: 2.05 },
+  ]
+  for (const b of obstacles) zones.push({ x0: b.x0 - 0.5, x1: b.x1 + 0.5, z0: b.z0 - 0.5, z1: b.z1 + 0.5 })
+  const soft = new Uint8Array(NODES)
+  for (let iz = 0; iz < NZ; iz++) {
+    for (let ix = 0; ix < NX; ix++) {
+      const x = gx(ix)
+      const z = gz(iz)
       let inside = false
       for (const f of zones) {
         if (x >= f.x0 && x <= f.x1 && z >= f.z0 && z <= f.z1) {
@@ -552,658 +791,591 @@ function createWireRouter(rects, hint, footprint = null) {
           break
         }
       }
-      if (!inside) soft[iz * cols + ix] = 1
+      if (!inside) soft[nodeOf(ix, iz)] = 1
     }
   }
-  function isFreeWorld(x, z) {
-    const [ix, iz] = cellOf(x, z)
-    return free(ix, iz)
+
+  /* ---------- Occupation des fils posés (cases + échantillons 3D) ---------- */
+
+  const HC = 0.2
+  const hkey = (ix, iy, iz) => ((ix + 256) << 20) | ((iy + 128) << 10) | (iz + 256)
+  function addSample(st, x, y, z) {
+    const key = hkey(Math.floor(x / HC), Math.floor(y / HC), Math.floor(z / HC))
+    let arr = st.hash.get(key)
+    if (!arr) {
+      arr = []
+      st.hash.set(key, arr)
+    }
+    arr.push(x, y, z)
   }
-  function isFreeOn(layer, x, z) {
-    const [ix, iz] = cellOf(x, z)
-    return freeOn(layer, ix, iz)
-  }
-  function nearestFreePoint(x, z, maxR = 16, pred = null, layer = 0) {
-    const [sx, sz] = cellOf(x, z)
-    for (let r = 0; r <= maxR; r++) {
-      let best = null
-      let bestD = Infinity
-      for (let dz = -r; dz <= r; dz++) {
-        for (let dx = -r; dx <= r; dx++) {
-          if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue
-          const ix = sx + dx
-          const iz = sz + dz
-          if (!freeOn(layer, ix, iz)) continue
-          const px = cx(ix)
-          const pz = cz(iz)
-          if (pred && !pred(px, pz)) continue
-          const d = (px - x) ** 2 + (pz - z) ** 2
-          if (d < bestD) {
-            bestD = d
-            best = [px, pz]
+  function tooClose(st, x, y, z, clear) {
+    const cx0 = Math.floor(x / HC)
+    const cy0 = Math.floor(y / HC)
+    const cz0 = Math.floor(z / HC)
+    const c2 = clear * clear
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dz = -1; dz <= 1; dz++) {
+          const arr = st.hash.get(hkey(cx0 + dx, cy0 + dy, cz0 + dz))
+          if (!arr) continue
+          for (let k = 0; k < arr.length; k += 3) {
+            const ex = arr[k] - x
+            const ey = arr[k + 1] - y
+            const ez = arr[k + 2] - z
+            if (ex * ex + ey * ey + ez * ez < c2) return true
           }
         }
       }
-      if (best) return best
+    }
+    return false
+  }
+  function boxHit(x, y, z, pad, skipKey) {
+    for (const b of obstacles) {
+      if (skipKey && b.key === skipKey) continue
+      if (x > b.x0 - pad && x < b.x1 + pad && y > b.y0 - pad && y < b.y1 + pad && z > b.z0 - pad && z < b.z1 + pad) return true
+    }
+    return false
+  }
+
+  /* ---------- Portes de sortie d'une broche ---------- */
+
+  // Une porte est une case de la grille sur une couche, reliée à la broche par un raccord
+  // (sortie horizontale à hauteur de broche puis montée/descente verticale ; pour un trou de
+  // la breadboard : montée verticale dans l'axe du trou puis petit décroché à hauteur de couche).
+  function makePorts(st, info, relaxed = false) {
+    const p = info.p
+    const py = p[1]
+    const e = info.exit || [0, 1]
+    const el = Math.hypot(e[0], e[1]) || 1
+    const ex = e[0] / el
+    const ez = e[1] / el
+    const plug = !!info.plug
+    const vert = plug || info.mode === 'vertical'
+    const ownId = info.riseId || 0
+    const out = []
+    const R = vert ? 0.7 : 0.95
+    const i0 = Math.max(0, Math.floor((p[0] - R - GRID_X0) / GRID_P))
+    const i1 = Math.min(NX - 1, Math.ceil((p[0] + R - GRID_X0) / GRID_P))
+    const j0 = Math.max(0, Math.floor((p[2] - R - GRID_Z0) / GRID_P))
+    const j1 = Math.min(NZ - 1, Math.ceil((p[2] + R - GRID_Z0) / GRID_P))
+    // Contrôle d'un raccord : la pièce de la broche est ignorée près de la broche, toutes les
+    // boîtes comptent au-delà (comme l'audit), et les fils déjà posés sont respectés.
+    const connOK = (conn) => {
+      for (let k = 1; k < conn.length; k++) {
+        const a = conn[k - 1]
+        const b = conn[k]
+        const seg = dist3(a, b)
+        const nn = Math.max(1, Math.ceil(seg / 0.03))
+        for (let i = 1; i <= nn; i++) {
+          const t = i / nn
+          const x = a[0] + (b[0] - a[0]) * t
+          const yy = a[1] + (b[1] - a[1]) * t
+          const z = a[2] + (b[2] - a[2]) * t
+          const fromPin = Math.hypot(x - p[0], yy - py, z - p[2])
+          if (fromPin < 0.05) continue
+          if (fromPin < COLL_END) {
+            if (boxHit(x, yy, z, relaxed ? 0.06 : 0.072, info.part)) return false
+          } else if (boxHit(x, yy, z, relaxed ? 0.048 : 0.056, null)) return false
+          if (relaxed) {
+            if (tooClose(st, x, yy, z, 0.104)) return false
+          } else if (tooClose(st, x, yy, z, VALID_CLEAR + 0.004)) return false
+        }
+      }
+      return true
+    }
+    const connLen = (conn) => {
+      let len = 0
+      for (let k = 1; k < conn.length; k++) len += dist3(conn[k - 1], conn[k])
+      return len
+    }
+    for (let iz = j0; iz <= j1; iz++) {
+      for (let ix = i0; ix <= i1; ix++) {
+        const nx = gx(ix)
+        const nz = gz(iz)
+        const vx = nx - p[0]
+        const vz = nz - p[2]
+        const d2 = Math.hypot(vx, vz)
+        let lat = 0
+        let along = 0
+        if (vert) {
+          // Trou de breadboard ou broche verticale : montée dans l'axe de la broche, puis le fil
+          // se couche à hauteur de couche et repart vers l'extérieur le long de la colonne
+          // la plus proche.
+          lat = Math.abs(vx)
+          along = vz * ez
+          if (lat > 0.2 || along < 0.015 || along > 0.65) continue
+        } else {
+          along = vx * ex + vz * ez
+          lat = Math.abs(vx * ez - vz * ex)
+          if (along < 0.07 || lat > 0.3 || d2 > 0.95) continue
+        }
+        const n = nodeOf(ix, iz)
+        if (!relaxed && holeBlock[n] && holeBlock[n] !== ownId) continue
+        // Le décroché et la descente le long de la colonne ne traversent pas la zone réservée
+        // d'un autre trou (rail + et − voisins, broches voisines du 74HC595).
+        let runBlocked = false
+        if (vert && !relaxed) {
+          const r0 = Math.round((p[2] - GRID_Z0) / GRID_P)
+          const r1 = Math.round((nz - GRID_Z0) / GRID_P)
+          for (let r = Math.min(r0, r1); r <= Math.max(r0, r1); r++) {
+            const hb = holeBlock[nodeOf(ix, r)]
+            if (hb && hb !== ownId) {
+              runBlocked = true
+              break
+            }
+          }
+        }
+        if (runBlocked) continue
+        for (let l = 0; l < MAX_LAYERS; l++) {
+          if (blocked[l][n]) continue
+          if (!relaxed && apron[l][n] && apron[l][n] !== ownId) continue
+          if (!relaxed && st.occ[l][n]) continue
+          const y = layerY(l)
+          const spanFree = (sy) => {
+            if (relaxed) return true
+            const lo = Math.min(sy, y) - 0.06
+            const hi = Math.max(sy, y) + 0.06
+            for (let k = 0; k < MAX_LAYERS; k++) {
+              const yk = layerY(k)
+              if (yk >= lo && yk <= hi && st.occ[k][n]) return false
+            }
+            return true
+          }
+          let conn = null
+          if (vert) {
+            const c = [[p[0], py, p[2]], [p[0], y, p[2]], [nx, y, p[2]], [nx, y, nz]]
+            if (spanFree(py) && connOK(c)) conn = c
+          } else if (spanFree(py)) {
+            // Broches serrées (LCD, 0,1275 d'écart) : sortie droite dans l'axe de la broche
+            // jusqu'à la rangée de la porte, puis décroché latéral vers la colonne et descente.
+            // Autres broches : sortie directe vers la porte (puis descente).
+            const straight = info.mode === 'post'
+            const ax = p[0] + ex * along
+            const az = p[2] + ez * along
+            const c0 = straight
+              ? [[p[0], py, p[2]], [ax, py, az], [nx, py, nz], [nx, y, nz]]
+              : [[p[0], py, p[2]], [nx, py, nz], [nx, y, nz]]
+            if (connOK(c0)) conn = c0
+            else {
+              // Broche au ras d'une pièce (bornier du relais) : petit décroché vertical le long
+              // de la broche puis sortie horizontale au-dessus de la pièce.
+              const sy = py + 0.12
+              const c1 = straight
+                ? [[p[0], py, p[2]], [p[0], sy, p[2]], [ax, sy, az], [nx, sy, nz], [nx, y, nz]]
+                : [[p[0], py, p[2]], [p[0], sy, p[2]], [nx, sy, nz], [nx, y, nz]]
+              if (spanFree(sy) && connOK(c1)) conn = c1
+            }
+          }
+          if (!conn) continue
+          const len = connLen(conn)
+          let exitDir = 4
+          if (vert) {
+            if (Math.abs(nz - p[2]) > 0.02) exitDir = gridDir(0, 0, nz - p[2])
+          }
+          const cost = len + LAYER_PENALTY[l] + (vert ? along * 0.15 : lat * 0.9) + TURN_COST
+          out.push({ l, ix, iz, full: fullNode(l, ix, iz), cost, conn, exitDir })
+        }
+      }
+    }
+    out.sort((a, b) => a.cost - b.cost)
+    return out.slice(0, 26)
+  }
+
+  /* ---------- A* (5 directions : est, ouest, sud, nord, verticale) ---------- */
+
+  const DIRX = [1, -1, 0, 0]
+  const DIRZ = [0, 0, 1, -1]
+  const STATES = MAX_LAYERS * NODES * 5
+  const gScore = new Float64Array(STATES)
+  const came = new Int32Array(STATES)
+  const seenGen = new Int32Array(STATES)
+  const doneGen = new Int32Array(STATES)
+  let curGen = 0
+  let heapS = new Int32Array(1 << 16)
+  let heapF = new Float64Array(1 << 16)
+  let heapN = 0
+  function hpush(s, f) {
+    if (heapN >= heapS.length) {
+      const ns = new Int32Array(heapS.length * 2)
+      ns.set(heapS)
+      heapS = ns
+      const nf = new Float64Array(heapF.length * 2)
+      nf.set(heapF)
+      heapF = nf
+    }
+    let k = heapN++
+    heapS[k] = s
+    heapF[k] = f
+    while (k > 0) {
+      const p = (k - 1) >> 1
+      if (heapF[p] <= heapF[k]) break
+      const ts = heapS[p]
+      heapS[p] = heapS[k]
+      heapS[k] = ts
+      const tf = heapF[p]
+      heapF[p] = heapF[k]
+      heapF[k] = tf
+      k = p
+    }
+  }
+  function hpop() {
+    const top = heapS[0]
+    heapN -= 1
+    if (heapN > 0) {
+      heapS[0] = heapS[heapN]
+      heapF[0] = heapF[heapN]
+      let k = 0
+      for (;;) {
+        const l = 2 * k + 1
+        const r = l + 1
+        let m = k
+        if (l < heapN && heapF[l] < heapF[m]) m = l
+        if (r < heapN && heapF[r] < heapF[m]) m = r
+        if (m === k) break
+        const ts = heapS[m]
+        heapS[m] = heapS[k]
+        heapS[k] = ts
+        const tf = heapF[m]
+        heapF[m] = heapF[k]
+        heapF[k] = tf
+        k = m
+      }
+    }
+    return top
+  }
+  const goalDist = new Int16Array(NODES)
+  const bfsQ = new Int32Array(NODES)
+
+  // Une case réservée par une colonne de montée est interdite aux autres fils ; le fil dont
+  // c'est la propre broche peut y entrer (sa porte et son raccord y sont).
+  function cellBlocked(n, own, l, blocked, occ) {
+    if (blocked[l][n] || occ[l][n]) return true
+    const hb = holeBlock[n]
+    if (hb !== 0 && (hb === -1 || !own.has(hb))) return true
+    const ab = apron[l][n]
+    return ab !== 0 && (ab === -1 || !own.has(ab))
+  }
+
+  function findRoute(st, portsA, portsB, tempBlocked, own = new Set(), relaxed = false) {
+    const listA = tempBlocked ? portsA.filter((p) => !tempBlocked.has(p.full)) : portsA
+    const listB = tempBlocked ? portsB.filter((p) => !tempBlocked.has(p.full)) : portsB
+    if (!listA.length || !listB.length) return null
+    // Portes d'arrivée : coût du raccord + direction d'arrivée idéale (raccord parcouru à l'envers).
+    const goals = new Map()
+    const goalPorts = new Map()
+    for (const p of listB) {
+      const q = p.exitDir === 4 ? 4 : p.exitDir ^ 1
+      const prev = goals.get(p.full)
+      if (!prev || p.cost < prev[0]) {
+        goals.set(p.full, [p.cost, q])
+        goalPorts.set(p.full, p)
+      }
+    }
+    // Distance de Manhattan à la porte d'arrivée la plus proche (BFS 2D, heuristique admissible).
+    goalDist.fill(-1)
+    let qh = 0
+    let qt = 0
+    for (const p of listB) {
+      const n = nodeOf(p.ix, p.iz)
+      if (goalDist[n] < 0) {
+        goalDist[n] = 0
+        bfsQ[qt++] = n
+      }
+    }
+    while (qh < qt) {
+      const n = bfsQ[qh++]
+      const ix = n % NX
+      const iz = (n - ix) / NX
+      const nd = goalDist[n] + 1
+      if (ix > 0 && goalDist[n - 1] < 0) {
+        goalDist[n - 1] = nd
+        bfsQ[qt++] = n - 1
+      }
+      if (ix < NX - 1 && goalDist[n + 1] < 0) {
+        goalDist[n + 1] = nd
+        bfsQ[qt++] = n + 1
+      }
+      if (iz > 0 && goalDist[n - NX] < 0) {
+        goalDist[n - NX] = nd
+        bfsQ[qt++] = n - NX
+      }
+      if (iz < NZ - 1 && goalDist[n + NX] < 0) {
+        goalDist[n + NX] = nd
+        bfsQ[qt++] = n + NX
+      }
+    }
+    curGen += 1
+    heapN = 0
+    const startPorts = new Map()
+    for (const p of listA) {
+      const s = p.full * 5 + p.exitDir
+      const prev = startPorts.get(s)
+      if (prev && prev.cost <= p.cost) continue
+      startPorts.set(s, p)
+      seenGen[s] = curGen
+      gScore[s] = p.cost
+      came[s] = -1
+      hpush(s, p.cost + goalDist[nodeOf(p.ix, p.iz)] * GRID_P)
+    }
+    let best = Infinity
+    let bestS = -1
+    while (heapN) {
+      if (heapF[0] >= best - 1e-9) break
+      const s = hpop()
+      if (doneGen[s] === curGen) continue
+      doneGen[s] = curGen
+      const dir = s % 5
+      const full = (s - dir) / 5
+      const l = Math.floor(full / NODES)
+      const rem = full - l * NODES
+      const iz = Math.floor(rem / NX)
+      const ix = rem - iz * NX
+      const g = gScore[s]
+      const gl = goals.get(full)
+      if (gl) {
+        let pen = 0
+        const qd = gl[1]
+        if (dir !== qd) pen = dir !== 4 && qd !== 4 && dir === (qd ^ 1) ? 2 * TURN_COST : TURN_COST
+        const tot = g + gl[0] + pen
+        if (tot < best) {
+          best = tot
+          bestS = s
+        }
+      }
+      for (let nd = 0; nd < 4; nd++) {
+        if (dir < 4 && nd === (dir ^ 1)) continue
+        const nx = ix + DIRX[nd]
+        const nz = iz + DIRZ[nd]
+        if (nx < 0 || nx >= NX || nz < 0 || nz >= NZ) continue
+        const n = nz * NX + nx
+        if (blocked[l][n]) continue
+        if (!relaxed && cellBlocked(n, own, l, blocked, st.occ)) continue
+        const nf = (l * NZ + nz) * NX + nx
+        if (tempBlocked && tempBlocked.has(nf)) continue
+        let stack = 0
+        if (l > 0 && (st.occ[l - 1][n] || (l > 1 && st.occ[l - 2][n]))) stack = STACK_COST
+        // En mode souple, traverser une case occupée coûte cher mais reste possible.
+        const busy = relaxed && (st.occ[l][n] || holeBlock[n] || apron[l][n]) ? 6 : 1
+        const ng = g + GRID_P * LAYER_MULT[l] * (soft[n] ? SOFT_COST : 1) * busy + stack + (dir === nd ? 0 : TURN_COST)
+        const ns = nf * 5 + nd
+        if (doneGen[ns] === curGen) continue
+        if (seenGen[ns] !== curGen || ng < gScore[ns] - 1e-9) {
+          seenGen[ns] = curGen
+          gScore[ns] = ng
+          came[ns] = s
+          hpush(ns, ng + goalDist[n] * GRID_P)
+        }
+      }
+      for (let dl = -1; dl <= 1; dl += 2) {
+        const nl = l + dl
+        if (nl < 0 || nl >= MAX_LAYERS) continue
+        const n = nodeOf(ix, iz)
+        if (blocked[nl][n]) continue
+        if (!relaxed && cellBlocked(n, own, nl, blocked, st.occ)) continue
+        const nf = (nl * NZ + iz) * NX + ix
+        if (tempBlocked && tempBlocked.has(nf)) continue
+        const ng = g + VERT_COST + (dir === 4 ? 0 : TURN_COST) + (relaxed && st.occ[nl][n] ? 0.5 : 0)
+        const ns = nf * 5 + 4
+        if (doneGen[ns] === curGen) continue
+        if (seenGen[ns] !== curGen || ng < gScore[ns] - 1e-9) {
+          seenGen[ns] = curGen
+          gScore[ns] = ng
+          came[ns] = s
+          hpush(ns, ng + goalDist[n] * GRID_P)
+        }
+      }
+    }
+    if (bestS < 0) return null
+    const states = []
+    for (let s = bestS; s >= 0; s = came[s]) states.push(s)
+    states.reverse()
+    const pathNodes = states.map((s) => {
+      const d = s % 5
+      const full = (s - d) / 5
+      const l = Math.floor(full / NODES)
+      const rem = full - l * NODES
+      const iz = Math.floor(rem / NX)
+      return { l, ix: rem - iz * NX, iz, full }
+    })
+    return { pathNodes, portA: startPorts.get(states[0]), portB: goalPorts.get(pathNodes[pathNodes.length - 1].full) }
+  }
+
+  /* ---------- Validation et pose d'un fil ---------- */
+
+  function validate(st, points, relaxed = false) {
+    const s = sampleWire(points, 0.025)
+    const a = points[0]
+    const b = points[points.length - 1]
+    const mid = []
+    for (const p of s) {
+      const da = Math.hypot(p[0] - a[0], p[1] - a[1], p[2] - a[2])
+      const db = Math.hypot(p[0] - b[0], p[1] - b[1], p[2] - b[2])
+      if (da >= WIRE_END && db >= WIRE_END) {
+        if (tooClose(st, p[0], p[1], p[2], relaxed ? 0.108 : VALID_CLEAR)) return { ok: false, fail: [p[0], p[1], p[2]] }
+        mid.push(p)
+      }
+      if (da >= COLL_END && db >= COLL_END) {
+        if (boxHit(p[0], p[1], p[2], relaxed ? 0.048 : PIECE_PAD, null)) return { ok: false, fail: [p[0], p[1], p[2]] }
+      }
+    }
+    return { ok: true, mid }
+  }
+
+  function routeOne(st, def, relaxed = false) {
+    let portsA = makePorts(st, def.a, relaxed)
+    let portsB = makePorts(st, def.b, relaxed)
+    if (!portsA.length || !portsB.length) return null
+    const tempBlocked = new Set()
+    const own = new Set([def.a.riseId, def.b.riseId].filter(Boolean))
+    for (let attempt = 0; attempt < (relaxed ? 4 : 7); attempt++) {
+      const route = findRoute(st, portsA, portsB, tempBlocked, own, relaxed)
+      if (!route) return null
+      const { pathNodes, portA, portB } = route
+      const way = []
+      for (const q of portA.conn) way.push(q)
+      for (let k = 1; k < pathNodes.length; k++) {
+        const pn = pathNodes[k]
+        const prev = pathNodes[k - 1]
+        if (pn.full === prev.full) continue
+        way.push([gx(pn.ix), layerY(pn.l), gz(pn.iz)])
+      }
+      for (let k = portB.conn.length - 2; k >= 0; k--) way.push(portB.conn[k])
+      const cp = compressPolyline(way)
+      const fp = filletPolyline(cp)
+      const points = densifyPolyline(fp, 0.4)
+      const val = validate(st, points, relaxed)
+      if (val.ok) {
+        for (const pn of pathNodes) st.occ[pn.l][nodeOf(pn.ix, pn.iz)] = 1
+        for (const [port, info] of [[portA, def.a], [portB, def.b]]) {
+          const py = info.p[1]
+          const y = layerY(port.l)
+          const lo = Math.min(py, y) - 0.06
+          const hi = Math.max(py, y) + 0.06
+          for (let k = 0; k < MAX_LAYERS; k++) {
+            const yk = layerY(k)
+            if (yk >= lo && yk <= hi) st.occ[k][nodeOf(port.ix, port.iz)] = 1
+          }
+          // Réserve aussi les cases proches des raccords (stubs à hauteur de broche, descentes
+          // et décrochés des trous) : les fils suivants ne passent ni dessus ni à côté.
+          for (let k = 1; k < port.conn.length; k++) {
+            const a = port.conn[k - 1]
+            const b = port.conn[k]
+            const seg = dist3(a, b)
+            const nn = Math.max(1, Math.ceil(seg / 0.04))
+            for (let i = 0; i <= nn; i++) {
+              const t = i / nn
+              const x = a[0] + (b[0] - a[0]) * t
+              const yy = a[1] + (b[1] - a[1]) * t
+              const z = a[2] + (b[2] - a[2]) * t
+              for (let l = 0; l < MAX_LAYERS; l++) {
+                const dy = Math.abs(layerY(l) - yy)
+                if (dy >= 0.125) continue
+                const r = Math.sqrt(0.125 * 0.125 - dy * dy)
+                const i0 = Math.max(0, Math.floor((x - r - GRID_X0) / GRID_P))
+                const i1 = Math.min(NX - 1, Math.ceil((x + r - GRID_X0) / GRID_P))
+                const j0 = Math.max(0, Math.floor((z - r - GRID_Z0) / GRID_P))
+                const j1 = Math.min(NZ - 1, Math.ceil((z + r - GRID_Z0) / GRID_P))
+                for (let iz = j0; iz <= j1; iz++) {
+                  for (let ix = i0; ix <= i1; ix++) {
+                    const ddx = gx(ix) - x
+                    const ddz = gz(iz) - z
+                    if (ddx * ddx + ddz * ddz <= r * r) st.occ[l][nodeOf(ix, iz)] = 1
+                  }
+                }
+              }
+            }
+          }
+        }
+        for (const p of val.mid) addSample(st, p[0], p[1], p[2])
+        const cnt = [0, 0, 0]
+        for (const pn of pathNodes) cnt[pn.l] += 1
+        let layer = 0
+        for (let l = 1; l < MAX_LAYERS; l++) if (cnt[l] > cnt[layer]) layer = l
+        return { points, layer, relaxed }
+      }
+      // Échec : on écarte le voisinage du point fautif et on retire les portes trop proches.
+      const [fx, fy, fz] = val.fail
+      const bix = Math.round((fx - GRID_X0) / GRID_P)
+      const biz = Math.round((fz - GRID_Z0) / GRID_P)
+      for (let l = 0; l < MAX_LAYERS; l++) {
+        if (Math.abs(layerY(l) - fy) > 0.16) continue
+        for (const [dx2, dz2] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const i2 = bix + dx2
+          const j2 = biz + dz2
+          if (i2 >= 0 && i2 < NX && j2 >= 0 && j2 < NZ) tempBlocked.add(fullNode(l, i2, j2))
+        }
+      }
+      const near = (port) => port.conn.some((q) => Math.hypot(q[0] - fx, q[1] - fy, q[2] - fz) < 0.2)
+      portsA = portsA.filter((p) => p !== portA && !near(p))
+      portsB = portsB.filter((p) => p !== portB && !near(p))
+      if (!portsA.length || !portsB.length) return null
     }
     return null
   }
-  function heatAt(x, z, layer = 0) {
-    const [ix, iz] = cellOf(x, z)
-    return heat[layer][iz * cols + ix]
-  }
-  // Chaleur maximale autour d'un point (case + 4 voisines) : sert au lissage et au choix des portes.
-  function heatAround(x, z, layer = 0) {
-    const [ix, iz] = cellOf(x, z)
-    const hmap = heat[layer]
-    let h = hmap[iz * cols + ix]
-    for (const [dx, dz] of [[-1, 0], [1, 0], [0, 1], [0, -1]]) {
-      const nx = ix + dx
-      const nz = iz + dz
-      if (nx >= 0 && nz >= 0 && nx < cols && nz < rows) {
-        const v = hmap[nz * cols + nx]
-        if (v > h) h = v
-      }
-    }
-    return h
-  }
-  // Trace un axe de fil routé dans la carte de chaleur de sa couche (distance exacte aux segments).
-  function addHeat(line, layer = 0) {
-    const reach = HEAT_RING_R
-    const hmap = heat[layer]
-    const grid = blockedLayers[layer]
-    for (let k = 1; k < line.length; k++) {
-      const [x0, z0] = line[k - 1]
-      const [x1, z1] = line[k]
-      const i0 = Math.max(0, Math.floor((Math.min(x0, x1) - reach - minX) / GRID_STEP))
-      const i1 = Math.min(cols - 1, Math.floor((Math.max(x0, x1) + reach - minX) / GRID_STEP))
-      const j0 = Math.max(0, Math.floor((Math.min(z0, z1) - reach - minZ) / GRID_STEP))
-      const j1 = Math.min(rows - 1, Math.floor((Math.max(z0, z1) + reach - minZ) / GRID_STEP))
-      for (let iz = j0; iz <= j1; iz++) {
-        const pz = cz(iz)
-        for (let ix = i0; ix <= i1; ix++) {
-          const n = iz * cols + ix
-          if (grid[n]) continue
-          const d = segDist2(cx(ix), pz, x0, z0, x1, z1)
-          if (d <= HEAT_CORE_R) hmap[n] = Math.min(HEAT_MAX, hmap[n] + HEAT_CORE)
-          else if (d <= HEAT_RING_R) hmap[n] = Math.min(HEAT_MAX, hmap[n] + HEAT_RING)
-        }
-      }
-    }
-  }
-  const lowHeat = new Float32Array(N)
-  // « Quais » : abords des portes déjà attribuées. Une voie de croisière qui longe une porte
-  // (toutes couches confondues : sa colonne descend jusqu'à la broche) coûte beaucoup plus cher :
-  // les portes restent accessibles à leur propre rangée de broches.
-  const quay = new Float32Array(N)
-  function addQuay(port) {
-    stamp(quay, port[0], port[2], QUAY_R)
-  }
-  // Point chaud (noyau interdit) sur une grille 2D.
-  function stamp(grid, x, z, radius) {
-    const [ix0, iz0] = cellOf(x, z)
-    const r = Math.ceil(radius / GRID_STEP)
-    for (let iz = Math.max(0, iz0 - r); iz <= Math.min(rows - 1, iz0 + r); iz++) {
-      for (let ix = Math.max(0, ix0 - r); ix <= Math.min(cols - 1, ix0 + r); ix++) {
-        if (Math.hypot(cx(ix) - x, cz(iz) - z) <= radius) grid[iz * cols + ix] = HEAT_MAX
-      }
-    }
-  }
-  function addDot(layer, x, z, radius) {
-    const grid = blockedLayers[layer]
-    const [ix0, iz0] = cellOf(x, z)
-    const r = Math.ceil(radius / GRID_STEP)
-    for (let iz = Math.max(0, iz0 - r); iz <= Math.min(rows - 1, iz0 + r); iz++) {
-      for (let ix = Math.max(0, ix0 - r); ix <= Math.min(cols - 1, ix0 + r); ix++) {
-        const n = iz * cols + ix
-        if (grid[n]) continue
-        if (Math.hypot(cx(ix) - x, cz(iz) - z) <= radius) heat[layer][n] = HEAT_MAX
-      }
-    }
-  }
-  // Réservation d'un raccord ou d'une colonne : rayon 0,10 autour de l'axe. Deux fils à 0,13
-  // (broches voisines d'un même peigne) restent ainsi autorisés, sans contact (2 × 0,055 = 0,11).
-  const RESERVE_R = 0.1
-  // Colonne verticale d'une porte : le fil descend de sa couche jusqu'à la broche ; les couches
-  // inférieures ne doivent pas passer dessous.
-  function reserveColumn(port, layer) {
-    for (let l = 0; l < layer; l++) addDot(l, port[0], port[2], RESERVE_R)
-  }
-  const LOW_TOP = layerY(0) - RISER_CLEAR
-  // Parcours échantillonné d'un raccord broche → porte.
-  function eachRiserPoint(riser, fn, skipStart = 0) {
-    for (let k = 1; k < riser.length; k++) {
-      const a = riser[k - 1]
-      const b = riser[k]
-      const d = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])
-      const n = Math.max(1, Math.ceil(d / 0.03))
-      for (let i = 0; i <= n; i++) {
-        const t = i / n
-        const px = a[0] + (b[0] - a[0]) * t
-        const py = a[1] + (b[1] - a[1]) * t
-        const pz = a[2] + (b[2] - a[2]) * t
-        if (skipStart && Math.hypot(px - riser[0][0], py - riser[0][1], pz - riser[0][2]) < skipStart) continue
-        if (fn(px, py, pz) === false) return
-      }
-    }
-  }
-  // Raccord broche → porte : on interdit les cases où le raccord passe à moins de RISER_CLEAR
-  // d'une couche de croisière (quel que soit le fil) ; sous la couche 0 (raccords au ras des
-  // broches), on tient une carte à part (lowHeat) pour que deux raccords ne se croisent pas.
-  function reserveRiser(riser) {
-    eachRiserPoint(riser, (px, py, pz) => {
-      for (let l = 0; l < LAYER_COUNT; l++) if (Math.abs(py - layerY(l)) <= RISER_CLEAR) addDot(l, px, pz, RESERVE_R)
-      if (py <= LOW_TOP) {
-        const [ix0, iz0] = cellOf(px, pz)
-        const r = Math.ceil(RESERVE_R / GRID_STEP)
-        for (let iz = Math.max(0, iz0 - r); iz <= Math.min(rows - 1, iz0 + r); iz++) {
-          for (let ix = Math.max(0, ix0 - r); ix <= Math.min(cols - 1, ix0 + r); ix++) {
-            if (blocked[iz * cols + ix]) continue
-            if (Math.hypot(cx(ix) - px, cz(iz) - pz) <= RESERVE_R) lowHeat[iz * cols + ix] = HEAT_MAX
-          }
-        }
-      }
-    })
-  }
-  // Un raccord passe-t-il à travers un tracé déjà posé (toutes couches + carte basse) ?
-  // Les 10 premiers centimètres près de la broche sont ignorés : deux fils d'une même broche
-  // partagent forcément ce point de départ.
-  function riserBlocked(riser) {
-    let hit = false
-    eachRiserPoint(
-      riser,
-      (px, py, pz) => {
-        const [ix0, iz0] = cellOf(px, pz)
-        for (let l = 0; l < LAYER_COUNT; l++) {
-          if (Math.abs(py - layerY(l)) > RISER_CLEAR) continue
-          if (!freeOn(l, ix0, iz0)) continue
-          if (heatAt(px, pz, l) >= SHORTCUT_MAX_HEAT) {
-            hit = true
-            return false
-          }
-        }
-        if (py <= LOW_TOP && !blocked[iz0 * cols + ix0]) {
-          const [ix, iz] = cellOf(px, pz)
-          if (lowHeat[iz * cols + ix] >= SHORTCUT_MAX_HEAT) {
-            hit = true
-            return false
-          }
-        }
-        return true
-      },
-      0.1,
-    )
-    return hit
-  }
-  // Accès à une porte : petit tronçon (porte → chemin) réservé au rayon réduit, pour que le fil
-  // quitte sa broche sans bloquer les portes voisines de la même rangée.
-  function addStub(layer, p, q) {
-    const n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[2] - p[2]) / 0.04))
-    for (let i = 0; i <= n; i++) {
-      const t = i / n
-      addDot(layer, p[0] + (q[0] - p[0]) * t, p[2] + (q[2] - p[2]) * t, RESERVE_R)
-    }
-  }
-  // La colonne d'une porte (de la couche `layer` jusqu'à la broche) traverse-t-elle un tracé ?
-  function columnBlocked(port, layer) {
-    for (let l = 0; l <= layer; l++) if (heatAt(port[0], port[2], l) >= SHORTCUT_MAX_HEAT) return true
-    return false
-  }
-  // Segment rectiligne libre : obstacles + aucune case du noyau (chaleur > maxHeat) sur le trajet.
-  // `own` = [ax, az, bx, bz] : le voisinage immédiat des propres portes du fil est toléré (le fil
-  // y démarre et y arrive, même si un fil voisin y est passé avant lui).
-  function lineFree(x0, z0, x1, z1, maxHeat = SHORTCUT_MAX_HEAT, layer = 0, own = null) {
-    const dist = Math.hypot(x1 - x0, z1 - z0)
-    const n = Math.max(1, Math.ceil(dist / 0.025))
-    for (let i = 0; i <= n; i++) {
-      const t = i / n
-      const x = x0 + (x1 - x0) * t
-      const z = z0 + (z1 - z0) * t
-      if (!isFreeOn(layer, x, z)) return false
-      const ownZone = own && (Math.hypot(x - own[0], z - own[1]) < 0.21 || Math.hypot(x - own[2], z - own[3]) < 0.21)
-      if (!ownZone && heatAround(x, z, layer) > maxHeat) return false
-    }
-    return true
-  }
-  // `hardCore` = true : les cases du noyau des fils déjà routés (heat ≥ 0,72, soit moins de
-  // 0,14 du fil voisin) sont interdites. En cas d'échec, routeWire relance en mode souple
-  // (noyau franchissable mais très coûteux) pour garantir qu'un chemin aboutisse toujours.
-  function findPath(a, b, hardCore = false, layer = 0) {
-    const hmap = heat[layer]
-    const [sx, sz] = cellOf(a[0], a[2])
-    const [gx0, gz0] = cellOf(b[0], b[2])
-    let start = freeOn(layer, sx, sz) ? sz * cols + sx : -1
-    let goal = freeOn(layer, gx0, gz0) ? gz0 * cols + gx0 : -1
-    let gx = gx0
-    let gz = gz0
-    if (start < 0) {
-      const nf = nearestFreePoint(a[0], a[2], 8, null, layer)
-      if (nf) {
-        const [ix, iz] = cellOf(nf[0], nf[1])
-        start = iz * cols + ix
-      }
-    }
-    if (goal < 0) {
-      const nf = nearestFreePoint(b[0], b[2], 8, null, layer)
-      if (nf) {
-        const [ix, iz] = cellOf(nf[0], nf[1])
-        goal = iz * cols + ix
-        gx = ix
-        gz = iz
-      }
-    }
-    if (start < 0 || goal < 0) return null
-    const gScore = new Float32Array(N).fill(Infinity)
-    const came = new Int32Array(N).fill(-1)
-    const closed = new Uint8Array(N)
-    const hs = []
-    const hf = []
-    const push = (n, f) => {
-      let k = hs.length
-      hs.push(n)
-      hf.push(f)
-      while (k > 0) {
-        const p = (k - 1) >> 1
-        if (hf[p] <= hf[k]) break
-        ;[hs[p], hs[k]] = [hs[k], hs[p]]
-        ;[hf[p], hf[k]] = [hf[k], hf[p]]
-        k = p
-      }
-    }
-    const pop = () => {
-      const top = hs[0]
-      const ln = hs.pop()
-      const lf = hf.pop()
-      if (hs.length) {
-        hs[0] = ln
-        hf[0] = lf
-        let k = 0
-        for (;;) {
-          const l = 2 * k + 1
-          const r = l + 1
-          let m = k
-          if (l < hs.length && hf[l] < hf[m]) m = l
-          if (r < hs.length && hf[r] < hf[m]) m = r
-          if (m === k) break
-          ;[hs[m], hs[k]] = [hs[k], hs[m]]
-          ;[hf[m], hf[k]] = [hf[k], hf[m]]
-          k = m
-        }
-      }
-      return top
-    }
-    const heur = (n) => {
-      const ix = n % cols
-      const iz = (n - ix) / cols
-      const dx = Math.abs(ix - gx)
-      const dz = Math.abs(iz - gz)
-      return (Math.max(dx, dz) + 0.41421356 * Math.min(dx, dz)) * GRID_STEP
-    }
-    gScore[start] = 0
-    push(start, heur(start))
-    let found = false
-    while (hs.length) {
-      const n = pop()
-      if (closed[n]) continue
-      closed[n] = 1
-      if (n === goal) {
-        found = true
-        break
-      }
-      const ix = n % cols
-      const iz = (n - ix) / cols
-      for (let dz = -1; dz <= 1; dz++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          if (!dx && !dz) continue
-          const nx = ix + dx
-          const nz = iz + dz
-          if (!freeOn(layer, nx, nz)) continue
-          if (dx && dz && (!freeOn(layer, ix + dx, iz) || !freeOn(layer, ix, iz + dz))) continue
-          const nn = nz * cols + nx
-          if (closed[nn]) continue
-          // En mode strict, le noyau dur est infranchissable ; seul le voisinage immédiat de la
-          // porte de départ et de la porte d'arrivée (0,12) est toléré.
-          const px2 = cx(nx)
-          const pz2 = cz(nz)
-          const ownZone = Math.hypot(px2 - a[0], pz2 - a[2]) < 0.12 || Math.hypot(px2 - b[0], pz2 - b[2]) < 0.12
-          if (hardCore && !ownZone && hmap[nn] >= HEAT_CORE * 0.9) continue
-          // Noyau : franchissable mais très coûteux (mode souple) ; couronne : léger surcoût.
-          const pen = 1 + hmap[nn] * HEAT_PENALTY
-          const stepLen = (dx && dz ? Math.SQRT2 : 1) * GRID_STEP
-          const ng = gScore[n] + stepLen * pen * (soft[nn] ? SOFT_COST : 1) * (quay[nn] > 0 ? QUAY_COST : 1)
-          if (ng < gScore[nn] - 1e-9) {
-            gScore[nn] = ng
-            came[nn] = n
-            push(nn, ng + heur(nn))
-          }
-        }
-      }
-    }
-    if (!found) return null
-    const cells = []
-    for (let n = goal; n !== -1; n = came[n]) cells.push(n)
-    cells.reverse()
-    return cells.map((n) => {
-      const ix = n % cols
-      const iz = (n - ix) / cols
-      return [cx(ix), cz(iz)]
-    })
-  }
-  return {
-    cols,
-    rows,
-    isFreeWorld,
-    isFreeOn,
-    nearestFreePoint,
-    lineFree,
-    findPath,
-    addHeat,
-    addDot,
-    addStub,
-    addQuay,
-    reserveColumn,
-    reserveRiser,
-    riserBlocked,
-    columnBlocked,
-    heatAt,
-    heatAround,
-    cellOf,
-  }
-}
 
-// Nettoie le chemin de la grille sans changer son allure : supprime les points alignés, puis
-// gomme les petits escaliers par des raccourcis courts (≤ 0,6) qui ne traversent ni pièce ni
-// noyau d'un autre fil. Les longs diagonales sont exclus : chaque fil garde un tracé lisible,
-// par tronçons droits et virages francs.
-function tidyPath(pts, router, layer, own = null) {
-  if (pts.length <= 2) return pts
-  const col = [pts[0]]
-  for (let i = 1; i < pts.length - 1; i++) {
-    const a = col[col.length - 1]
-    const b = pts[i]
-    const c = pts[i + 1]
-    const cross = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])
-    const dot = (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1])
-    if (Math.abs(cross) < 1e-6 && dot > 0) continue
-    col.push(b)
-  }
-  col.push(pts[pts.length - 1])
-  const out = [col[0]]
-  let i = 0
-  while (i < col.length - 1) {
-    let j = i + 1
-    for (let k = Math.min(col.length - 1, i + 12); k > i + 1; k--) {
-      const d = Math.hypot(col[k][0] - col[i][0], col[k][1] - col[i][1])
-      if (d <= 0.6 && router.lineFree(col[i][0], col[i][1], col[k][0], col[k][1], SHORTCUT_MAX_HEAT, layer, own)) {
-        j = k
-        break
-      }
+  function runPass(order, allowRelaxed = false) {
+    const st = {
+      occ: Array.from({ length: MAX_LAYERS }, () => new Uint8Array(NODES)),
+      hash: new Map(),
     }
-    out.push(col[j])
-    i = j
-  }
-  return out
-}
-
-function densifyPath(pts, maxStep = 0.5) {
-  const out = [pts[0]]
-  for (let i = 1; i < pts.length; i++) {
-    const [x0, z0] = pts[i - 1]
-    const [x1, z1] = pts[i]
-    const d = Math.hypot(x1 - x0, z1 - z0)
-    const n = Math.max(1, Math.round(d / maxStep))
-    for (let k = 1; k <= n; k++) out.push([x0 + ((x1 - x0) * k) / n, z0 + ((z1 - z0) * k) / n])
-  }
-  return out
-}
-
-function pushUnique(out, pt, minD = 0.04) {
-  const last = out[out.length - 1]
-  if (last && Math.hypot(last[0] - pt[0], last[1] - pt[1], last[2] - pt[2]) < minD) return
-  out.push(pt)
-}
-
-// Vérifie que le raccord broche → porte ne traverse aucune autre pièce (boîtes 3D exactes).
-function riserClear(info, port, boxes) {
-  if (!boxes || !boxes.length) return true
-  const riser = buildRiser(info, port)
-  for (let i = 1; i < riser.length; i++) {
-    const a = riser[i - 1]
-    const b = riser[i]
-    const d = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])
-    const n = Math.max(1, Math.ceil(d / 0.035))
-    for (let k = 1; k <= n; k++) {
-      const t = k / n
-      const x = a[0] + (b[0] - a[0]) * t
-      const y = a[1] + (b[1] - a[1]) * t
-      const z = a[2] + (b[2] - a[2]) * t
-      for (const box of boxes) {
-        if (box.key === info.part) continue
-        const pad = 0.068
-        if (x > box.x0 - pad && x < box.x1 + pad && y > box.y0 - pad && y < box.y1 + pad && z > box.z0 - pad && z < box.z1 + pad) return false
+    const placed = new Array(wireDefs.length)
+    const softWires = []
+    const layerLoad = new Array(MAX_LAYERS).fill(0)
+    let strictCount = 0
+    for (const i of order) {
+      const def = wireDefs[i]
+      let res = routeOne(st, def, false)
+      // Mode souple : le fil n'a pas trouvé de tracé sans contact ; on le pose quand même
+      // (tracé orthogonal, pièces évitées, contacts résiduels signalés dans softWires).
+      if (!res && allowRelaxed) res = routeOne(st, def, true)
+      if (!res) {
+        softWires.push({ i, from: def.from, to: def.to })
+        continue
       }
+      if (res.relaxed) softWires.push({ i, from: def.from, to: def.to })
+      else strictCount += 1
+      layerLoad[res.layer] += 1
+      placed[i] = { step: def.step, color: def.color, points: res.points, from: def.from, to: def.to, layer: res.layer }
     }
+    return { wires: placed.filter(Boolean), softWires, strictCount, layerLoad }
   }
-  return true
-}
 
-// Porte de sortie d'une broche : centre de case libre, hors de l'emprise de la pièce, dont le
-// raccord ne traverse pas une autre pièce, espacé des portes déjà attribuées (PORT_SEP) pour que
-// deux broches voisines ou deux fils d'une même broche sortent sur des voies distinctes, et de
-// préférence hors des zones déjà parcourues par un fil.
-function placeWirePort(info, router, usedPorts = [], boxes = null, layer = 0) {
-  const p = info.p
-  const py = layerY(layer)
-  const sepOK = (x, z) => {
-    for (const u of usedPorts) if (Math.hypot(u[0] - x, u[1] - z) < PORT_SEP - 1e-6) return false
-    return true
-  }
-  // Propre = la porte et sa colonne (de la couche `layer` jusqu'à la broche) ne traversent le
-  // noyau d'aucun tracé déjà posé, et le raccord broche → porte ne rencontre rien (toutes couches).
-  const clean = (x, z) => {
-    const port = [x, py, z]
-    if (router.columnBlocked(port, layer)) return false
-    return !router.riserBlocked(buildRiser(info, port))
-  }
-  // Le tronçon d'accès à la porte (0,28 dans l'axe de sortie) est libre sur la couche visée.
-  const stubClean = (x, z) => {
-    if (!info.exit || (!info.exit[0] && !info.exit[1])) return true
-    const [dx, dz] = info.exit
-    for (let t = 0.05; t <= DOCK + 1e-6; t += 0.05) {
-      const sx = x + dx * t
-      const sz = z + dz * t
-      if (!router.isFreeOn(layer, sx, sz)) return false
-      if (router.heatAt(sx, sz, layer) >= SHORTCUT_MAX_HEAT) return false
+  // Plusieurs passes si des fils n'ont pas trouvé de place : les fils en difficulté passent
+  // en premier, les autres s'adaptent (même principe que l'ancien routeur).
+  const MAX_ATTEMPTS = 16
+  let order = wireDefs.map((_, i) => i)
+  let best = null
+  let bestOrder = order
+  const seen = new Set()
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    const res = runPass(order)
+    if (!best || res.softWires.length < best.softWires.length) {
+      best = res
+      bestOrder = order
     }
-    return true
+    if (!res.softWires.length) break
+    const soft = new Set(res.softWires.map((w) => w.i))
+    const front = order.filter((i) => soft.has(i))
+    const rest = order.filter((i) => !soft.has(i))
+    let next = front.concat(rest)
+    if (seen.has(next.join(','))) next = front.concat(rest.slice().reverse())
+    if (seen.has(next.join(',')) || next.every((x, k) => x === order[k])) break
+    seen.add(order.join(','))
+    order = next
   }
-  if (info.mode === 'vertical') {
-    const c =
-      router.nearestFreePoint(p[0], p[2], 14, (x, z) => sepOK(x, z) && clean(x, z) && stubClean(x, z)) ||
-      router.nearestFreePoint(p[0], p[2], 14, sepOK) ||
-      router.nearestFreePoint(p[0], p[2], 18)
-    return c ? [c[0], py, c[1]] : [p[0], py, p[2]]
+  // Passe finale tolérante pour les derniers fils sans place : ils sont posés en mode souple.
+  if (best && best.softWires.length) {
+    const res = runPass(bestOrder, true)
+    if (res.softWires.length <= best.softWires.length) best = res
   }
-  const [dx0, dz0] = info.exit || [0, 1]
-  const L0 = info.launch ?? 0.36
-  const base = Math.atan2(dz0, dx0)
-  // Sortie latérale : on reste dans le demi-plan de la direction de sortie (pas de porte derrière
-  // la pièce, sinon le raccord traverserait son propre corps). Les broches du LCD sortent droit
-  // devant (pas de biais latéral sous la carte) ; la distance de la porte varie pour les espacer.
-  const angles = info.mode === 'post' ? [0] : [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.15, -1.15]
-  const extras = [0, 0.12, 0.26, 0.42, 0.6, 0.8, 1.0]
-  let fallbackSep = null
-  let fallbackSepScore = Infinity
-  let fallbackAny = null
-  let fallbackAnyScore = Infinity
-  for (const extra of extras) {
-    for (let ai = 0; ai < angles.length; ai++) {
-      const a = base + angles[ai]
-      const tx = p[0] + Math.cos(a) * (L0 + extra)
-      const tz = p[2] + Math.sin(a) * (L0 + extra)
-      const cand = router.nearestFreePoint(tx, tz, 4)
-      if (!cand) continue
-      const [x, z] = cand
-      const snapD = Math.hypot(x - tx, z - tz)
-      if (snapD > 0.14) continue
-      const port = [x, py, z]
-      if (!riserClear(info, port, boxes)) continue
-      const score = extra + Math.abs(angles[ai]) * 0.22 + snapD * 0.3 + (clean(x, z) ? 0 : 3)
-      if (sepOK(x, z) && clean(x, z)) {
-        port.clean = true
-        return port
-      }
-      if (sepOK(x, z) && score < fallbackSepScore) {
-        fallbackSepScore = score
-        fallbackSep = port
-      }
-      if (score < fallbackAnyScore) {
-        fallbackAnyScore = score
-        fallbackAny = port
-      }
-    }
-  }
-  if (fallbackSep) return fallbackSep
-  if (fallbackAny) return fallbackAny
-  const nf = router.nearestFreePoint(p[0] + dx0 * L0, p[2] + dz0 * L0, 24)
-  if (nf) return [nf[0], py, nf[1]]
-  return [p[0], py, p[2]]
-}
-
-// Raccord entre la broche et sa porte : sortie latérale sous le corps, sortie verticale
-// au-dessus des broches de barrette, ou montée verticale pour les trous de rail.
-function buildRiser(info, port) {
-  const p = info.p
-  const dx = port[0] - p[0]
-  const dz = port[2] - p[2]
-  const L = Math.hypot(dx, dz)
-  if (info.mode === 'vertical' || L < 0.03) return [p.slice(), [port[0], port[1], port[2]]]
-  const ux = dx / L
-  const uz = dz / L
-  if (info.mode === 'post') {
-    // Module en hauteur (LCD) : le fil sort de la broche vers l'avant, monte au ras du module
-    // jusqu'à sa couche, puis rejoint sa porte à cette hauteur. Le raccord ne occupe ainsi
-    // qu'une colonne fine devant le module : les autres couches passent devant sans le toucher.
-    const front = p[2] + 0.1
-    const zf = Math.min(front, port[2] - 0.12)
-    return [
-      p.slice(),
-      [p[0], p[1], zf],
-      [p[0], port[1], zf],
-      [port[0], port[1], port[2]],
-    ]
-  }
-  if (info.mode === 'rise') {
-    const yLift = Math.max(port[1] + 0.08, p[1] + 0.11)
-    // Léger biais vers la porte dès la montée : la courbe lissée ne repasse pas sur le corps
-    // de la pièce en arrondissant le virage au-dessus de la broche.
-    const lean = Math.min(0.12, L * 0.25)
-    return [
-      p.slice(),
-      [p[0] + ux * lean * 0.5, p[1] + (yLift - p[1]) * 0.55, p[2] + uz * lean * 0.5],
-      [p[0] + ux * lean, yLift, p[2] + uz * lean],
-      [port[0], yLift, port[2]],
-      [port[0], port[1], port[2]],
-    ]
-  }
-  // Sortie latérale : on reste à hauteur de broche tant que le corps de la pièce n'est pas
-  // dégagé, puis on monte vers la hauteur de croisière juste avant la porte.
-  const flat = L * 0.74
-  return [
-    p.slice(),
-    [p[0] + ux * flat, p[1], p[2] + uz * flat],
-    [p[0] + ux * L * 0.87, p[1] + (port[1] - p[1]) * 0.4, p[2] + uz * L * 0.87],
-    [port[0], port[1], port[2]],
-  ]
-}
-
-// Trace un fil sur une couche donnée depuis ses deux portes. En mode strict, les portes, leurs
-// colonnes de descente et les raccords ne touchent aucun tracé déjà posé, et le chemin évite les
-// noyaux ; sinon renvoie null. `force` : dernier recours, chemin direct sans détour.
-function routeOnLayer(a, b, portA, portB, router, layer, strict, force = false) {
-  // (couches : 0..LAYER_COUNT-1, de la plus basse à la plus haute)
-  const y = layerY(layer)
-  const pA = [portA[0], y, portA[2]]
-  const pB = [portB[0], y, portB[2]]
-  const riserA = buildRiser(a, pA)
-  const riserB = buildRiser(b, pB)
-  if (strict) {
-    if (router.columnBlocked(pA, layer) || router.columnBlocked(pB, layer)) return null
-    if (router.riserBlocked(riserA) || router.riserBlocked(riserB)) return null
-  }
-  // Le fil quitte chaque porte dans l'axe de sortie de sa broche : le chemin de croisière
-  // commence 0,28 devant la porte, pas le long de la rangée de broches (sinon un fil au départ
-  // d'une broche passerait sur les portes de ses voisines).
-  const dockOf = (info, p) => {
-    if (!info.exit || (!info.exit[0] && !info.exit[1])) return p
-    const [dx, dz] = info.exit
-    return [p[0] + dx * DOCK, y, p[2] + dz * DOCK]
-  }
-  const stubFree = (p, q) => {
-    if (q === p || !strict) return true
-    const n = Math.max(1, Math.ceil(DOCK / 0.045))
-    for (let i = 1; i <= n; i++) {
-      const t = i / n
-      const x = p[0] + (q[0] - p[0]) * t
-      const z = p[2] + (q[2] - p[2]) * t
-      if (!router.isFreeOn(layer, x, z)) return false
-      if (router.heatAt(x, z, layer) >= SHORTCUT_MAX_HEAT) return false
-    }
-    return true
-  }
-  let dA = dockOf(a, pA)
-  let dB = dockOf(b, pB)
-  if (!stubFree(pA, dA)) dA = pA
-  if (!stubFree(pB, dB)) dB = pB
-  let grid = router.findPath(dA, dB, strict, layer)
-  if (!grid && (dA !== pA || dB !== pB)) {
-    dA = pA
-    dB = pB
-    grid = router.findPath(pA, pB, strict, layer)
-  }
-  if (!grid) {
-    if (!force) return null
-    grid = [
-      [pA[0], pA[2]],
-      [pB[0], pB[2]],
-    ]
-    dA = pA
-    dB = pB
-  }
-  grid[0] = [dA[0], dA[2]]
-  grid[grid.length - 1] = [dB[0], dB[2]]
-  if (grid.length === 1) grid.push([dB[0], dB[2]])
-  grid = tidyPath(grid, router, layer, [dA[0], dA[2], dB[0], dB[2]])
-  // Occupation : axe de croisière (segments entre points de contrôle), colonnes de descente des
-  // portes, emprise des raccords et accès aux portes.
-  router.addHeat(grid, layer)
-  router.reserveColumn(pA, layer)
-  router.reserveColumn(pB, layer)
-  router.reserveRiser(riserA)
-  router.reserveRiser(riserB)
-  router.addQuay(pA)
-  router.addQuay(pB)
-  if (dA !== pA) router.addStub(layer, pA, dA)
-  if (dB !== pB) router.addStub(layer, pB, dB)
-  // Points de contrôle densifiés pour une courbe Catmull-Rom fidèle au tracé.
-  const dense = densifyPath(grid, 0.4)
-  const pts = []
-  for (const pt of riserA) pushUnique(pts, pt)
-  for (const [x, z] of dense) pushUnique(pts, [x, y, z])
-  for (const pt of riserB.slice(0, -1).reverse()) pushUnique(pts, pt)
-  pts[0] = a.p.slice()
-  pts[pts.length - 1] = b.p.slice()
-  const clean = []
-  for (const pt of pts) pushUnique(clean, pt, 0.035)
-  clean[0] = a.p.slice()
-  clean[clean.length - 1] = b.p.slice()
-  return { points: clean, layer, strict }
+  return best
 }
 
 const PLAN_CACHE = new WeakMap()
 
-export function buildProjectScene(projectId, steps = []) {
-  if (steps && typeof steps === 'object' && PLAN_CACHE.has(steps)) {
+export function buildProjectScene(projectId, steps = [], options = {}) {
+  const live = Boolean(options.live) // true : ignore la table pré-calculée (génération hors ligne)
+  if (!live && steps && typeof steps === 'object' && PLAN_CACHE.has(steps)) {
     const cached = PLAN_CACHE.get(steps)
     if (cached.id === projectId) return cached.plan
   }
@@ -1269,7 +1441,7 @@ export function buildProjectScene(projectId, steps = []) {
   }
   // Broche de rail : le fil sort du trou vers l'extérieur de la breadboard (vers −z pour les rails
   // du haut, +z pour ceux du bas), jamais le long de la rangée de trous.
-  const railInfo = (p) => ({ p, mode: 'vertical', exit: [0, p[2] < 0.2 ? -1 : 1], launch: 0.36, part: null })
+  const railInfo = (p) => ({ p, mode: 'vertical', plug: true, exit: [0, p[2] < 0.2 ? -1 : 1], launch: 0.36, part: null })
 
   /* ---------- Pièces installées progressivement ---------- */
 
@@ -1329,7 +1501,7 @@ export function buildProjectScene(projectId, steps = []) {
     const name = top ? (plus ? 'topPlus' : 'topMinus') : (plus ? 'botPlus' : 'botMinus')
     const cm = text.match(/colonne\s+(\d+)/i)
     let c0
-    if (cm) c0 = clamp(Number(cm[1]) - 1, 0, 62)
+    if (cm) c0 = clamp(Number(cm[1]) - 1, 0, 30)
     else {
       c0 = railCounters[name] % 26
       railCounters[name] += 2
@@ -1473,7 +1645,9 @@ export function buildProjectScene(projectId, steps = []) {
         }
         if (n) {
           const [lx, ly, lz] = chipPin(n)
-          return localInfo(inst, lx, ly, lz, 0, lz > 0 ? 1 : -1, 'lateral', 0.36)
+          // Broche du 74HC595 : montée verticale au droit de la patte (les sorties latérales
+          // à hauteur de broche se croisaient entre pattes voisines), puis croisière à la couche.
+          return localInfo(inst, lx, ly, lz, 0, lz > 0 ? 1 : -1, 'vertical', 0.36)
         }
       }
       return null
@@ -1488,7 +1662,7 @@ export function buildProjectScene(projectId, steps = []) {
         if (n >= 1 && n <= 12) {
           const bottom = n <= 6
           const lx = bottom ? -0.6 + (n - 1) * 0.24 : 0.6 - (n - 7) * 0.24
-          return localInfo(inst, lx, bottom ? 0.25 : 1.12, 0, 0, bottom ? -1 : 1, bottom ? 'lateral' : 'rise', 0.38)
+          return localInfo(inst, lx, bottom ? 0.25 : 1.12, 0, 0, bottom ? -1 : 1, 'lateral', 0.38)
         }
       }
       return null
@@ -1552,7 +1726,9 @@ export function buildProjectScene(projectId, steps = []) {
       if (inst) {
         const key = m[2].toLowerCase()
         const lz = key === 'brun' ? -0.5 : key === 'rouge' ? -0.44 : -0.38
-        return localInfo(inst, 0.88, 0.1, lz, 1, 0, 'lateral', 0.44)
+        // Les trois cosses du servo sont espacées de 6 cm : chaque fil s'écarte dès la sortie.
+        const fan = key === 'brun' ? -0.55 : key === 'rouge' ? 0 : 0.55
+        return localInfo(inst, 0.88, 0.1, lz, 1, fan, 'lateral', 0.44)
       }
       return null
     }
@@ -1594,7 +1770,7 @@ export function buildProjectScene(projectId, steps = []) {
     m = t.match(/^LCD\s*·\s*broche\s+(\d+)/i)
     if (m) {
       const n = Number(m[1])
-      if (n >= 1 && n <= 16) return { p: LCD_PIN(n), mode: 'post', exit: [0, 1], launch: 0.5, part: 'lcd' }
+      if (n >= 1 && n <= 16) return { p: LCD_PIN(n), mode: 'post', exit: [0, 1], launch: 0.2, part: 'lcd' }
       return null
     }
 
@@ -1614,7 +1790,7 @@ export function buildProjectScene(projectId, steps = []) {
     const t = String(text || '')
     for (const [id, re] of Object.entries(KEYWORD_RE)) {
       if (re.test(t)) {
-        if (id === 'lcd') return { p: [LCD_CENTER.x, LCD_PIN_Y, LCD_CENTER.z + LCD_STAND.z], mode: 'post', exit: [0, 1], launch: 0.5, part: 'lcd' }
+        if (id === 'lcd') return { p: [LCD_CENTER.x, LCD_PIN_Y, LCD_CENTER.z + LCD_STAND.z], mode: 'post', exit: [0, 1], launch: 0.2, part: 'lcd' }
         const inst = find(id)
         if (inst) return { p: [inst.wx, Math.max(0.35, (inst.wy ?? 0) + 0.35), inst.wz], mode: 'lateral', exit: [0, 1], launch: 0.4, part: inst.key }
       }
@@ -1647,140 +1823,170 @@ export function buildProjectScene(projectId, steps = []) {
     })
   })
 
-  // Emprises au sol des pièces : chaque rectangle porte le sommet (`top`) de la pièce ; une
-  // couche n'est bloquée que si ce sommet dépasse sa hauteur de croisière (layerClear).
-  // `worldBoxes` contient toutes les boîtes 3D (y compris les résistances basses) pour vérifier
-  // que chaque raccord broche → porte ne traverse aucune autre pièce.
-  // `footprint` délimite le matériel (breadboard, Arduino, pièces) : hors de là, c'est la table.
-  const routeRects = [{ x0: -6.35, x1: -2.78, z0: -1.08, z1: 1.48, top: 0.78 }]
-  const worldBoxes = [{ key: 'uno', x0: -6.32, x1: -2.80, y0: 0, y1: 0.78, z0: -1.06, z1: 1.46 }]
-  // Emprise du matériel : breadboard avec ses rails et la zone d'accès aux broches de l'Arduino
-  // (les portes sont à ~0,36 devant les broches, le tronçon d'accès ajoute 0,28).
-  const footprint = [
-    { x0: -6.9, x1: -2.55, z0: -2.35, z1: 2.35 },
-    { x0: -2.88, x1: 5.66, z0: -1.55, z1: 2.0 },
-  ]
-  if (layout.screen) {
-    // Jeu réduit (0,12) derrière le module : les fils longent le dos du LCD sans le toucher et
-    // les rails du haut restent accessibles. Devant, la zone interdite déborde jusqu'à 0,56 :
-    // elle couvre la rangée de broches et les colonnes de montée des fils du LCD (au ras de la
-    // face avant) ; les voies de croisière passent devant les portes (z ≥ 0,60) ou derrière.
-    routeRects.push({ x0: LCD_CENTER.x - 2.1, x1: LCD_CENTER.x + 2.0, z0: LCD_CENTER.z - 0.33, z1: LCD_CENTER.z + 0.7, top: 2.4, clear: 0.12 })
-    worldBoxes.push(...lcdWorldBoxes())
-  }
-  for (const inst of instances) {
-    const boxes = PART_BOXES[inst.id]
-    if (!boxes) continue
-    const r = inst.rot || 0
-    const c = Math.cos(r)
-    const s = Math.sin(r)
-    let tallest = -Infinity
-    let bx0 = Infinity
-    let bx1 = -Infinity
-    let bz0 = Infinity
-    let bz1 = -Infinity
-    for (const bx of boxes) {
-      bx0 = Math.min(bx0, bx[0])
-      bx1 = Math.max(bx1, bx[1])
-      bz0 = Math.min(bz0, bx[4])
-      bz1 = Math.max(bz1, bx[5])
-      tallest = Math.max(tallest, bx[3] + inst.wy)
-    }
-    worldBoxes.push(...pieceBoxes({ id: inst.id, key: inst.key, pos: [inst.wx, inst.wy, inst.wz], rot: inst.rot }))
-    if (tallest <= layerClear(0)) continue
-    const specs = PART_ROUTE_RECTS[inst.id] || [[bx0, bx1, bz0, bz1]]
-    for (const [x0, x1, z0, z1] of specs) {
-      let ax0 = Infinity
-      let ax1 = -Infinity
-      let az0 = Infinity
-      let az1 = -Infinity
-      for (const [x, z] of [[x0, z0], [x0, z1], [x1, z0], [x1, z1]]) {
-        const wx = inst.wx + x * c + z * s
-        const wz = inst.wz - x * s + z * c
-        ax0 = Math.min(ax0, wx)
-        ax1 = Math.max(ax1, wx)
-        az0 = Math.min(az0, wz)
-        az1 = Math.max(az1, wz)
+  // Rails : les prises automatiques sont attribuées dans l'ordre des x de l'autre extrémité
+  // (faisceaux rangés, plus de fils qui vont chercher une colonne à l'opposé).
+  {
+    const RAIL_RE = /^Rail\s*([+−–-])\s*du\s+(haut|bas)/i
+    const seeds = { topPlus: 0, topMinus: 2, botPlus: 4, botMinus: 6 }
+    const groups = { topPlus: [], topMinus: [], botPlus: [], botMinus: [] }
+    wireDefs.forEach((def) => {
+      for (const side of ['a', 'b']) {
+        const text = side === 'a' ? def.from : def.to
+        const m = String(text || '').match(RAIL_RE)
+        if (!m) continue
+        if (/colonne\s+\d+/i.test(text)) continue
+        const plus = m[1] === '+'
+        const top = /haut/i.test(m[2])
+        const name = top ? (plus ? 'topPlus' : 'topMinus') : (plus ? 'botPlus' : 'botMinus')
+        const other = def[side === 'a' ? 'b' : 'a']
+        groups[name].push({ def, side, name, ox: other && other.p ? other.p[0] : 0 })
       }
-      routeRects.push({ x0: ax0, x1: ax1, z0: az0, z1: az1, top: tallest })
-      // La pièce et la zone de ses portes restent dans l'emprise du matériel.
-      footprint.push({ x0: ax0 - 0.34, x1: ax1 + 0.34, z0: az0 - 0.34, z1: az1 + 0.34 })
+    })
+    // Emprise des pièces et du LCD : un trou de rail couvert par un composant ne peut pas
+    // recevoir de fil (la montée verticale traverserait la pièce). On choisit donc pour chaque
+    // fil de rail la colonne libre la plus proche de son autre extrémité (faisceaux courts et
+    // propres, plus de port introuvable sous un bouton ou le buzzer).
+    const foot = [...LCD_BOXES]
+    for (const inst of instances) {
+      if (!PART_BOXES[inst.id]) continue
+      foot.push(...pieceBoxes({ id: inst.id, key: inst.key, pos: [inst.wx, inst.wy, inst.wz], rot: inst.rot || 0 }))
+    }
+    const railBlocked = (name, c) => {
+      const x = colX(c)
+      const z = RAIL[name]
+      return foot.some((b) => x > b.x0 - 0.16 && x < b.x1 + 0.16 && z > b.z0 - 0.16 && z < b.z1 + 0.16 && b.y0 < 0.5 && b.y1 > 0.1)
+    }
+    // Les rails + et − d'un même bord partagent leurs colonnes de trous : un trou n'est
+    // utilisé qu'une fois par bord (et pas juste à côté) pour que les montées des deux rails
+    // ne se croisent pas au-dessus du trou voisin.
+    const edge = (name) => (name === 'topPlus' || name === 'topMinus' ? 'top' : 'bot')
+    const usedCols = new Set()
+    for (const def of wireDefs) {
+      for (const side of ['a', 'b']) {
+        const text = side === 'a' ? def.from : def.to
+        const m = String(text || '').match(RAIL_RE)
+        if (!m || !/colonne\s+\d+/i.test(text)) continue
+        const plus = m[1] === '+'
+        const top = /haut/i.test(m[2])
+        const name = top ? (plus ? 'topPlus' : 'topMinus') : (plus ? 'botPlus' : 'botMinus')
+        const p = def[side] && def[side].p
+        if (p) usedCols.add(`${edge(name)}:${Math.round((p[0] + 2.2) / 0.25)}`)
+      }
+    }
+    for (const name of Object.keys(groups)) {
+      const list = groups[name].sort((u, v) => u.ox - v.ox)
+      let c = seeds[name]
+      const eg = edge(name)
+      for (const it of list) {
+        let best = -1
+        let bestD = Infinity
+        for (let k = 0; k <= 30; k++) {
+          if (railBlocked(name, k)) continue
+          if (usedCols.has(`${eg}:${k}`) || usedCols.has(`${eg}:${k - 1}`) || usedCols.has(`${eg}:${k + 1}`)) continue
+          const d = Math.abs(colX(k) - it.ox)
+          if (d < bestD) {
+            bestD = d
+            best = k
+          }
+        }
+        if (best < 0) {
+          best = Math.min(30, c)
+          let guard = 0
+          while ((railBlocked(name, best) || usedCols.has(`${eg}:${best}`)) && guard++ < 31) best = (best + 1) % 31
+        }
+        usedCols.add(`${eg}:${best}`)
+        it.def[it.side] = railInfo([colX(best), 0.24, RAIL[name]])
+        c += 2
+      }
     }
   }
 
-  // Grille de routage : bornes englobant les pièces, les broches et leurs portes de sortie.
-  const hint = { x0: -6.6, x1: 5.8, z0: -1.45, z1: 1.9 }
-  const growHint = (x, z, m = 0.3) => {
-    hint.x0 = Math.min(hint.x0, x - m)
-    hint.x1 = Math.max(hint.x1, x + m)
-    hint.z0 = Math.min(hint.z0, z - m)
-    hint.z1 = Math.max(hint.z1, z + m)
-  }
-  for (const def of wireDefs) {
-    for (const info of [def.a, def.b]) {
-      growHint(info.p[0], info.p[2], 0.25)
-      if (info.exit && (info.exit[0] || info.exit[1])) {
-        const [dx, dz] = info.exit
-        const L = (info.launch ?? 0.36) + 0.45
-        growHint(info.p[0] + dx * L, info.p[2] + dz * L, 0.12)
+  // Plusieurs fils sur la même broche (masse, alimentation, A0/A1…) : leurs raccords ne doivent
+  // pas monter côte à côte. Chaque fil reçoit un angle de sortie distinct (éventail) pour
+  // s'écarter dès la broche.
+  {
+    const keyOf = (p) => p[0].toFixed(2) + '|' + p[1].toFixed(2) + '|' + p[2].toFixed(2)
+    const groups = new Map()
+    wireDefs.forEach((def) => {
+      for (const side of ['a', 'b']) {
+        const info = def[side]
+        if (!info || !info.exit || (!info.exit[0] && !info.exit[1])) continue
+        const k = keyOf(info.p)
+        let g = groups.get(k)
+        if (!g) groups.set(k, (g = []))
+        g.push(info)
       }
+    })
+    for (const g of groups.values()) {
+      if (g.length < 2) continue
+      const n = g.length
+      g.forEach((info, idx) => {
+        const base = Math.atan2(info.exit[1], info.exit[0])
+        const off = n === 2 ? (idx === 0 ? -0.55 : 0.55) : (idx - (n - 1) / 2) * (1.2 / (n - 1))
+        const ang = base + off
+        info.exit = [Math.cos(ang), Math.sin(ang)]
+      })
     }
   }
-  const router = createWireRouter(routeRects, hint, footprint)
-  // Portes de sortie attribuées dans l'ordre des fils : chacune est espacée des précédentes
-  // (PORT_SEP), y compris pour deux fils qui partent de la même broche (angles distincts).
-  // Fils routés un par un : les portes d'un fil tiennent compte des tracés déjà posés, puis
-  // le fil réserve sa carte de chaleur, ses portes et ses raccords avant le suivant.
-  const usedPorts = []
-  const layerLoad = new Array(LAYER_COUNT).fill(0)
-  const routeInfo = { strict: 0, soft: 0, layers: new Array(LAYER_COUNT).fill(0), softWires: [] }
-  const wires = []
-  for (let i = 0; i < wireDefs.length; i++) {
-    const def = wireDefs[i]
-    // Couches essayées de la moins chargée à la plus chargée (à égalité : alternance).
-    const order = [...Array(LAYER_COUNT).keys()].sort(
-      (l1, l2) => layerLoad[l1] - layerLoad[l2] || ((l1 + i) % LAYER_COUNT) - ((l2 + i) % LAYER_COUNT),
-    )
-    let route = null
-    let pa = null
-    let pb = null
-    // Un fil du LCD sort par le haut de sa broche (y 0,575) : sa couche de croisière doit rester
-    // au-dessus de la barrette porteuse (sommet 0,47), sinon il redescend dans ses douilles.
-    const layers = [def.a, def.b].some((info) => info.mode === 'post' && info.part === 'lcd') ? order.filter((l) => layerY(l) >= LCD_PIN_Y) : order
-    // 1er passage : strict. 2e passage : souple (noyaux franchissables, portes au mieux).
-    for (const strict of [true, false]) {
-      for (const l of layers) {
-        const candA = placeWirePort(def.a, router, usedPorts, worldBoxes, l)
-        const candB = placeWirePort(def.b, router, usedPorts, worldBoxes, l)
-        const res = routeOnLayer(def.a, def.b, candA, candB, router, l, strict, false)
-        if (res) {
-          route = res
-          pa = candA
-          pb = candB
+
+  // Obstacles 3D du guide : Arduino, LCD et pièces (mêmes boîtes que scripts/audit-wires.mjs).
+  const obstacles = [{ key: 'uno', x0: -6.32, x1: -2.80, y0: 0, y1: 0.78, z0: -1.06, z1: 1.46 }]
+  if (layout.screen) obstacles.push(...LCD_BOXES)
+  for (const inst of instances) {
+    if (PART_BOXES[inst.id]) obstacles.push(...pieceBoxes({ id: inst.id, key: inst.key, pos: [inst.wx, inst.wy, inst.wz], rot: inst.rot || 0 }))
+  }
+  // Routes pré-calculées (src/wire-routes.generated.js) : mêmes fils (mêmes extrémités, étapes,
+  // couleurs) → on relit directement les tracés validés hors ligne par l'audit (instantané).
+  // Le calcul A* n'est relancé que si un guide ne correspond plus à la table.
+  let precomputed = null
+  let precomputedSoft = null
+  {
+    const table = live ? null : wireRoutes[projectId]
+    if (table && table.keys.length === wireDefs.length) {
+      const routes = []
+      let ok = true
+      for (let i = 0; i < wireDefs.length; i++) {
+        const d = wireDefs[i]
+        const k = table.keys[i]
+        if (!k || k[0] !== d.from || k[1] !== d.to || k[2] !== d.step || k[3] !== d.color) {
+          ok = false
           break
         }
+        routes.push(table.routes[i])
       }
-      if (route) break
-    }
-    if (route && !route.strict) {
-      routeInfo.softWires.push({ i, from: def.from, to: def.to })
-    }
-    if (!route) {
-      // Dernier recours : couche la moins chargée autorisée, chemin direct.
-      const l = layers[0]
-      pa = placeWirePort(def.a, router, usedPorts, worldBoxes, l)
-      pb = placeWirePort(def.b, router, usedPorts, worldBoxes, l)
-      route = routeOnLayer(def.a, def.b, pa, pb, router, l, false, true)
-    }
-    usedPorts.push([pa[0], pa[2]], [pb[0], pb[2]])
-    layerLoad[route.layer] += 1
-    routeInfo.layers[route.layer] += 1
-    if (route.strict) routeInfo.strict += 1
-    else routeInfo.soft += 1
-    if (route.points.every(isFinitePoint)) {
-      wires.push({ step: def.step, color: def.color, points: route.points, from: def.from, to: def.to, layer: route.layer })
+      if (ok) {
+        precomputed = routes
+        precomputedSoft = new Set(table.soft || [])
+      }
     }
   }
+  let wires
+  let softWires
+  let strictCount
+  let layerLoad
+  if (precomputed) {
+    layerLoad = new Array(MAX_LAYERS).fill(0)
+    softWires = []
+    wires = wireDefs.map((def, i) => {
+      const points = precomputed[i]
+      // Couche dominante : couche dont la hauteur est la plus fréquentée par le tracé.
+      const cnt = new Array(MAX_LAYERS).fill(0)
+      for (const p of points) {
+        for (let l = 0; l < MAX_LAYERS; l++) if (Math.abs(p[1] - layerY(l)) < 0.03) cnt[l] += 1
+      }
+      let layer = 0
+      for (let l = 1; l < MAX_LAYERS; l++) if (cnt[l] > cnt[layer]) layer = l
+      layerLoad[layer] += 1
+      if (precomputedSoft.has(i)) softWires.push({ i, from: def.from, to: def.to })
+      return { step: def.step, color: def.color, points, from: def.from, to: def.to, layer }
+    })
+    strictCount = wires.length - softWires.length
+  } else {
+    // Fils routés un par un, validés sur leur courbe réelle avant de réserver leur place.
+    ;({ wires, softWires, strictCount, layerLoad } = routeAllWires(wireDefs, obstacles))
+  }
+  const usedLayers = Math.max(1, ...layerLoad.map((n, l) => (n ? l + 1 : 0)))
+  const routeInfo = { strict: strictCount, soft: softWires.length, layers: layerLoad.slice(0, usedLayers), softWires }
 
   /* ---------- Légendes par étape ---------- */
 

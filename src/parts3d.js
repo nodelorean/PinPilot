@@ -398,7 +398,7 @@ export function buildIr() {
   pinHeader(rx, [-0.12, 0, 0.12], { z: 0.23, yPcb: 0.395, top: 0.1, up: 0.09, down: 0.34 })
   // télécommande : corps, LED infrarouge, touches colorées et repère OK
   const remote = new THREE.Group()
-  remote.position.set(-0.55, 0.1, 0)
+  remote.position.set(-0.55, 0.58, 0)
   remote.rotation.set(-0.5, 0.18, 0.06)
   rbox(remote, 0.72, 0.17, 2.0, 0.07, plastic(0x1b1c1f, { rough: 0.42, clear: 0.4 }), 0, 0, 0)
   rbox(remote, 0.56, 0.02, 1.5, 0.02, M.charcoal, 0, 0.09, -0.1)
@@ -639,6 +639,8 @@ export function buildMotor() {
   for (let i = 0; i < 3; i++) {
     const blade = new THREE.Group()
     blade.rotation.z = (i * Math.PI * 2) / 3
+    // Pales réduites (0,30 de rayon) : l'hélice tourne au-dessus de la table sans la traverser.
+    blade.scale.setScalar(0.42)
     const b = add(blade, bladeGeo, M.orange, 0, 0, 0)
     b.rotation.y = 0.42
     prop.add(blade)

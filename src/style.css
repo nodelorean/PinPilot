@@ -3257,7 +3257,8 @@ svg {
   cursor: not-allowed;
 }
 
-.viewport-panel.is-fallback .viewport__hint {
+.viewport-panel.is-fallback .viewport__hint,
+.viewport-panel.is-fallback .callout-layer {
   display: none;
 }
 
@@ -3473,7 +3474,8 @@ svg {
   display: none;
 }
 
-.viewport__fallback svg {
+/* Illustration de secours uniquement : les icônes des boutons gardent leur taille (.hud-btn svg). */
+.viewport__fallback > svg {
   width: min(320px, 80%);
   height: auto;
 }
@@ -7624,6 +7626,16 @@ button.project-card__preview--thumb {
   font-size: 0.76rem;
   line-height: 1.5;
   color: var(--muted);
+}
+
+/* Repli : l'aperçu remplace la vue 3D ; les commandes devenues inutiles laissent la place. */
+.viz-card.is-fallback .viz-tools,
+.viz-card.is-fallback .viz-foot__note {
+  display: none;
+}
+
+.viz-card.is-fallback .viz-fallback img {
+  max-height: 60%;
 }
 
 .viz-tools {

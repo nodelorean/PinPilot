@@ -55,8 +55,14 @@ function toonOf(src) {
     side: src.side,
     vertexColors: !!src.vertexColors,
     alphaTest: src.alphaTest || 0,
-    flatShading: !!src.flatShading,
   })
+  // MeshToonMaterial n'accepte pas flatShading : ne pas le transmettre (avertissements console).
+  // Recopier les réglages de profondeur/décalage pour garder les contours et calques identiques.
+  t.depthWrite = src.depthWrite
+  t.depthTest = src.depthTest
+  t.polygonOffset = !!src.polygonOffset
+  t.polygonOffsetFactor = src.polygonOffsetFactor ?? 0
+  t.polygonOffsetUnits = src.polygonOffsetUnits ?? 0
   // La toon ne lit pas la brillance des métaux : on éclaircit un peu l'or et l'étain.
   if (src.metalness !== undefined && src.metalness > 0.6) t.color.lerp(new THREE.Color(0xffffff), 0.18)
   t.userData = { ...(src.userData || {}), shared: true, toon: true }

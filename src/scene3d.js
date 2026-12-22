@@ -18,6 +18,7 @@ import { wireEndGeometry } from './wire-geo.js'
 import { createSceneQuality } from './scene-quality.js'
 import { isLowPower, applyLowPowerRenderer } from './low-power.js'
 import { applyToonLook, toonGradient, ISO_BASE_ASPECT, PAPER } from './iso-style.js'
+import { createDemo, drawStationLcd, DEMO_FRAME_MS, DEMO_MIN_DT } from './scene-demo.js'
 
 const BB = { x: 1.4, z: 0.2 }
 const BB_TOP = 0.22 // surface haute de la breadboard (épaisseur 0,22)
@@ -528,43 +529,9 @@ function arduinoPcbTexture() {
   })
 }
 
+const STATION_LCD_DEFAULT = ['T:22.5C H:48%', 'Presence detectee']
 function lcdTexture() {
-  return canvasTexture(1024, 288, (ctx, W, H) => {
-    // Rétroéclairage bleu : plus lumineux au centre, coins légèrement plus sombres.
-    const g = ctx.createLinearGradient(0, 0, 0, H)
-    g.addColorStop(0, '#2c69b0')
-    g.addColorStop(0.55, '#3474bb')
-    g.addColorStop(1, '#265d9f')
-    ctx.fillStyle = g
-    ctx.fillRect(0, 0, W, H)
-    const vig = ctx.createRadialGradient(W / 2, H / 2, H * 0.2, W / 2, H / 2, W * 0.62)
-    vig.addColorStop(0, 'rgba(255,255,255,0.07)')
-    vig.addColorStop(0.55, 'rgba(255,255,255,0)')
-    vig.addColorStop(1, 'rgba(2,12,32,0.22)')
-    ctx.fillStyle = vig
-    ctx.fillRect(0, 0, W, H)
-    // grille de pixels discrète
-    ctx.fillStyle = 'rgba(255,255,255,0.05)'
-    for (let y = 0; y < H; y += 6) ctx.fillRect(0, y, W, 1.3)
-    for (let x = 0; x < W; x += 6) ctx.fillRect(x, 0, 1.2, H)
-    // reflet de vitre en diagonale
-    const glare = ctx.createLinearGradient(0, 0, W, H)
-    glare.addColorStop(0, 'rgba(255,255,255,0.2)')
-    glare.addColorStop(0.22, 'rgba(255,255,255,0.04)')
-    glare.addColorStop(0.5, 'rgba(255,255,255,0)')
-    glare.addColorStop(1, 'rgba(0,0,0,0.1)')
-    ctx.fillStyle = glare
-    ctx.fillRect(0, 0, W, H)
-    // texte rétroéclairé
-    ctx.fillStyle = '#f8fcff'
-    ctx.shadowColor = 'rgba(180,220,255,0.85)'
-    ctx.shadowBlur = 8
-    ctx.font = 'bold 66px monospace'
-    ctx.textBaseline = 'middle'
-    ctx.fillText('T:22.5C H:48%', 42, 92)
-    ctx.fillText('Presence detectee', 42, 198)
-    ctx.shadowBlur = 0
-  })
+  return canvasTexture(1024, 288, (ctx, W, H) => drawStationLcd(ctx, W, H, STATION_LCD_DEFAULT[0], STATION_LCD_DEFAULT[1]))
 }
 
 /* ---------- Pièces ---------- */
@@ -1328,6 +1295,14 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     event.preventDefault()
     if (onContextLost) onContextLost()
   })
+  // Contexte restauré par le navigateur : three.js se réinitialise seul, on redemande une image
+  // et on signale que la vue 3D est de nouveau opérationnelle (masque l'illustration de secours).
+  renderer.domElement.addEventListener('webglcontextrestored', () => {
+    if (disposed) return
+    dirty = true
+    if (onFirstFrame) onFirstFrame()
+    schedule()
+  })
 
   const scene = new THREE.Scene()
   const startDark = themeIsDark()
@@ -1590,9 +1565,15 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   let wireframe = false
   let calloutsVisible = true
   let camAnim = null
+  let zoomBack = null // retour fluide du zoom après interruption d'une animation de branchement
   let wiring = null
   let wireIn = null
   let interacting = false
+  // Démonstration de l'étape finale (dernière étape du guide et aperçu 3D « montage fini »).
+  let demo = null
+  let demoTimer = 0
+  let demoTick = 0
+  let demoShadowFlip = false
   let visible = true
   let raf = 0
   let dirty = true
@@ -1831,6 +1812,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   function animateCamera(view, dur = 0.9) {
     quality.noteMotion()
     orbitZoom.cancel()
+    zoomBack = null
     camAnim = {
       fromPos: camera.position.clone(),
       toPos: orthoPos(view.pos, view.target),
@@ -2013,9 +1995,21 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   // Arrête l'animation en cours et remet les fils dans l'état de l'étape.
   function cancelWiring() {
     if (!wiring) return
-    camera.zoom = wiring.zoomFrom
-    orthoHalf = wiring.halfFrom
-    applyOrtho()
+    if (disposed) {
+      camera.zoom = wiring.zoomFrom
+      orthoHalf = wiring.halfFrom
+      applyOrtho()
+    } else {
+      // Retour fluide vers le cadrage d'origine (pas de saut si l'animation est interrompue).
+      zoomBack = {
+        fromZoom: camera.zoom,
+        toZoom: wiring.zoomFrom,
+        fromHalf: orthoHalf,
+        toHalf: wiring.halfFrom,
+        t: 0,
+        dur: 0.28,
+      }
+    }
     wiring = null
     tip.visible = false
     spot.visible = false
@@ -2063,6 +2057,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     const focusOf = (p) => (p.y < 0.2 ? new THREE.Vector3(p.x, 0.235, p.z) : p.clone())
     const start = focusOf(pts[0])
     const end = focusOf(pts[pts.length - 1])
+    zoomBack = null
     wiring = {
       list,
       main,
@@ -2199,6 +2194,67 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     return true
   }
 
+  /* ---------- Démonstration de l'étape finale ---------- */
+  // Affichée sur la dernière étape (test) et dans l'aperçu 3D « montage fini ». Les images de
+  // démo ne comptent jamais dans `busy` : en rendu logiciel, elles restent nettes (pleine
+  // résolution du repos) et sont cadencées à DEMO_FRAME_MS.
+  function stopDemo() {
+    if (demoTimer) {
+      window.clearTimeout(demoTimer)
+      demoTimer = 0
+    }
+    demoTick = 0
+    if (!demo) return
+    demo.stop()
+    demo = null
+    dirty = true
+    if (!software && renderer.shadowMap) renderer.shadowMap.needsUpdate = true
+  }
+
+  function syncDemo() {
+    const last = steps.length > 0 && currentStep === steps.length - 1
+    if (!last) {
+      if (demo) {
+        stopDemo()
+        schedule()
+      }
+      return
+    }
+    if (demo || disposed) return
+    demo = createDemo({
+      projectId: 'station-meteo',
+      scene,
+      software,
+      lcd: { texture: lcdTex, defaultLines: STATION_LCD_DEFAULT, kind: 'station' },
+      leds: [
+        { id: 'led-green', getObj: () => install.find((it) => it.id === 'led0')?.obj },
+        { id: 'led-yellow', getObj: () => install.find((it) => it.id === 'led1')?.obj },
+        { id: 'led-red', getObj: () => install.find((it) => it.id === 'led2')?.obj },
+      ],
+      parts: [{ id: 'hcsr', obj: hcsr, pos: [4.175, 0, 0.34], rot: 0 }],
+    })
+    dirty = true
+    if (!software && renderer.shadowMap) renderer.shadowMap.needsUpdate = true
+    schedule()
+  }
+
+  // Rendu logiciel : la démo (et la rotation automatique de l'aperçu 3D) redessine à cadence
+  // réduite, sans jamais déclencher la baisse de résolution des mouvements.
+  function scheduleDemoFrame() {
+    if (demoTimer || disposed) return
+    if (!software) {
+      dirty = true
+      schedule()
+      return
+    }
+    demoTimer = window.setTimeout(() => {
+      demoTimer = 0
+      if (disposed || !visible || document.hidden) return
+      dirty = true
+      schedule()
+    }, DEMO_FRAME_MS)
+  }
+
   let stepInit = false
   function setStep(index) {
     const next = Math.max(0, Math.min(steps.length - 1, index))
@@ -2218,6 +2274,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     const stepId = steps[currentStep] ? steps[currentStep].id : ''
     for (const c of callouts) c.el.classList.toggle('is-visible', calloutsVisible && c.step === stepId)
     setInstalled(currentStep, forward ? prev : -1)
+    syncDemo()
     animateCamera(STEP_VIEWS[stepId] || VIEWS.hero)
     const incoming = wires.filter((w) => w.userData.step === currentStep)
     if (incoming.length) startWireIn(incoming)
@@ -2246,12 +2303,25 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     if (disposed || !visible || document.hidden) return
     const rawDt = (now - lastTime) / 1000
     const dt = Math.min(0.05, rawDt)
+    // Animations de caméra et de pose : temps réel (borné à 0,2 s) pour rester à la bonne vitesse
+    // même quand les images sont lentes (rendu logiciel).
+    const dtVis = Math.min(0.2, rawDt)
     lastTime = now
     let needsRender = dirty
     dirty = false
     let animating = false
+    if (zoomBack) {
+      zoomBack.t += dtVis / zoomBack.dur
+      const kz = easeInOut(Math.min(1, zoomBack.t))
+      orthoHalf = zoomBack.fromHalf + (zoomBack.toHalf - zoomBack.fromHalf) * kz
+      camera.zoom = zoomBack.fromZoom + (zoomBack.toZoom - zoomBack.fromZoom) * kz
+      applyOrtho()
+      if (zoomBack.t >= 1) zoomBack = null
+      else animating = true
+      needsRender = true
+    }
     if (camAnim) {
-      camAnim.t += dt / camAnim.dur
+      camAnim.t += dtVis / camAnim.dur
       const k = easeInOut(Math.min(1, camAnim.t))
       camera.position.lerpVectors(camAnim.fromPos, camAnim.toPos, k)
       controls.target.lerpVectors(camAnim.fromTarget, camAnim.toTarget, k)
@@ -2275,9 +2345,9 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
       animating = true
     }
     const zooming = orbitZoom.update(dt)
-    const moved = controls.update()
+    const moved = controls.update(dtVis)
     if (moved || zooming) needsRender = true
-    const pop = updatePops(dt)
+    const pop = updatePops(dtVis)
     if (pop.changed) needsRender = true
     if (pop.active) popPending = true
     else if (popPending) {
@@ -2285,9 +2355,32 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
       popPending = false
       if (!software) renderer.shadowMap.needsUpdate = true
     }
+    // Démonstration de l'étape finale : avance en temps réel, sans entrer dans `busy` (en rendu
+    // logiciel l'image de démo reste nette à la résolution du repos ; cadence réduite ensuite).
+    let demoLive = false
+    if (demo && demo.active) {
+      demoLive = true
+      if (!software) {
+        demo.update(rawDt)
+        needsRender = true
+        // Les acteurs bougent : ombres recalculées une image sur deux (~30 Hz) pour ménager le GPU.
+        demoShadowFlip = !demoShadowFlip
+        if (renderer.shadowMap && demoShadowFlip) renderer.shadowMap.needsUpdate = true
+      } else {
+        demoTick += rawDt
+        if (demoTick >= DEMO_MIN_DT) {
+          demo.update(demoTick)
+          demoTick = 0
+          needsRender = true
+        }
+      }
+    }
     // `interacting` couvre tout le glisser (sans amorti, OrbitControls applique la rotation
     // dans l'événement pointeur et `controls.update()` ne signale plus de mouvement).
-    const busy = animating || moved || zooming || pop.active || interacting
+    // En rendu logiciel, la rotation automatique de l'aperçu 3D ne compte pas comme un mouvement :
+    // l'image reste nette (comme la démo), cadencée par scheduleDemoFrame.
+    const autoSpin = software && controls.autoRotate
+    const busy = animating || (moved && !autoSpin) || zooming || pop.active || interacting
     let renderCost = 0
     if (needsRender) {
       const t0 = performance.now()
@@ -2301,6 +2394,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     }
     quality.sample(rawDt, renderCost, busy, needsRender)
     if (busy) schedule()
+    else if (demoLive || autoSpin) scheduleDemoFrame()
   }
 
   function resize() {
@@ -2416,6 +2510,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   }
   function dispose() {
     disposed = true
+    stopDemo()
     cancelAnimationFrame(raf)
     quality.dispose()
     ro.disconnect()

@@ -796,6 +796,7 @@ export function viewportTemplate(guide) {
           <div class="viewport__fallback" id="viewport-fallback" hidden>
             ${stageArt()}
             <p>La vue 3D n'est pas disponible sur ce navigateur (WebGL bloqué ou trop lent). Le tableau de câblage reste complet.</p>
+            <button class="hud-btn" type="button" data-action="retry-guide-scene">${icons.reset}<span>Réessayer la vue 3D</span></button>
           </div>
         </div>
         <div class="viewport__hint" title="Raccourcis clavier : ← → changent d’étape, 1–4 changent de caméra, Espace lance le branchement">Glisser : tourner · Molette : zoomer</div>
@@ -1277,7 +1278,8 @@ export function project3dTemplate(projectItem, guide) {
           <div class="viz-loader" id="viz-loader" role="status"><span class="viz-loader__spin" aria-hidden="true"></span><span>Chargement de la vue 3D…</span></div>
           <div class="viz-fallback" id="viz-fallback" hidden>
             <img src="/previews/${escapeHtml(p.id)}.webp" alt="Aperçu 3D du montage fini : ${escapeHtml(p.title)}" width="960" height="640" decoding="async" />
-            <p>La vue 3D interactive n'est pas disponible sur ce navigateur. Voici l'aperçu du montage fini.</p>
+            <p>La vue 3D interactive n'a pas pu démarrer sur ce navigateur. Voici l'aperçu du montage fini.</p>
+            <button class="btn btn--dark btn--sm" type="button" data-action="viz-retry">Réessayer la vue 3D</button>
           </div>
         </div>
         <div class="viz-tools" role="group" aria-label="Commandes de la vue 3D">

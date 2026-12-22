@@ -4,7 +4,7 @@
 import * as THREE from 'three'
 import { warmStudioEnvironment, releaseWarmEnvironment } from './env-hdri.js'
 import { isSoftwareRenderer } from './gpu-warmup.js'
-import { isLowPower, markLowPower, lowPowerReason } from './low-power.js'
+import { isLowPower, markLowPower } from './low-power.js'
 
 const ATTEMPTS = [
   { antialias: true, powerPreference: 'high-performance' },
@@ -62,20 +62,40 @@ function tryContextRenderer({ alpha = false, preserveDrawingBuffer = false } = {
       renderer.debug.checkShaderErrors = false
       return renderer
     } catch {
-      /* essai suivant */
+      // Essai raté : rendre immédiatement le contexte pour ne pas saturer le navigateur.
+      try {
+        gl.getExtension('WEBGL_lose_context')?.loseContext()
+      } catch {
+        /* ignoré */
+      }
     }
   }
   return null
 }
 
+// Sonde brute : vrai si le navigateur sait créer un contexte WebGL en ce moment. Un échec
+// transitoire (limite de contextes atteinte, onglet en cours de restauration) n'est PAS une
+// absence de WebGL : ne jamais figer « no-webgl » sur un essai isolé.
+function rawWebglProbe() {
+  try {
+    const c = document.createElement('canvas')
+    const gl = c.getContext('webgl2') || c.getContext('webgl')
+    if (!gl) return false
+    // Sonde immédiatement relâchée : ne jamais laisser un contexte ouvert derrière soi.
+    gl.getExtension('WEBGL_lose_context')?.loseContext()
+    return true
+  } catch {
+    return false
+  }
+}
+
 // Point d'entrée unique pour les renderers hors scènes (visionneuse de pièces) : même repli que
 // les scènes avec un canvas transparent. Retourne null (sans erreur console) si WebGL manque.
 export function createViewRenderer({ alpha = true, preserveDrawingBuffer = false } = {}) {
-  if (typeof document === 'undefined' || lowPowerReason() === 'no-webgl') return null
+  if (typeof document === 'undefined') return null
   if (isLowPower()) {
-    const renderer = tryContextRenderer({ alpha, preserveDrawingBuffer })
-    if (!renderer) markLowPower('no-webgl')
-    return renderer
+    // Rendu logiciel ou mode allégé : tentative à chaque appel (aucun état collant).
+    return tryContextRenderer({ alpha, preserveDrawingBuffer })
   }
   const attempts = [
     { antialias: true, alpha, preserveDrawingBuffer, powerPreference: 'high-performance' },
@@ -91,18 +111,16 @@ export function createViewRenderer({ alpha = true, preserveDrawingBuffer = false
       /* essai suivant */
     }
   }
-  markLowPower('no-webgl')
+  if (!rawWebglProbe()) markLowPower('no-webgl')
   return null
 }
 
 // Crée un renderer WebGL avec les replis habituels (certains pilotes refusent antialias ou high-performance).
+// Chaque appel retente une création fraîche : un échec passé (trop de contextes ouverts) ne doit
+// pas condamner définitivement la vue 3D.
 export function createRendererWithFallback() {
-  // WebGL déjà constaté absent : inutile de faire crier THREE.WebGLRenderer dans la console.
-  if (lowPowerReason() === 'no-webgl') return null
   if (isLowPower()) {
-    const renderer = tryContextRenderer()
-    if (!renderer) markLowPower('no-webgl')
-    return renderer
+    return tryContextRenderer()
   }
   for (const opts of ATTEMPTS) {
     try {
@@ -115,9 +133,9 @@ export function createRendererWithFallback() {
       /* essai suivant */
     }
   }
-  // Aucun contexte WebGL possible : le site reste utilisable (illustrations de secours) et
-  // passe en mode allégé pour le CSS.
-  markLowPower('no-webgl')
+  // Aucun contexte créé : le mode allégé n'est posé que si une sonde fraîche confirme l'absence
+  // réelle de WebGL ; sinon (échec passager) le prochain essai pourra réussir.
+  if (!rawWebglProbe()) markLowPower('no-webgl')
   return null
 }
 

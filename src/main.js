@@ -327,12 +327,24 @@ function switchTab(name, after, instant = false) {
   const to = views[name]
 
   const finish = () => {
+    const leavingTab = state.tab
     state.tab = name
     saveState()
     updateTabs()
     from.hidden = true
     from.classList.remove('is-leaving')
     to.hidden = false
+    // Quitte l'inventaire (vers n'importe quel onglet, Guide compris) : libère la visionneuse
+    // de pièce et son contexte WebGL.
+    if (leavingTab === 'inventaire' && partViewer) {
+      const oldViewer = partViewer
+      partViewer = null
+      try {
+        oldViewer.dispose()
+      } catch {
+        /* déjà libérée */
+      }
+    }
     if (name === 'guide') {
       ensureGuide()
       window.requestAnimationFrame(() => {
@@ -340,6 +352,17 @@ function switchTab(name, after, instant = false) {
         centerCurrentStepDot()
       })
     } else {
+      // Quitte l'onglet Guide : libère son contexte WebGL (la scène sera reconstruite au retour).
+      if (leavingTab === 'guide' && guideReady) {
+        window.clearTimeout(stepTimer)
+        disposeScene()
+        guideReady = false
+        if (views.guide) views.guide.innerHTML = ''
+      }
+      // Retour sur l'inventaire : remonte la visionneuse sur la pièce sélectionnée.
+      if (name === 'inventaire' && viewerRequested && !partViewer) {
+        window.requestAnimationFrame(() => mountPartViewer(getView().partsMap[state.selectedPartId]))
+      }
       // La carte vedette, le catalogue et la bannière reflètent l'inventaire et le guide actif.
       refreshKitsAndProjects()
       updateBannerCta()
@@ -771,17 +794,29 @@ function initScene(guide = activeGuide()) {
     })
     if (!on) updateWiringButton()
   }
+  setFallback(false)
 
-  // Si la première image n'arrive pas (WebGL bloqué ou trop lent), on montre l'illustration de secours.
-  window.clearTimeout(sceneWatchdog)
-  const watchdog = window.setTimeout(() => setFallback(true), 8000)
-  sceneWatchdog = watchdog
+  // Si la première image n'arrive pas (WebGL bloqué ou trop lent), on montre l'illustration de
+  // secours. Onglet caché : on reporte la vérification au lieu de pénaliser un rendu ralenti.
+  let firstOk = false
+  const armWatchdog = (ms = 8000) => {
+    window.clearTimeout(sceneWatchdog)
+    sceneWatchdog = window.setTimeout(() => {
+      if (!alive() || firstOk) return
+      if (document.hidden) {
+        armWatchdog(4000)
+        return
+      }
+      setFallback(true)
+    }, ms)
+  }
+  armWatchdog()
 
   const loader = guideId === DEFAULT_GUIDE_ID ? import('./scene3d.js') : import('./scene3d-generic.js')
   loader
     .then(async ({ createScene }) => {
       if (!alive()) {
-        window.clearTimeout(watchdog)
+        window.clearTimeout(sceneWatchdog)
         return
       }
       try {
@@ -794,11 +829,12 @@ function initScene(guide = activeGuide()) {
           isCancelled: () => !alive(),
           onFirstFrame: () => {
             if (!alive()) return
-            window.clearTimeout(watchdog)
+            firstOk = true
+            window.clearTimeout(sceneWatchdog)
             if (fallbackShown) setFallback(false)
           },
           onContextLost: () => {
-            window.clearTimeout(watchdog)
+            window.clearTimeout(sceneWatchdog)
             setFallback(true)
           },
           onWiringState: (playing, completed) => {
@@ -816,11 +852,11 @@ function initScene(guide = activeGuide()) {
               /* scène déjà libérée */
             }
           }
-          window.clearTimeout(watchdog)
+          window.clearTimeout(sceneWatchdog)
           return
         }
         if (!built) {
-          window.clearTimeout(watchdog)
+          window.clearTimeout(sceneWatchdog)
           setFallback(true)
           return
         }
@@ -830,7 +866,7 @@ function initScene(guide = activeGuide()) {
         updateWiringButton()
       } catch (err) {
         console.error(err)
-        window.clearTimeout(watchdog)
+        window.clearTimeout(sceneWatchdog)
         setFallback(true)
       }
     })
@@ -1175,6 +1211,8 @@ function vizSetFallback(on) {
   const loader = $('#viz-loader', vizDialog)
   if (loader) loader.hidden = true
   if (fallback) fallback.hidden = !on
+  const card = $('.viz-card', vizDialog)
+  if (card) card.classList.toggle('is-fallback', Boolean(on))
   $$('.viz-chip', vizDialog).forEach((b) => {
     b.disabled = Boolean(on)
   })
@@ -1235,9 +1273,18 @@ function initVizScene(id, guide) {
   if (!container) return
   const token = vizState.token
   const alive = () => token === vizState.token && vizState.projectId === id
-  vizState.watchdog = window.setTimeout(() => {
-    if (alive() && !vizState.firstFrame) vizSetFallback(true)
-  }, 9000)
+  const armVizWatchdog = (ms = 9000) => {
+    if (vizState.watchdog) window.clearTimeout(vizState.watchdog)
+    vizState.watchdog = window.setTimeout(() => {
+      if (!alive() || vizState.firstFrame) return
+      if (document.hidden) {
+        armVizWatchdog(4000)
+        return
+      }
+      vizSetFallback(true)
+    }, ms)
+  }
+  armVizWatchdog()
   const loader = id === DEFAULT_GUIDE_ID ? import('./scene3d.js') : import('./scene3d-generic.js')
   loader
     .then(async ({ createScene }) => {
@@ -1498,7 +1545,23 @@ document.addEventListener('click', (event) => {
     else if (action === 'close-project-guide') closeProjectGuide()
     else if (action === 'open-project-3d') openProject3d(actionEl.dataset.project)
     else if (action === 'close-project-3d') closeProject3d()
-    else if (action === 'viz-autorotate') {
+    else if (action === 'viz-retry') {
+      const rid = vizState.projectId
+      const rguide = rid ? getGuide(rid) : null
+      if (rid && rguide) {
+        disposeVizScene()
+        vizState.firstFrame = false
+        vizSetFallback(false)
+        const ld = $('#viz-loader', vizDialog)
+        if (ld) ld.hidden = false
+        initVizScene(rid, rguide)
+      }
+    } else if (action === 'retry-guide-scene') {
+      if (state.tab === 'guide' && guideReady) {
+        disposeScene()
+        initScene(activeGuide())
+      }
+    } else if (action === 'viz-autorotate') {
       vizState.autoRotate = !vizState.autoRotate
       if (vizState.scene) vizState.scene.setAutoRotate(vizState.autoRotate)
       updateVizAutoRotateBtn()

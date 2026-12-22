@@ -315,10 +315,14 @@ export async function createPartViewer() {
     renderer.setPixelRatio(ratio)
     resize()
   }
-  function loop() {
+  let lastNow = 0
+  function loop(now) {
     raf = 0
     if (disposed || !visible || document.hidden) return
-    const moved = controls.update()
+    // Rotation automatique à la bonne vitesse même à cadence réduite (rendu logiciel).
+    const dtRaw = lastNow ? Math.min(0.2, Math.max(0, (now - lastNow) / 1000)) : 1 / 60
+    lastNow = now
+    const moved = controls.update(dtRaw)
     const active = moved || interacting
     if (active || needsRender) {
       renderer.render(scene, camera)
