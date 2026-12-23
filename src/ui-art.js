@@ -1,30 +1,18 @@
 // Logo, icônes d'interface et illustration de secours pour la vue 3D.
 
 export const logoMark = `<svg viewBox="0 0 44 44" aria-hidden="true" focusable="false">
-  <defs>
-    <linearGradient id="pp-logo" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#60A5FA"/>
-      <stop offset="0.48" stop-color="#3B82F6"/>
-      <stop offset="1" stop-color="#1D4ED8"/>
-    </linearGradient>
-    <radialGradient id="pp-logo-glow" cx="24%" cy="18%" r="76%">
-      <stop offset="0" stop-color="#DBEAFE" stop-opacity="0.48"/>
-      <stop offset="0.55" stop-color="#3B82F6" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  <rect x="1" y="1" width="42" height="42" rx="13" fill="url(#pp-logo)"/>
-  <rect x="1" y="1" width="42" height="42" rx="13" fill="url(#pp-logo-glow)"/>
-  <rect x="1.6" y="1.6" width="40.8" height="40.8" rx="12.4" fill="none" stroke="rgba(255,255,255,0.42)" stroke-width="1.2"/>
-  <path d="M12 30c0-7 5-7 10-7s10 0 10-8" fill="none" stroke="#F8FAFC" stroke-width="2.6" stroke-linecap="round"/>
-  <circle cx="12" cy="31" r="4" fill="#F8FAFC"/>
-  <circle cx="32" cy="13" r="3.6" fill="#F8FAFC"/>
-  <circle cx="22" cy="23" r="2.2" fill="#080D1A" stroke="#DBEAFE" stroke-width="1.2"/>
+  <rect x="1.5" y="1.5" width="41" height="41" rx="13" fill="#08090D" stroke="rgba(255,255,255,0.22)" stroke-width="1.4"/>
+  <path d="M12 30c0-7 5-7 10-7s10 0 10-8" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="12" cy="31" r="4" fill="#22D3EE"/>
+  <circle cx="32" cy="13" r="3.8" fill="#A855F7"/>
+  <circle cx="22" cy="23" r="2.1" fill="#000000" stroke="#FFFFFF" stroke-width="1.2"/>
 </svg>`
 
 const ic = (paths) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths}</svg>`
 
 export const icons = {
+  search: ic('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/>'),
   grid: ic('<rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/>'),
   steps: ic('<path d="M9 6h11M9 12h11M9 18h8"/><circle cx="4.5" cy="6" r="1.1" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1.1" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1.1" fill="currentColor" stroke="none"/>'),
   arrowRight: ic('<path d="M5 12h14M13 6l6 6-6 6"/>'),

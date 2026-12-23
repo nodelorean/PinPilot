@@ -1,0 +1,534 @@
+/* ==========================================================================
+   PinPilot — Onglet Inventaire (Catalogue produit, tuiles sombres, coche ronde)
+   ========================================================================== */
+
+.inventory-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.inventory-head__lead {
+  margin-top: var(--space-2);
+  color: var(--ink-muted);
+  max-width: 54ch;
+}
+
+.inventory-head__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.count-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-elevated);
+  font-family: var(--font-display);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+/* Sélecteur de kit en pastilles sobres */
+.section--kits {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.section-head p {
+  color: var(--ink-muted);
+  font-size: var(--text-sm);
+  margin-top: 4px;
+}
+
+.kit-badge {
+  font-size: var(--text-xs);
+  color: var(--ink-muted);
+}
+
+.kits-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-3);
+}
+
+.kit-card {
+  text-align: left;
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    background-color var(--dur-fast) var(--ease);
+}
+
+.kit-card:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-elevated);
+}
+
+.kit-card.is-active {
+  border-color: var(--border-checked);
+  background: var(--surface-elevated);
+}
+
+.kit-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.kit-card__check {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: transparent;
+}
+
+.kit-card.is-active .kit-card__check {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+
+.kit-card__check svg {
+  width: 13px;
+  height: 13px;
+}
+
+.kit-card__name {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--text-base);
+}
+
+.kit-card__desc {
+  font-size: var(--text-xs);
+  color: var(--ink-muted);
+  line-height: 1.45;
+}
+
+.kit-card__count {
+  margin-top: auto;
+  font-size: var(--text-xs);
+  color: var(--ink-secondary);
+}
+
+/* Grille de travail : catalogue de tuiles sombres à gauche + visionneuse 3D sticky à droite */
+.work-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.inventory-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.panel-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.panel-heading__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.part-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.part-group__title {
+  font-family: var(--font-display);
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.part-group__note {
+  font-size: var(--text-xs);
+  color: var(--ink-muted);
+}
+
+/* Tuiles produits sombres : 1 pièce par tuile, coche ronde en haut à droite, contour clair si cochée */
+.parts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  gap: var(--space-3);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 420px;
+}
+
+.part-card {
+  position: relative;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  overflow: hidden;
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    background-color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+  contain: layout style paint;
+}
+
+.part-card:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-elevated);
+}
+
+/* Contour clair si cochée (planche de référence) */
+.part-card.is-owned {
+  border-color: rgba(255, 255, 255, 0.34);
+}
+
+.part-card.is-selected {
+  border-color: var(--cyan);
+  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.35);
+}
+
+.part-card__main {
+  width: 100%;
+  padding: 14px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  text-align: left;
+}
+
+.part-card__art {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-sm);
+  background: #050609;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.part-card__art.has-thumb svg {
+  display: none;
+}
+
+.part-card__art svg {
+  width: 72%;
+  height: 72%;
+}
+
+.part-card__thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 6px;
+}
+
+.part-card__name {
+  font-family: var(--font-display);
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+/* Quantité en badge discret */
+.part-card__qty {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid var(--border);
+  font-size: 0.7rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-secondary);
+}
+
+/* Coche ronde en haut à droite */
+.part-card__check {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  cursor: pointer;
+}
+
+.part-card__check input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.check-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(0, 0, 0, 0.72);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: transparent;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+.check-dot svg {
+  width: 13px;
+  height: 13px;
+}
+
+.part-card__check input:checked + .check-dot {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+
+.part-card__check input:focus-visible + .check-dot {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+.part-card__remove {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: rgba(0, 0, 0, 0.8);
+  color: var(--ink-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.part-card__remove svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* Formulaire ajout composant */
+.add-part {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.add-part input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 6px 10px;
+  font-size: var(--text-sm);
+  outline: none;
+}
+
+.add-part input::placeholder {
+  color: var(--ink-muted);
+}
+
+/* Panneau latéral sticky : Visionneuse 3D de la pièce */
+.side {
+  position: sticky;
+  top: calc(var(--header-h) + 16px);
+}
+
+.viewer-panel {
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.part-viewer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.part-viewer__label {
+  font-size: var(--text-xs);
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+
+.part-viewer__stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-md);
+  background: #030407;
+  border: 1px solid var(--border);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.part-viewer__stage.has-3d .part-viewer__art {
+  display: none;
+}
+
+.part-viewer__canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.part-viewer__art {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.part-viewer__art.has-thumb svg {
+  display: none;
+}
+
+.part-viewer__thumb {
+  width: 84%;
+  height: 84%;
+  object-fit: contain;
+}
+
+.part-viewer__hint {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: rgba(0, 0, 0, 0.72);
+  border: 1px solid var(--border);
+  font-size: 0.7rem;
+  color: var(--ink-muted);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.part-viewer__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.part-viewer__title {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.part-viewer__desc {
+  font-size: var(--text-sm);
+  color: var(--ink-muted);
+  line-height: 1.5;
+}
+
+.part-viewer__used {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-xs);
+  color: var(--cyan);
+}
+
+.part-viewer__used svg {
+  width: 14px;
+  height: 14px;
+}
+
+.part-viewer__facts {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.part-viewer__facts > div {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+}
+
+.part-viewer__facts dt {
+  font-size: 0.7rem;
+  color: var(--ink-muted);
+}
+
+.part-viewer__facts dd {
+  margin: 2px 0 0;
+  font-family: var(--font-display);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+@media (max-width: 980px) {
+  .work-grid {
+    grid-template-columns: 1fr;
+  }
+  .side {
+    position: static;
+  }
+}
+
+@media (max-width: 520px) {
+  .parts-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .add-part {
+    flex-direction: column;
+  }
+}

@@ -72,7 +72,7 @@ function partCardTemplate(p, { owned, selected, index }) {
         <span class="check-dot">${icons.check}</span>
       </label>`
   return `
-    <div class="part-card${p.bonus ? ' part-card--bonus' : ''}${owned ? ' is-owned' : ''}${selected ? ' is-selected' : ''}" data-part="${p.id}" style="--i:${Math.min(index, 14)}">
+    <div class="part-card tilt-card${p.bonus ? ' part-card--bonus' : ''}${owned ? ' is-owned' : ''}${selected ? ' is-selected' : ''}" data-part="${p.id}" style="--i:${Math.min(index, 14)}">
       <button class="part-card__main" type="button" data-action="select" data-id="${p.id}" aria-label="Voir la pièce : ${p.name}">
         <span class="part-card__art${hasThumb(p) ? ' has-thumb' : ''}">${partArt(p)}${thumbImg(p, 'part-card__thumb')}</span>
         <span class="part-card__name">${p.name}</span>
@@ -118,7 +118,7 @@ export function kitsGridTemplate(view) {
 
 function kitCardTemplate(kit, active) {
   return `
-    <button class="kit-card${active ? ' is-active' : ''}" type="button" data-action="select-kit" data-kit="${kit.id}" aria-pressed="${active}">
+    <button class="kit-card tilt-card${active ? ' is-active' : ''}" type="button" data-action="select-kit" data-kit="${kit.id}" aria-pressed="${active}">
       <span class="kit-card__top">
         <span class="tag tag--${kit.tone}">${kit.tag}</span>
         <span class="kit-card__check">${icons.check}</span>
@@ -276,45 +276,9 @@ function projectPreviewTemplate(p, guide, { stepIndex = 0, total = 0, done = 0 }
     </div>`
 }
 
-function projectCardTemplate(p, view) {
+function projectCardTemplate(p, view, isFeatured = false) {
   const missing = p.required.filter((id) => !view.owned.has(id))
   const guide = getGuide(p.id)
-
-  if (view.activeGuideId === p.id && guide) {
-    const total = guide.steps.length
-    const prog = view.progress?.[p.id] || { stepIndex: view.stepIndex, validated: view.validated }
-    const done = prog?.validated?.size || 0
-    const stepIndex = Math.min(total - 1, prog?.stepIndex || 0)
-    const started = done > 0 || stepIndex > 0
-    const meta = [
-      ['Niveau', guide.difficulty],
-      ['Durée', guide.time || guide.duration],
-      ['Étapes', String(total)],
-      ['Avancement', `${done} / ${total} validées`],
-    ]
-    return `
-      <article class="project-card project-card--featured" data-project="${p.id}">
-        <div class="project-card__body">
-          <div class="project-card__top">
-            <span class="tag tag--light">Guide actif · ${escapeHtml(guide.category || 'Projet')}</span>
-            ${compatBadge(missing)}
-          </div>
-          <h3>${escapeHtml(p.title)}</h3>
-          <p class="project-card__desc">${escapeHtml(p.desc)}</p>
-          <ul class="project-card__tags">${(guide.partsSummary || []).map((t) => `<li>${escapeHtml(t)}</li>`).join('')}</ul>
-          <dl class="project-card__meta">${meta.map(([k, v]) => `<div><dt>${k}</dt><dd>${escapeHtml(v)}</dd></div>`).join('')}</dl>
-          <button class="btn btn--accent" type="button" data-action="launch-guide">
-            <span>${started ? `Reprendre le guide 3D · étape ${stepIndex + 1}` : 'Lancer le guide 3D'}</span>${icons.arrowRight}
-          </button>
-          <button class="btn btn--ghost project-card__3d-link" type="button" data-action="open-project-3d" data-project="${p.id}">
-            ${icons.rotate}<span>Voir le montage en 3D</span>
-          </button>
-          <p class="project-card__hint">Guide sélectionné : il reste affiché ici et ta progression est conservée à chaque visite.</p>
-        </div>
-        ${projectPreviewTemplate(p, guide, { stepIndex, total, done })}
-      </article>`
-  }
-
   const totalSteps = guide?.steps?.length || 0
   const prog = guide ? view.progress?.[p.id] : null
   const doneSteps = prog?.validated?.size || 0
@@ -322,66 +286,78 @@ function projectCardTemplate(p, view) {
   const started = totalSteps > 0 && (doneSteps > 0 || progStep > 0)
   const progPct = totalSteps ? Math.round(((progStep + 1) / totalSteps) * 100) : 0
 
-  const partsHtml = p.required
-    .map((id) => {
-      const part = view.partsMap[id]
-      if (!part) return ''
-      const has = view.owned.has(id)
-      return `<li class="mini-part${has ? '' : ' is-missing'}" title="${part.name}${has ? '' : ' (manquant)'}">${partArt(part)}</li>`
-    })
-    .join('')
-
-  const partsList = p.required
-    .map((id) => {
-      const part = view.partsMap[id]
-      if (!part) return ''
-      const has = view.owned.has(id)
-      return `<li class="${has ? 'is-ok' : 'is-missing'}">${has ? icons.check : icons.x}<span>${part.name}</span></li>`
-    })
-    .join('')
+  if (isFeatured && guide) {
+    return `
+      <article class="project-card project-card--featured tilt-card" data-project="${p.id}">
+        <div class="project-card__media" data-action="open-project-3d" data-project="${p.id}" role="button" tabindex="0" aria-label="Voir ${escapeHtml(p.title)} en 3D">
+          <img src="/previews/${p.id}.webp" alt="${escapeHtml(p.title)}" width="960" height="640" decoding="async" />
+          <span class="project-card__media-badge">${icons.cube}<span>Vue 3D</span></span>
+        </div>
+        <div class="project-card__content">
+          <div class="project-card__top">
+            <span class="tag tag--light">${escapeHtml(guide.category || p.category || 'Projet')} · ${escapeHtml(p.difficulty)}</span>
+            ${compatBadge(missing)}
+          </div>
+          <h3>${escapeHtml(p.title)}</h3>
+          <p class="project-card__desc">${escapeHtml(p.desc)}</p>
+          <div class="project-card__meta-row">
+            <span class="project-card__time">${icons.clock}<span>${escapeHtml(p.time)}</span></span>
+            <span>${totalSteps} étapes</span>
+            <span>${p.required.length} pièces</span>
+          </div>
+          ${
+            started
+              ? `<div class="project-card__progress">
+                  <p class="project-card__progress-label">Étape <strong>${progStep + 1}</strong> / ${totalSteps} · ${doneSteps} validée${doneSteps > 1 ? 's' : ''}</p>
+                  <div class="project-card__progress-bar" role="progressbar" aria-valuemin="1" aria-valuemax="${totalSteps}" aria-valuenow="${progStep + 1}"><span style="width:${progPct}%"></span></div>
+                </div>`
+              : ''
+          }
+          <div class="project-card__actions">
+            <button class="btn btn--accent" type="button" data-action="open-project-guide" data-project="${p.id}">
+              <span>${started ? `Reprendre · étape ${progStep + 1}` : 'Lancer le guide 3D'}</span>${icons.arrowRight}
+            </button>
+            <button class="btn btn--ghost" type="button" data-action="open-project-apercu" data-project="${p.id}">
+              <span>Aperçu</span>
+            </button>
+          </div>
+        </div>
+      </article>`
+  }
 
   return `
-    <article class="project-card" data-project="${p.id}">
-      <div class="project-card__top">
-        <span class="tag tag--${p.difficulty === 'Débutant' ? 'sage' : 'amber'}">${p.difficulty}</span>
-        ${compatBadge(missing)}
+    <article class="project-card tilt-card" data-project="${p.id}">
+      <div class="project-card__media" data-action="${guide ? 'open-project-3d' : 'open-project-apercu'}" data-project="${p.id}" role="button" tabindex="0" aria-label="Voir ${escapeHtml(p.title)} en 3D">
+        <img src="/previews/${p.id}.webp" alt="${escapeHtml(p.title)}" width="960" height="640" loading="lazy" decoding="async" />
+        ${guide ? `<span class="project-card__media-badge">${icons.cube}<span>3D</span></span>` : ''}
       </div>
-      <h3>${p.title}</h3>
-      <p class="project-card__desc">${p.desc}</p>
-      ${
-        started
-          ? `<div class="project-card__progress">
-        <p class="project-card__progress-label">Étape <strong>${progStep + 1}</strong> / ${totalSteps} <span>· ${doneSteps} validée${doneSteps > 1 ? 's' : ''}</span></p>
-        <div class="project-card__progress-bar" role="progressbar" aria-valuemin="1" aria-valuemax="${totalSteps}" aria-valuenow="${progStep + 1}" aria-label="Progression : étape ${progStep + 1} sur ${totalSteps}"><span style="width:${progPct}%"></span></div>
-      </div>`
-          : ''
-      }
-      <ul class="project-card__parts" aria-label="Pièces nécessaires">${partsHtml}</ul>
-      <details class="project-card__more">
-        <summary>Voir le matériel (${p.required.length} pièces)</summary>
-        <ul class="project-card__parts-list">${partsList}</ul>
-      </details>
-      <div class="project-card__footer${guide ? ' project-card__footer--with-thumb' : ''}">
-        <div class="project-card__footer-main">
-          <span class="project-card__time">${icons.clock}<span>${p.time}</span></span>
+      <div class="project-card__content">
+        <div class="project-card__top">
+          <span class="tag tag--${p.difficulty === 'Débutant' ? 'sage' : 'amber'}">${escapeHtml(p.difficulty)}</span>
+          ${compatBadge(missing)}
+        </div>
+        <h3>${escapeHtml(p.title)}</h3>
+        <p class="project-card__desc">${escapeHtml(p.desc)}</p>
+        ${
+          started
+            ? `<div class="project-card__progress">
+                <p class="project-card__progress-label">Étape <strong>${progStep + 1}</strong> / ${totalSteps}</p>
+                <div class="project-card__progress-bar" role="progressbar" aria-valuemin="1" aria-valuemax="${totalSteps}" aria-valuenow="${progStep + 1}"><span style="width:${progPct}%"></span></div>
+              </div>`
+            : ''
+        }
+        <div class="project-card__meta-row">
+          <span class="project-card__time">${icons.clock}<span>${escapeHtml(p.time)}</span></span>
+          <span>${p.required.length} pièces</span>
+        </div>
+        <div class="project-card__actions">
           ${
             guide
-              ? `<div class="project-card__actions">
-                  <button class="btn btn--ghost btn--sm" type="button" data-action="open-project-apercu" data-project="${p.id}">Aperçu</button>
-                  <button class="btn btn--dark btn--sm" type="button" data-action="open-project-guide" data-project="${p.id}">${icons.steps}<span>Ouvrir le guide 3D</span></button>
-                </div>`
+              ? `<button class="btn btn--dark btn--sm" type="button" data-action="open-project-guide" data-project="${p.id}"><span>Guide 3D</span>${icons.arrowRight}</button>
+                 <button class="btn btn--ghost btn--sm" type="button" data-action="open-project-apercu" data-project="${p.id}">Aperçu</button>`
               : '<span class="soon-pill">Guide bientôt</span>'
           }
         </div>
-        ${
-          guide
-            ? `<button class="project-card__preview project-card__preview--thumb" type="button" data-action="open-project-3d" data-project="${p.id}" aria-label="Voir ${escapeHtml(p.title)} en 3D (vue interactive)" title="Voir en 3D">
-                <img src="/previews/${p.id}.webp" alt="" width="960" height="640" loading="lazy" decoding="async" onerror="this.closest('.project-card__preview').classList.add('is-missing');this.remove()" />
-                <span class="project-card__preview-tag" aria-hidden="true">${icons.cube}<span>3D</span></span>
-                <span class="project-card__preview-cta" aria-hidden="true">${icons.rotate}<span>Voir en 3D</span></span>
-              </button>`
-            : ''
-        }
       </div>
     </article>`
 }
@@ -394,13 +370,20 @@ function projectMinutes(time = '') {
   return (h ? Number(h[1]) * 60 : 0) + (m ? Number(m[1]) : 0)
 }
 
-// Ordre du catalogue : le guide actif reste la carte vedette, puis le reste suit le tri choisi.
-// « Priorité » garde la station météo en premier ; « Difficulté » et « Durée » classent le catalogue.
 export function orderedProjects(view) {
   const mode = view.catalogSort || 'priority'
-  const featured = projects.find((p) => p.id === view.activeGuideId)
+  const level = view.catalogLevel || 'all'
+  const category = view.catalogCategory || 'all'
+
+  const filtered = projects.filter((p) => {
+    if (level !== 'all' && p.difficulty !== level) return false
+    if (category !== 'all' && (p.category || 'Projet') !== category) return false
+    return true
+  })
+
+  const featured = filtered.find((p) => p.id === view.activeGuideId) || filtered[0]
   const priority = (p) => (p.id === 'station-meteo' ? 0 : 1)
-  const rest = projects.filter((p) => p.id !== view.activeGuideId)
+  const rest = featured ? filtered.filter((p) => p.id !== featured.id) : filtered
   rest.sort((a, b) => {
     if (mode === 'difficulty') return (DIFFICULTY_RANK[a.difficulty] ?? 9) - (DIFFICULTY_RANK[b.difficulty] ?? 9) || priority(a) - priority(b)
     if (mode === 'duration') return projectMinutes(a.time) - projectMinutes(b.time) || priority(a) - priority(b)
@@ -410,7 +393,11 @@ export function orderedProjects(view) {
 }
 
 export function projectsGridTemplate(view) {
-  return orderedProjects(view).map((p) => projectCardTemplate(p, view)).join('')
+  const list = orderedProjects(view)
+  if (!list.length) {
+    return '<div class="catalog-empty">Aucun montage ne correspond à ces filtres. Réinitialise le niveau ou la catégorie.</div>'
+  }
+  return list.map((p, idx) => projectCardTemplate(p, view, idx === 0)).join('')
 }
 
 export function ideaResultTemplate(result, view) {
@@ -437,7 +424,7 @@ export function ideaResultTemplate(result, view) {
       <p class="idea-result__note">${ok ? 'Tu as toutes les pièces nécessaires pour ce montage.' : `Il manque : ${missing.map(partName).join(', ')}.`}</p>
       ${
         getGuide(p.id)
-          ? `<button class="btn btn--dark btn--sm" type="button" data-action="open-project-guide" data-project="${p.id}">${icons.cube}<span>Ouvrir le guide 3D</span></button>`
+          ? `<button class="btn btn--accent btn--sm" type="button" data-action="open-project-guide" data-project="${p.id}"><span>Ouvrir le guide 3D</span>${icons.arrowRight}</button>`
           : '<span class="soon-pill">Guide en préparation</span>'
       }`
   }
@@ -459,7 +446,6 @@ export function ideaResultTemplate(result, view) {
       }</p>`
   }
 
-  // Idée suggérée : accroche, montage proche (fiche « Aperçu ») et pièces à prévoir.
   if (result.type === 'suggest') {
     const idea = result.idea
     const target = idea ? projects.find((p) => p.id === idea.projectId) : null
@@ -480,10 +466,10 @@ export function ideaResultTemplate(result, view) {
       <p class="idea-result__desc">${escapeHtml(idea.hint)}</p>
       <p class="idea-result__note">Montage le plus proche : <strong>${escapeHtml(target.title)}</strong> (${escapeHtml(target.difficulty)}, ${escapeHtml(target.time)}).</p>
       <ul class="idea-parts">${rows}</ul>
-      <p class="idea-result__note">${missing.length ? `Il manque : ${missing.map(partName).join(', ')}.` : 'Tu as toutes les pièces pour le réaliser.'} Sa fiche décrit le montage de base et son code : adapte-le pour ton idée.</p>
+      <p class="idea-result__note">${missing.length ? `Il manque : ${missing.map(partName).join(', ')}.` : 'Tu as toutes les pièces pour le réaliser.'}</p>
       <div class="idea-actions">
-        <button class="btn btn--dark btn--sm" type="button" data-action="open-project-apercu" data-project="${target.id}">${icons.bulb}<span>Voir la fiche « Aperçu »</span></button>
-        ${getGuide(target.id) ? `<button class="btn btn--ghost btn--sm" type="button" data-action="open-project-guide" data-project="${target.id}">${icons.cube}<span>Ouvrir le guide 3D</span></button>` : ''}
+        <button class="btn btn--dark btn--sm" type="button" data-action="open-project-apercu" data-project="${target.id}"><span>Voir la fiche</span></button>
+        ${getGuide(target.id) ? `<button class="btn btn--accent btn--sm" type="button" data-action="open-project-guide" data-project="${target.id}"><span>Ouvrir le guide 3D</span>${icons.arrowRight}</button>` : ''}
       </div>`
   }
 
@@ -520,122 +506,78 @@ export function ideaResultTemplate(result, view) {
 }
 
 export function catalogTemplate(view) {
-  const activeGuide = view.activeGuide || getGuide(view.activeGuideId) || getGuide('station-meteo')
-  const activeProg = view.progress?.[activeGuide.id] || { stepIndex: view.stepIndex, validated: view.validated }
-  const activeStarted = (activeProg?.validated?.size || 0) > 0 || (activeProg?.stepIndex || 0) > 0
-  const activeCta = `${activeStarted ? 'Reprendre' : 'Lancer'} ${escapeHtml(activeGuide.title)}`
   const sort = view.catalogSort || 'priority'
-  const sortOptions = [
-    ['priority', 'Priorité', 'Station météo en premier, puis le catalogue'],
-    ['difficulty', 'Difficulté', 'Du plus simple au plus exigeant'],
-    ['duration', 'Durée', 'Les montages les plus courts d’abord'],
+  const level = view.catalogLevel || 'all'
+  const category = view.catalogCategory || 'all'
+
+  const levels = [
+    ['all', 'Tous niveaux'],
+    ['Débutant', 'Débutant'],
+    ['Intermédiaire', 'Intermédiaire'],
   ]
-  const sortHint = sortOptions.find(([value]) => value === sort)?.[2] || ''
+
+  const projectCats = ['all', ...new Set(projects.map((p) => p.category).filter(Boolean))]
+
+  const sortOptions = [
+    ['priority', 'Recommandés'],
+    ['difficulty', 'Niveau'],
+    ['duration', 'Durée'],
+  ]
 
   return `
     <div class="page page--montages">
-      <section class="banner">
-        <div class="banner__text">
-          <p class="eyebrow"><span class="eyebrow__dash"></span>Atelier 3D · Sans soudure</p>
-          <h1>Qu'est-ce qu'on monte <em>aujourd'hui</em> ?</h1>
-          <p class="banner__lead">Choisis un montage, décris une idée ou coche tes pièces dans l'inventaire. PinPilot vérifie la compatibilité et t'explique chaque branchement, broche par broche.</p>
-        </div>
-        <button class="btn btn--accent btn--lg banner__cta" type="button" data-action="resume-guide">
-          <span>${activeCta}</span>${icons.arrowRight}
-        </button>
-        <div class="banner__art" aria-hidden="true">
-          <svg class="hero-board" viewBox="0 0 420 310" fill="none" focusable="false">
-            <defs>
-              <radialGradient id="hb-sapphire-halo" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stop-color="#3B82F6" stop-opacity="0.42" />
-                <stop offset="52%" stop-color="#2563EB" stop-opacity="0.14" />
-                <stop offset="100%" stop-color="#050811" stop-opacity="0" />
-              </radialGradient>
-              <linearGradient id="hb-die-fill" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#1E3A8A" stop-opacity="0.78" />
-                <stop offset="50%" stop-color="#0D1528" stop-opacity="0.96" />
-                <stop offset="100%" stop-color="#080D1A" stop-opacity="0.98" />
-              </linearGradient>
-              <linearGradient id="hb-die-rim" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#93C5FD" stop-opacity="0.9" />
-                <stop offset="48%" stop-color="#3B82F6" stop-opacity="0.55" />
-                <stop offset="100%" stop-color="#1D4ED8" stop-opacity="0.25" />
-              </linearGradient>
-              <linearGradient id="hb-trace-grad" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stop-color="#2563EB" stop-opacity="0.15" />
-                <stop offset="50%" stop-color="#60A5FA" stop-opacity="0.95" />
-                <stop offset="100%" stop-color="#2563EB" stop-opacity="0.15" />
-              </linearGradient>
-            </defs>
-            <circle cx="210" cy="155" r="136" fill="url(#hb-sapphire-halo)" />
-            <rect x="86" y="42" width="248" height="226" rx="28" class="hb-board" />
-            <rect x="116" y="72" width="188" height="166" rx="20" class="hb-frame" />
-            <path d="M138 72V56M156 72V56M174 72V56M192 72V56M210 72V56M228 72V56M246 72V56M264 72V56M282 72V56M138 238V254M156 238V254M174 238V254M192 238V254M210 238V254M228 238V254M246 238V254M264 238V254M282 238V254" class="hb-pins" />
-            <path d="M116 106H98M116 126H98M116 146H98M116 166H98M116 186H98M116 206H98M304 106H322M304 126H322M304 146H322M304 166H322M304 186H322M304 206H322" class="hb-pins" />
-            <path d="M38 110H98M38 156H116M38 202H98M382 110H322M382 156H304M382 202H322" class="hb-trace" />
-            <path d="M38 110H98" class="hb-trace hb-trace--cobalt" />
-            <path d="M322 156H382" class="hb-trace hb-trace--ice" />
-            <path d="M322 202H362V256H382" class="hb-trace hb-trace--signal" />
-            <path d="M38 110H98M116 146H158" class="hb-flow" />
-            <rect x="148" y="96" width="124" height="118" rx="18" fill="url(#hb-die-fill)" stroke="url(#hb-die-rim)" stroke-width="1.6" class="hb-chip" />
-            <rect x="160" y="108" width="100" height="94" rx="12" class="hb-die-inner" />
-            <circle cx="174" cy="122" r="3" class="hb-led" />
-            <circle cx="187" cy="122" r="3" class="hb-led hb-led--signal" />
-            <path d="M180 156h18l8-14h14l8 28h12" class="hb-trace hb-trace--ice" stroke-width="2" />
-            <text x="210" y="182" text-anchor="middle" class="hb-note">PINPILOT</text>
-            <text x="210" y="195" text-anchor="middle" class="hb-note hb-note--dim">UNO R3 · 5V</text>
-            <g class="hb-pad"><circle cx="38" cy="110" r="7" /><circle cx="38" cy="110" r="2.6" class="hb-pad__core" /></g>
-            <g class="hb-pad"><circle cx="382" cy="156" r="7" /><circle cx="382" cy="156" r="2.6" class="hb-pad__core" /></g>
-            <g class="hb-pad"><circle cx="382" cy="256" r="7" /><circle cx="382" cy="256" r="2.6" class="hb-pad__core" /></g>
-            <g class="hb-pad"><circle cx="38" cy="202" r="7" /><circle cx="38" cy="202" r="2.6" class="hb-pad__core" /></g>
-            <text x="26" y="96" class="hb-label">5V</text>
-            <text x="368" y="142" class="hb-label">D7</text>
-            <text x="366" y="280" class="hb-label">D2</text>
-            <text x="18" y="226" class="hb-label">GND</text>
-          </svg>
-        </div>
-      </section>
-
-      <section class="idea-bar" aria-labelledby="idea-title">
-        <div class="panel idea-panel idea-panel--bar">
-          <header class="idea-bar__head">
-            <h2 id="idea-title">Vérifier une idée</h2>
-            <p>Décris ce que tu veux créer, PinPilot vérifie les pièces.</p>
-          </header>
-          <div class="idea-bar__field">
-            <label class="sr-only" for="idea-input">Décris ton idée de projet</label>
-            <textarea id="idea-input" rows="1" placeholder="Ex. : une lampe d'ambiance pilotée à la télécommande…" aria-label="Décris ton idée de projet"></textarea>
-            <div class="idea-actions">
-              <button class="btn btn--accent" type="button" data-action="analyze-idea">Vérifier mes pièces</button>
-              <button class="btn btn--ghost" type="button" data-action="inspire-me">${icons.sparkles}<span>Inspire-moi</span></button>
-            </div>
+      <header class="montages-head">
+        <div class="montages-head__top">
+          <div>
+            <h1>Montages</h1>
+            <p class="montages-head__sub">Décris une idée ou choisis un montage 3D compatible avec ton inventaire.</p>
           </div>
-          <div id="idea-suggest-mount"></div>
-          <div class="idea-result" id="idea-result" hidden></div>
         </div>
-      </section>
+
+        <section class="idea-bar" aria-label="Vérifier une idée">
+          <div class="idea-panel idea-panel--bar">
+            <div class="idea-bar__row">
+              <span class="idea-bar__icon" aria-hidden="true">${icons.search}</span>
+              <label class="sr-only" for="idea-input">Vérifier une idée</label>
+              <textarea id="idea-input" rows="1" placeholder="Vérifier une idée (ex. : station météo, lampe RGB, radar…)" aria-label="Vérifier une idée"></textarea>
+              <div class="idea-actions">
+                <button class="btn btn--accent btn--sm" type="button" data-action="analyze-idea">Vérifier</button>
+                <button class="btn btn--ghost btn--sm" type="button" data-action="inspire-me">${icons.sparkles}<span>Inspire-moi</span></button>
+              </div>
+            </div>
+            <div id="idea-suggest-mount"></div>
+            <div class="idea-result" id="idea-result" hidden></div>
+          </div>
+        </section>
+      </header>
 
       <section class="section section--catalog" aria-labelledby="projects-title">
-        <header class="section-head section-head--catalog">
-          <div class="section-head__title">
-            <div>
-              <h2 id="projects-title">Montages compatibles</h2>
-              <p>Ton guide actif s'affiche en grand avec son aperçu animé ; chaque montage a son aperçu 3D, son guide pas à pas et sa compatibilité avec tes pièces.</p>
-            </div>
+        <h2 class="sr-only" id="projects-title">Catalogue des montages</h2>
+        <div class="catalog-toolbar">
+          <div class="filter-pills" role="group" aria-label="Filtrer par niveau et catégorie">
+            ${levels
+              .map(
+                ([val, label]) =>
+                  `<button class="filter-pill${level === val ? ' is-active' : ''}" type="button" data-action="filter-level" data-level="${escapeHtml(val)}" aria-pressed="${level === val}">${escapeHtml(label)}</button>`,
+              )
+              .join('')}
+            <span class="filter-sep" aria-hidden="true"></span>
+            ${projectCats
+              .map(
+                (cat) =>
+                  `<button class="filter-pill${category === cat ? ' is-active' : ''}" type="button" data-action="filter-category" data-category="${escapeHtml(cat)}" aria-pressed="${category === cat}">${cat === 'all' ? 'Toutes catégories' : escapeHtml(cat)}</button>`,
+              )
+              .join('')}
           </div>
-          <div class="catalog-sort" role="group" aria-label="Trier les montages">
-            <span class="catalog-sort__label">Trier par</span>
-            <div class="catalog-sort__options">
-              ${sortOptions
-                .map(
-                  ([value, label, hint]) =>
-                    `<button class="sort-chip${sort === value ? ' is-active' : ''}" type="button" data-action="sort-catalog" data-sort="${value}" aria-pressed="${sort === value}" title="${escapeHtml(hint)}">${label}</button>`,
-                )
-                .join('')}
-            </div>
-            <p class="catalog-sort__hint" id="catalog-sort-hint">${escapeHtml(sortHint)}</p>
+          <div class="catalog-sort__options" role="group" aria-label="Trier les montages">
+            ${sortOptions
+              .map(
+                ([value, label]) =>
+                  `<button class="sort-chip${sort === value ? ' is-active' : ''}" type="button" data-action="sort-catalog" data-sort="${value}" aria-pressed="${sort === value}">${label}</button>`,
+              )
+              .join('')}
           </div>
-        </header>
+        </div>
         <div class="projects-grid" id="projects-grid">${projectsGridTemplate(view)}</div>
       </section>
     </div>`
@@ -697,20 +639,20 @@ export function inventoryTemplate(view) {
     <div class="page page--inventaire">
       <header class="inventory-head">
         <div class="inventory-head__text">
-          <p class="eyebrow"><span class="eyebrow__dash"></span>Atelier v1.4 · Sans soudure</p>
-          <h1>Mon <em>inventaire</em></h1>
-          <p class="inventory-head__lead">Coche les pièces que tu as sous la main : la compatibilité des montages se met à jour en direct.</p>
+          <h1>Inventaire</h1>
+          <p class="inventory-head__lead">Coche les pièces que tu possèdes : la compatibilité des montages se met à jour en direct.</p>
         </div>
-        <button class="btn btn--ghost inventory-head__cta" type="button" data-action="go-montages"><span>Voir les montages</span>${icons.arrowRight}</button>
+        <div class="inventory-head__tools">
+          <span class="count-pill" id="inventory-count">${owned.size} / ${kitCount ?? allParts.length} pièces</span>
+          <button class="btn btn--ghost" type="button" data-action="go-montages"><span>Voir les montages</span>${icons.arrowRight}</button>
+        </div>
       </header>
 
       <section class="section section--kits" aria-labelledby="kits-title">
         <header class="section-head">
-          <div class="section-head__title">
-            <div>
-              <h2 id="kits-title">Kit de démarrage</h2>
-              <p>Pré-coche automatiquement tes composants en un clic.</p>
-            </div>
+          <div>
+            <h2 id="kits-title">Kit de démarrage</h2>
+            <p>Pré-coche automatiquement tes composants en un clic.</p>
           </div>
           <span class="kit-badge" id="active-kit-badge">Actif : ${activeKit.name}</span>
         </header>
@@ -721,14 +663,11 @@ export function inventoryTemplate(view) {
         <div class="work-grid">
           <div class="panel inventory-panel">
             <header class="panel-heading">
-              <div class="section-head__title">
-                <div>
-                  <h2>Inventaire sur le bureau</h2>
-                  <p>Coche ou ajoute les pièces que tu as sous la main.</p>
-                </div>
+              <div>
+                <h2>Pièces du bureau</h2>
+                <p>Touche une tuile pour l'inspecter en 3D, coche la pastille en haut à droite si tu l'as.</p>
               </div>
               <div class="panel-heading__actions">
-                <span class="count-pill" id="inventory-count">${owned.size} / ${kitCount ?? allParts.length} pièces</span>
                 <button class="btn btn--ghost btn--sm inventory-clear" type="button" data-action="clear-inventory" title="Décocher toutes les pièces et retirer les composants ajoutés"${owned.size === 0 && !customParts.length ? ' disabled' : ''}>${icons.reset}<span>Tout effacer</span></button>
               </div>
             </header>
@@ -758,7 +697,6 @@ export function guideShellTemplate(guide) {
       <header class="guide-head">
         <div class="guide-head__top">
           <div>
-            <p class="eyebrow"><span class="eyebrow__dash"></span>Guide de montage 3D · ${escapeHtml(guide.category || 'Projet')}</p>
             <h1>${escapeHtml(guide.title)}</h1>
           </div>
           <div class="guide-head__actions">
@@ -771,10 +709,10 @@ export function guideShellTemplate(guide) {
             </label>
             ${
               shareStepEnabled
-                ? `<button class="btn btn--ghost" type="button" data-action="share-step" aria-label="Partager l’étape" title="Partager l’étape">${icons.qr}<span>Partager l’étape</span></button>`
+                ? `<button class="btn btn--ghost btn--sm" type="button" data-action="share-step" aria-label="Partager l’étape" title="Partager l’étape">${icons.qr}<span>Partager</span></button>`
                 : ''
             }
-            <button class="btn btn--ghost" type="button" data-action="go-inventaire" aria-label="Retour à l'inventaire" title="Retour à l'inventaire">${icons.arrowLeft}<span>Retour à l'inventaire</span></button>
+            <button class="btn btn--ghost btn--sm" type="button" data-action="go-inventaire" aria-label="Retour à l'inventaire" title="Retour à l'inventaire">${icons.arrowLeft}<span>Inventaire</span></button>
           </div>
         </div>
         <ul class="meta-row">
@@ -789,8 +727,8 @@ export function guideShellTemplate(guide) {
       <div class="guide-grid">
         <div class="guide-stage-col">${viewportTemplate(guide)}</div>
         <div class="step-mount" id="step-mount"></div>
-        ${codeCardTemplate(guide)}
       </div>
+      ${codeCardTemplate(guide)}
     </div>`
 }
 
@@ -1008,11 +946,11 @@ export function stepPanelTemplate({ guide, stepIndex, owned, partsMap, validated
       </section>
 
       <nav class="step-nav" aria-label="Navigation entre les étapes">
-        <button class="btn btn--ghost" type="button" data-action="prev"${stepIndex === 0 ? ' disabled' : ''} aria-label="Étape précédente">${icons.arrowLeft}<span>Précédent</span></button>
-        <button class="btn btn--soft step-nav__validate${isDone ? ' is-done' : ''}" type="button" data-action="validate" aria-pressed="${isDone}" title="${isDone ? 'Étape validée — retirer la validation' : "Marquer l'étape comme validée"}">
-          ${icons.check}<span>${isDone ? 'Étape validée' : 'Valider'}</span>
+        <button class="btn btn--ghost btn--sm" type="button" data-action="prev"${stepIndex === 0 ? ' disabled' : ''} aria-label="Étape précédente">${icons.arrowLeft}<span>Précédent</span></button>
+        <button class="btn btn--soft btn--sm step-nav__validate${isDone ? ' is-done' : ''}" type="button" data-action="validate" aria-pressed="${isDone}" title="${isDone ? 'Étape validée — retirer la validation' : "Marquer l'étape comme validée"}">
+          ${icons.check}<span>${isDone ? 'Validée' : 'Valider'}</span>
         </button>
-        <button class="btn btn--dark step-nav__next" type="button" data-action="next"${stepIndex === total - 1 ? ' disabled' : ''}><span>${stepIndex === total - 1 ? 'Dernière étape' : 'Suivant'}</span>${icons.arrowRight}</button>
+        <button class="btn btn--accent step-nav__next" type="button" data-action="next"${stepIndex === total - 1 ? ' disabled' : ''}><span>${stepIndex === total - 1 ? 'Dernière étape' : 'Suivant'}</span>${icons.arrowRight}</button>
       </nav>
     </article>`
 }

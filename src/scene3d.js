@@ -1208,7 +1208,7 @@ function themeIsDark() {
   return true
 }
 
-const THEME_BG = { light: PAPER, dark: 0x060a14 }
+const THEME_BG = { light: PAPER, dark: 0x000000 }
 const THEME_LIGHTS = {
   light: { hemi: 0.95, key: 1.25, fill: 0.34, rim: 0.0, rimColor: 0xf2f6ff, env: 0.5, exposure: 1.05 },
   dark: { hemi: 0.62, key: 2.5, fill: 0.65, rim: 2.15, rimColor: 0x60a5fa, env: 1.05, exposure: 1.08 },

@@ -1,0 +1,210 @@
+/* ==========================================================================
+   PinPilot — Navigation Liquid Glass & Onglets à pastille décalée cyan -> violet
+   ========================================================================== */
+
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  padding: 12px var(--space-5) 0;
+  pointer-events: none;
+}
+
+.site-header__inner {
+  pointer-events: auto;
+  max-width: var(--container);
+  margin: 0 auto;
+  min-height: 58px;
+  padding: 7px 10px 7px 20px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg-strong);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shadow);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+}
+
+.brand__mark {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+}
+
+.brand__mark svg {
+  width: 100%;
+  height: 100%;
+}
+
+.brand__name {
+  font-family: var(--font-display);
+  font-size: 1.12rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.brand__tag {
+  display: none;
+}
+
+.header-tools {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+/* Rail d'onglets Liquid Glass */
+.tabs {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  isolation: isolate;
+}
+
+/* Pastille décalée : avant blanc part d'abord, cyan puis violet rattrapent (+40ms / +80ms) */
+.tabs__indicator {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  border-radius: var(--radius-pill);
+  pointer-events: none;
+  will-change: transform, width;
+}
+
+.tabs__indicator--front {
+  z-index: 3;
+  background: var(--ink);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 6px 18px -6px rgba(0, 0, 0, 0.7);
+  transition:
+    transform 260ms var(--ease) 0ms,
+    width 260ms var(--ease) 0ms;
+}
+
+.tabs__indicator--cyan {
+  z-index: 2;
+  background: var(--cyan);
+  opacity: 0.86;
+  transition:
+    transform 300ms var(--ease) 40ms,
+    width 300ms var(--ease) 40ms;
+}
+
+.tabs__indicator--violet {
+  z-index: 1;
+  background: var(--violet);
+  opacity: 0.72;
+  transition:
+    transform 340ms var(--ease) 80ms,
+    width 340ms var(--ease) 80ms;
+}
+
+.tabs.is-measuring .tabs__indicator {
+  transition: none;
+}
+
+.tab {
+  position: relative;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 18px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-display);
+  font-size: 0.84rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  color: var(--ink-muted);
+  transition: color 180ms var(--ease);
+}
+
+.tab:hover {
+  color: var(--ink);
+}
+
+.tab.is-active {
+  color: var(--bg);
+}
+
+.tab__icon {
+  display: inline-flex;
+  width: 15px;
+  height: 15px;
+}
+
+.tab__icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.tab__badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  font-size: 0.7rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink-secondary);
+}
+
+.tab.is-active .tab__badge {
+  background: rgba(0, 0, 0, 0.12);
+  color: var(--bg);
+}
+
+@media (max-width: 767px) {
+  .site-header {
+    padding: 8px 10px 0;
+  }
+
+  .site-header__inner {
+    padding: 6px 8px 6px 12px;
+    gap: 8px;
+    min-height: 50px;
+  }
+
+  .brand__mark {
+    width: 24px;
+    height: 24px;
+  }
+
+  .brand__name {
+    font-size: 0.92rem;
+  }
+
+  .tab {
+    height: 32px;
+    padding: 0 11px;
+    font-size: 0.74rem;
+    gap: 5px;
+  }
+
+  .tab__icon,
+  .tab__badge {
+    display: none;
+  }
+}

@@ -1,10 +1,7 @@
 import '@fontsource-variable/space-grotesk'
-import '@fontsource-variable/outfit'
 import '@fontsource-variable/plus-jakarta-sans'
-import '@fontsource-variable/jetbrains-mono'
 import './style.css'
-import './luxury.css'
-import './ui-motion.js'
+import { withViewTransition } from './ui-motion.js'
 import './intro.js'
 import { warmUpGpu } from './gpu-warmup.js'
 import { isLowPower } from './low-power.js'
@@ -59,6 +56,8 @@ const state = {
   stepIndex: 0,
   validated: new Set(),
   catalogSort: 'priority',
+  catalogLevel: 'all',
+  catalogCategory: 'all',
   startTab: 'montages',
 }
 
@@ -268,6 +267,8 @@ function getView() {
     stepIndex: state.stepIndex,
     validated: state.validated,
     catalogSort: state.catalogSort,
+    catalogLevel: state.catalogLevel,
+    catalogCategory: state.catalogCategory,
   }
 }
 
@@ -286,25 +287,36 @@ function showToast(message, tone = 'dark') {
   }, 2600)
 }
 
-/* ---------- Onglets coulissants ---------- */
+/* ---------- Onglets coulissants : pastille décalée blanc -> cyan -> violet (~80ms) ---------- */
 
 let tabBusy = false
 
 function updatePillIndicator(instant = false) {
   const track = $('#nav-tabs')
-  const indicator = $('#tabs-indicator')
-  if (!track || !indicator) return
+  const front = $('#tabs-indicator')
+  const cyan = $('#tabs-indicator-cyan')
+  const violet = $('#tabs-indicator-violet')
+  if (!track || !front) return
   const active = $('.tab.is-active', track)
   if (!active) return
   if (instant) track.classList.add('is-measuring')
-  // Mesure réelle (sous-pixel) : la pastille reste calée sur l'onglet actif,
-  // même après un redimensionnement ou un chargement de police.
   const trackRect = track.getBoundingClientRect()
   const tabRect = active.getBoundingClientRect()
-  indicator.style.width = `${tabRect.width}px`
-  indicator.style.transform = `translateX(${tabRect.left - trackRect.left - (track.clientLeft || 0)}px)`
+  const baseX = tabRect.left - trackRect.left - (track.clientLeft || 0)
+  const w = `${tabRect.width}px`
+
+  front.style.width = w
+  front.style.transform = `translate3d(${baseX}px, 0, 0)`
+  if (cyan) {
+    cyan.style.width = w
+    cyan.style.transform = `translate3d(${baseX + 5}px, 0, 0)`
+  }
+  if (violet) {
+    violet.style.width = w
+    violet.style.transform = `translate3d(${baseX + 10}px, 0, 0)`
+  }
   if (instant) {
-    void indicator.offsetWidth
+    void front.offsetWidth
     window.requestAnimationFrame(() => track.classList.remove('is-measuring'))
   }
 }
@@ -1549,7 +1561,25 @@ document.addEventListener('click', (event) => {
     else if (action === 'analyze-idea') analyzeIdea()
     else if (action === 'inspire-me') inspireMe()
     else if (action === 'suggest-idea') suggestIdea(actionEl.dataset.suggest)
-    else if (action === 'sort-catalog') {
+    else if (action === 'filter-level') {
+      const value = actionEl.dataset.level || 'all'
+      state.catalogLevel = value
+      $$('[data-action="filter-level"]').forEach((b) => {
+        const on = (b.dataset.level || 'all') === value
+        b.classList.toggle('is-active', on)
+        b.setAttribute('aria-pressed', String(on))
+      })
+      refreshKitsAndProjects()
+    } else if (action === 'filter-category') {
+      const value = actionEl.dataset.category || 'all'
+      state.catalogCategory = value
+      $$('[data-action="filter-category"]').forEach((b) => {
+        const on = (b.dataset.category || 'all') === value
+        b.classList.toggle('is-active', on)
+        b.setAttribute('aria-pressed', String(on))
+      })
+      refreshKitsAndProjects()
+    } else if (action === 'sort-catalog') {
       const value = actionEl.dataset.sort
       if (!CATALOG_SORTS.includes(value)) return
       state.catalogSort = value
@@ -1563,9 +1593,9 @@ document.addEventListener('click', (event) => {
       if (hint) hint.textContent = actionEl.title
       refreshKitsAndProjects()
     }
-    else if (action === 'launch-guide' || action === 'resume-guide') switchTab('guide')
-    else if (action === 'open-project-guide') selectGuide(actionEl.dataset.project)
-    else if (action === 'open-project-apercu') openProjectApercu(actionEl.dataset.project)
+    else if (action === 'launch-guide' || action === 'resume-guide') withViewTransition(() => switchTab('guide', null, true))
+    else if (action === 'open-project-guide') withViewTransition(() => selectGuide(actionEl.dataset.project))
+    else if (action === 'open-project-apercu') withViewTransition(() => openProjectApercu(actionEl.dataset.project))
     else if (action === 'close-project-guide') closeProjectGuide()
     else if (action === 'open-project-3d') openProject3d(actionEl.dataset.project)
     else if (action === 'close-project-3d') closeProject3d()

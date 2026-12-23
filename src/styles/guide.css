@@ -1,0 +1,992 @@
+/* ==========================================================================
+   PinPilot — Onglet Guide 3D (Scène 3D en grand sur #000 + Panneau étape à droite)
+   ========================================================================== */
+
+.guide-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.guide-head__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.guide-head__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.guide-switch__select {
+  height: 40px;
+  padding: 0 32px 0 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-elevated);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.meta-row {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.meta-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: var(--text-xs);
+  color: var(--ink-secondary);
+}
+
+.meta-chip svg {
+  width: 13px;
+  height: 13px;
+  color: var(--ink-muted);
+}
+
+/* Barre de progression compacte */
+.progress-card {
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.progress-card__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.progress-card__info {
+  flex: 1 1 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.progress-card__project {
+  font-size: var(--text-xs);
+  color: var(--ink-muted);
+}
+
+.progress-card__labelrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.progress-card__label {
+  font-family: var(--font-display);
+  font-size: var(--text-base);
+}
+
+.progress-card__stats {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--text-xs);
+  color: var(--ink-muted);
+}
+
+.progress-card__done {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ok);
+}
+
+.progress-card__done svg {
+  width: 13px;
+  height: 13px;
+}
+
+.progress-card__pct {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.progress-card__reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  font-size: var(--text-xs);
+  color: var(--ink-muted);
+}
+
+.progress-card__reset:hover {
+  color: var(--ink);
+  border-color: var(--border-strong);
+}
+
+.progress-card__reset svg {
+  width: 12px;
+  height: 12px;
+}
+
+.progress-card__bar {
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.progress-card__bar span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--cyan), var(--violet));
+  transition: width var(--dur-base) var(--ease);
+}
+
+.progress-card__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.stepper {
+  list-style: none;
+  margin: 0;
+  padding: 2px 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.stepper::-webkit-scrollbar {
+  display: none;
+}
+
+.step-dot {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  color: var(--ink-muted);
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+.step-dot svg {
+  width: 13px;
+  height: 13px;
+}
+
+.step-dot:hover {
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+
+.step-dot.is-current {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+
+.step-dot.is-done {
+  border-color: rgba(52, 211, 153, 0.45);
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.stepbar {
+  display: none;
+}
+
+/* Grille Guide 3D : grande scène 3D à gauche, panneau étape à droite */
+.guide-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.38fr) minmax(320px, 0.85fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.guide-stage-col {
+  position: sticky;
+  top: calc(var(--header-h) + 14px);
+}
+
+.viewport-panel {
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--border);
+  background: #020305;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.viewport {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  min-height: 460px;
+  background: #000000;
+  overflow: hidden;
+}
+
+.viewport__canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.viewport__canvas canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.callout-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.cad-callout {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+
+.cad-callout.is-visible {
+  opacity: 1;
+  visibility: visible;
+}
+
+.cad-callout__label {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: rgba(0, 0, 0, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cad-callout__line {
+  width: 1px;
+  height: 18px;
+  background: rgba(34, 211, 238, 0.65);
+}
+
+.cad-callout__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--cyan);
+}
+
+/* HUD Liquid Glass sobre dans la scène 3D */
+.viewport__hud {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 6;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg-strong);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  pointer-events: none;
+  max-width: 240px;
+}
+
+.hud-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hud-dash {
+  width: 10px;
+  height: 2px;
+  background: var(--cyan);
+}
+
+.hud-title {
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.hud-sub {
+  margin-top: 2px;
+  font-size: 0.7rem;
+  color: var(--ink-muted);
+}
+
+.hud-steprow {
+  margin-top: 8px;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.hud-kicker {
+  font-size: 0.68rem;
+  color: var(--ink-muted);
+}
+
+.hud-step {
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ink);
+}
+
+.hud-total {
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+.hud-legend {
+  margin-top: 4px;
+  font-size: 0.74rem;
+  color: var(--cyan);
+}
+
+.viewport__actions {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 6;
+  display: flex;
+  gap: 8px;
+}
+
+.hud-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--glass-border);
+  background: rgba(0, 0, 0, 0.75);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 0.76rem;
+  font-weight: 600;
+  transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+
+.hud-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.hud-btn:hover {
+  border-color: var(--border-strong);
+  background: rgba(20, 22, 30, 0.92);
+}
+
+.hud-btn--play {
+  background: var(--ink);
+  color: var(--bg);
+  border-color: var(--ink);
+}
+
+.hud-btn--play:hover {
+  background: #ffffff;
+  color: #000000;
+}
+
+.viewport__hint {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  z-index: 5;
+  padding: 5px 11px;
+  border-radius: var(--radius-pill);
+  background: rgba(0, 0, 0, 0.72);
+  border: 1px solid var(--border);
+  font-size: 0.7rem;
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+
+.viewport__fallback {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  text-align: center;
+  color: var(--ink-muted);
+}
+
+.viewport__fallback svg {
+  width: 240px;
+  max-width: 80%;
+}
+
+/* Contrôles caméra sous la scène */
+.viewport__controls {
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.hud-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hud-label {
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+}
+
+.hud-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.hud-chip {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  color: var(--ink-muted);
+  font-family: var(--font-display);
+  font-size: 0.74rem;
+  font-weight: 500;
+}
+
+.hud-chip:hover {
+  color: var(--ink);
+  border-color: var(--border-strong);
+}
+
+.hud-chip.is-active {
+  background: var(--ink);
+  color: var(--bg);
+  border-color: var(--ink);
+  font-weight: 600;
+}
+
+.hud-chip--icon {
+  width: 30px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hud-chip--icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* ---------- Panneau d'étape à droite ---------- */
+
+.step-panel {
+  padding: var(--space-5);
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.step-panel__head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.step-badge {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--cyan-soft);
+  border: 1px solid rgba(34, 211, 238, 0.3);
+  color: var(--cyan);
+  font-family: var(--font-display);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.step-panel__intro {
+  font-size: var(--text-sm);
+  color: var(--ink-muted);
+  line-height: 1.55;
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.block__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-display);
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.block__title svg {
+  width: 15px;
+  height: 15px;
+  color: var(--cyan);
+}
+
+.block__count {
+  margin-left: auto;
+  font-size: var(--text-xs);
+  color: var(--ink-muted);
+}
+
+/* Tableau de câblage broche à broche */
+.table-wrap {
+  overflow-x: auto;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: #050609;
+}
+
+.wiring {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+
+.wiring th {
+  text-align: left;
+  padding: 9px 10px;
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  border-bottom: 1px solid var(--border);
+}
+
+.wiring td {
+  padding: 9px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  vertical-align: top;
+}
+
+.wiring tr:last-child td {
+  border-bottom: 0;
+}
+
+.wiring__idx {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 0.7rem;
+  color: var(--ink-muted);
+}
+
+.pin {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pin strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.pin__detail {
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+}
+
+.wiring__to-in {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.wiring__arrow {
+  width: 13px;
+  height: 13px;
+  margin-top: 2px;
+  color: var(--ink-muted);
+  flex: 0 0 auto;
+}
+
+.wire {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  white-space: nowrap;
+  font-size: 0.74rem;
+}
+
+.wire__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--c, #fff);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.no-wires {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  font-size: var(--text-sm);
+  color: var(--ink-muted);
+}
+
+.no-wires svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* Pièces de l'étape & checklist */
+.step-parts,
+.checks,
+.troubles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.step-part {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  font-size: var(--text-sm);
+}
+
+.step-part.is-missing {
+  border-color: rgba(248, 113, 113, 0.32);
+}
+
+.step-part__art {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+}
+
+.step-part__art svg {
+  width: 100%;
+  height: 100%;
+}
+
+.step-part__name {
+  flex: 1 1 auto;
+}
+
+.step-part__qty {
+  font-size: var(--text-xs);
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: var(--text-sm);
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+
+.check-row input {
+  position: absolute;
+  opacity: 0;
+}
+
+.validate__box {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  border-radius: 5px;
+  border: 1px solid var(--border-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: transparent;
+  flex: 0 0 auto;
+}
+
+.validate__box svg {
+  width: 12px;
+  height: 12px;
+}
+
+.check-row input:checked + .validate__box {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+
+.tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(34, 211, 238, 0.26);
+  background: rgba(34, 211, 238, 0.06);
+  font-size: var(--text-sm);
+  color: var(--ink-secondary);
+}
+
+.tip svg {
+  width: 16px;
+  height: 16px;
+  color: var(--cyan);
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.trouble-box {
+  padding: 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: #050609;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.trouble-box__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.84rem;
+}
+
+.trouble-box__title svg {
+  width: 14px;
+  height: 14px;
+  color: var(--violet);
+}
+
+.trouble__q {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.trouble__a {
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+  margin-top: 2px;
+}
+
+.step-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+/* ---------- Code Arduino (police code système uniquement) ---------- */
+
+.code-card {
+  grid-column: 1 / -1;
+  padding: var(--space-5);
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.code-card__sub {
+  margin-top: 4px;
+  font-size: var(--text-sm);
+  color: var(--ink-muted);
+}
+
+.libs__title {
+  font-size: var(--text-xs);
+  color: var(--ink-muted);
+  margin-bottom: 8px;
+}
+
+.libs ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.libs li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  font-size: var(--text-xs);
+}
+
+.lib__by {
+  color: var(--ink-muted);
+}
+
+.code {
+  margin: 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: #040508;
+  font-family: var(--font-code);
+  font-size: 0.82rem;
+  line-height: 1.6;
+  overflow-x: auto;
+  color: #e2e8f0;
+}
+
+.tok-com {
+  color: #6b7280;
+}
+.tok-pre {
+  color: #c084fc;
+}
+.tok-key {
+  color: #22d3ee;
+}
+.tok-str {
+  color: #34d399;
+}
+.tok-num {
+  color: #fbbf24;
+}
+
+@media (max-width: 1020px) {
+  .guide-grid {
+    grid-template-columns: 1fr;
+  }
+  .guide-stage-col {
+    position: static;
+  }
+  .viewport {
+    min-height: 320px;
+  }
+}
+
+@media (max-width: 640px) {
+  .viewport__hud {
+    max-width: 180px;
+    padding: 9px 10px;
+  }
+  .viewport__actions {
+    flex-direction: column;
+  }
+  .hud-btn span {
+    display: none;
+  }
+  .step-panel {
+    padding: var(--space-4);
+  }
+}
