@@ -193,7 +193,8 @@ svg {
 
 .site-main {
   position: relative;
-  z-index: 2;
+  z-index: 10;
+  background: var(--bg);
   width: 100%;
   max-width: var(--container);
   margin: 0 auto;

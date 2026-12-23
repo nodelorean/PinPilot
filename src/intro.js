@@ -1,11 +1,8 @@
 // Accueil Scrollytelling Vidéo (scroll.mp4, 0 Three.js, 0 GLB).
-// - Intro < 800 ms, skippable, non bloquante
-// - Scrub réversible via requestAnimationFrame + attente de `seeked` (zéro empilement de sauts)
-// - Fin de scroll : décalage CSS du robot à droite (desktop) / haut (mobile), « PinPilot » +
-//   « Don't buy it, build it » + « Voir les montages »
-// - Visiteur de retour & prefers-reduced-motion : accès direct sans blocage.
+// - Toujours actif au chargement (aucun saut pour les visiteurs qui reviennent ; seul prefers-reduced-motion est statique)
+// - Vidéo inarrêtable pilotée uniquement par le scroll (rAF + seeked + garde-fou 120 ms, amorçage iOS play/pause)
+// - Fin de scroll : léger flou sur le robot + arrivée flou -> net du slogan 2 lignes (« Don't buy it, » / « build it. »)
 
-const SEEN_KEY = 'pinpilot_intro_seen_v2'
 const BASE = import.meta.env.BASE_URL || '/'
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v)
@@ -23,7 +20,7 @@ const CHEVRON_SVG =
 const CHAPTERS = [
   { kicker: '01 · Composants', title: 'Chaque pièce trouve sa place.', start: 0.04, peak: 0.16, end: 0.34 },
   { kicker: '02 · Assemblage', title: 'La coque se referme sur le circuit.', start: 0.32, peak: 0.48, end: 0.64 },
-  { kicker: '03 · Mise sous tension', title: 'Prêt à prendre vie.', start: 0.6, peak: 0.72, end: 0.81 },
+  { kicker: '03 · Mise sous tension', title: 'Prêt à prendre vie.', start: 0.6, peak: 0.72, end: 0.8 },
 ]
 
 function buildMarkup({ staticMode }) {
@@ -60,6 +57,7 @@ function buildMarkup({ staticMode }) {
           playsinline
           webkit-playsinline
           preload="auto"
+          disableRemotePlayback
           aria-hidden="true"
         ></video>
       </div>
@@ -69,7 +67,10 @@ function buildMarkup({ staticMode }) {
       <div class="hero-finale${staticMode ? ' is-interactive' : ''}" id="hero-finale" aria-hidden="${staticMode ? 'false' : 'true'}">
         <div class="hero-finale__copy">
           <p class="hero-finale__brand">PinPilot</p>
-          <h1 class="hero-finale__headline">Don’t buy it,<br />build it.</h1>
+          <h1 class="hero-finale__headline">
+            <span class="hero-finale__line">Don’t buy it,</span>
+            <span class="hero-finale__line">build it.</span>
+          </h1>
           <p class="hero-finale__sub">
             Apprends, assemble et câble chaque montage en 3D — sans soudure ni devinette.
           </p>
@@ -101,15 +102,20 @@ function buildMarkup({ staticMode }) {
 
 function initHeroVideo(rootEl) {
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
-  let hasSeenBefore = false
-  try {
-    hasSeenBefore = localStorage.getItem(SEEN_KEY) === '1'
-  } catch {
-    hasSeenBefore = false
+
+  // Sur un chargement frais à la racine (sans ancre ni lien ?guide=), on démarre bien à y = 0
+  // pour que le navigateur ne restaure pas la position de scroll sur l'état final.
+  const hasDeepLink = Boolean(window.location.search || window.location.hash)
+  if (!hasDeepLink && !reduceMotion.matches) {
+    try {
+      if ('scrollRestoration' in history) history.scrollRestoration = 'manual'
+    } catch {
+      /* ignore */
+    }
+    window.scrollTo(0, 0)
   }
 
-  // En mouvement réduit uniquement : affiche directement l'écran final sans animation de scroll.
-  // Sur les visites normales, la vidéo reste toujours pilotée par le scroll (et le bouton « Voir les montages » reste accessible à tout moment).
+  // Seul prefers-reduced-motion passe en mode statique : la vidéo est toujours présente sinon.
   const staticMode = reduceMotion.matches
   rootEl.classList.toggle('is-static', staticMode)
   rootEl.innerHTML = buildMarkup({ staticMode })
@@ -119,16 +125,23 @@ function initHeroVideo(rootEl) {
   const finale = document.getElementById('hero-finale')
   const glow = document.getElementById('hero-glow')
 
+  if (video) {
+    video.controls = false
+    video.muted = true
+    video.playsInline = true
+    video.disableRemotePlayback = true
+  }
+
   const applyFinalPose = () => {
     const mobile = window.innerWidth <= 820
     if (stage) {
-      stage.style.transform = mobile ? 'translate3d(0, -18px, 0) scale(0.92)' : 'translate3d(21vw, 0, 0) scale(1.04)'
-      stage.style.filter = 'blur(0px)'
-      stage.style.opacity = '0.92'
+      stage.style.transform = mobile ? 'translate3d(0, -10px, 0) scale(0.94)' : 'translate3d(21vw, 0, 0) scale(1.04)'
+      stage.style.filter = 'none'
+      stage.style.opacity = '0.94'
     }
     if (finale) {
       finale.style.opacity = '1'
-      finale.style.filter = 'blur(0px)'
+      finale.style.filter = 'none'
       finale.style.transform = 'translate3d(0, 0, 0) scale(1)'
       finale.classList.add('is-interactive')
       finale.setAttribute('aria-hidden', 'false')
@@ -161,21 +174,17 @@ function initHeroVideo(rootEl) {
   const railFill = document.getElementById('hero-rail-fill')
   const chapterEls = [...rootEl.querySelectorAll('[data-chapter]')]
 
-  // 0. Intro < 800 ms, skippable immédiatement au clic ou au scroll (ignorée si déjà vue)
+  // 0. Intro < 800 ms, skippable immédiatement au clic ou au scroll
   const dismissSplash = () => {
     if (!splash || splash.classList.contains('is-done')) return
     splash.classList.add('is-done')
     window.setTimeout(() => splash.remove(), 420)
   }
-  if (hasSeenBefore) {
-    splash?.remove()
-  } else {
-    const splashTimer = window.setTimeout(dismissSplash, 560)
-    splash?.addEventListener('click', () => {
-      window.clearTimeout(splashTimer)
-      dismissSplash()
-    })
-  }
+  const splashTimer = window.setTimeout(dismissSplash, 520)
+  splash?.addEventListener('click', () => {
+    window.clearTimeout(splashTimer)
+    dismissSplash()
+  })
 
   // État vidéo sans empilement de seeks (attend `seeked` + garde-fou 120 ms pour ne jamais figer)
   let duration = 0
@@ -183,7 +192,8 @@ function initHeroVideo(rootEl) {
   let seekWatchdog = 0
   let desiredTime = 0
   let lastAppliedTime = -1
-  let safariUnlocked = false
+  let iosPrimed = false
+  let priming = false
 
   function flushSeek() {
     if (!video || !duration || seeking) return
@@ -204,7 +214,33 @@ function initHeroVideo(rootEl) {
     }
   }
 
+  function primeVideoPlayback() {
+    if (!video || iosPrimed || priming) return
+    priming = true
+    const p = video.play()
+    if (p && typeof p.then === 'function') {
+      p.then(() => {
+        video.pause()
+        iosPrimed = true
+        priming = false
+        flushSeek()
+      }).catch(() => {
+        priming = false
+      })
+    } else {
+      video.pause()
+      iosPrimed = true
+      priming = false
+      flushSeek()
+    }
+  }
+
   if (video) {
+    // La vidéo ne doit jamais tourner toute seule : uniquement pilotée par le scroll
+    video.addEventListener('play', () => {
+      if (!priming) video.pause()
+    })
+
     const onMeta = () => {
       if (Number.isFinite(video.duration) && video.duration > 0) {
         duration = video.duration
@@ -220,25 +256,15 @@ function initHeroVideo(rootEl) {
     video.addEventListener('seeked', () => {
       seeking = false
       window.clearTimeout(seekWatchdog)
-      // Si la position cible a bougé pendant le décodage, applique le dernier état connu.
       if (Math.abs(desiredTime - lastAppliedTime) >= 0.015) {
         flushSeek()
       }
     })
 
-    // Déblocage Safari iOS : une lecture/pause muette sur le premier toucher garantit le scrub.
-    const unlockSafari = () => {
-      if (safariUnlocked) return
-      safariUnlocked = true
-      video
-        .play()
-        .then(() => {
-          video.pause()
-          flushSeek()
-        })
-        .catch(() => {})
-    }
-    window.addEventListener('touchstart', unlockSafari, { once: true, passive: true })
+    // Amorçage iOS / mobile : play() puis pause() au premier geste tactile ou pointeur
+    const onFirstGesture = () => primeVideoPlayback()
+    window.addEventListener('touchstart', onFirstGesture, { once: true, passive: true })
+    window.addEventListener('pointerdown', onFirstGesture, { once: true, passive: true })
   }
 
   // Métriques de scroll en cache (0 reflow dans rAF)
@@ -248,11 +274,14 @@ function initHeroVideo(rootEl) {
   let inViewport = true
   let activeTab = !rootEl.hidden
 
+  const stickyEl = document.getElementById('hero-scrolly-sticky')
+
   function measure() {
     if (rootEl.hidden) return
     const rect = rootEl.getBoundingClientRect()
-    heroTop = rect.top + window.scrollY
-    heroSpan = Math.max(1, rootEl.offsetHeight - window.innerHeight)
+    heroTop = Math.max(0, rect.top + window.scrollY - (window.innerWidth <= 820 ? parseFloat(getComputedStyle(stickyEl || rootEl).top) || 0 : 0))
+    const stickyH = stickyEl ? stickyEl.offsetHeight : window.innerHeight
+    heroSpan = Math.max(1, rootEl.offsetHeight - stickyH)
   }
 
   function updateVisuals() {
@@ -283,20 +312,19 @@ function initHeroVideo(rootEl) {
 
     // 3. Fin de séquence : transition floutée douce sur la vidéo + arrivée du slogan hors du flou
     const finaleT = smoothstep(0.72, 0.94, p)
-    // Léger pic de flou pendant la transition puis légère profondeur de champ en arrière-plan
-    const videoBlur = finaleT * 7.5
-    const videoOpacity = 1 - finaleT * 0.28
-    const sloganBlur = (1 - finaleT) * 12
+    const videoBlur = finaleT * 6.5
+    const videoOpacity = 1 - finaleT * 0.24
+    const sloganBlur = (1 - finaleT) * 10
     const mobile = window.innerWidth <= 820
 
     if (stage) {
       if (mobile) {
-        const yShift = -finaleT * 22
+        const yShift = -finaleT * 10
         const sc = 1 - finaleT * 0.06
         stage.style.transform = `translate3d(0, ${yShift.toFixed(1)}px, 0) scale(${sc.toFixed(3)})`
       } else {
         const xShift = finaleT * 21
-        const sc = 1 + finaleT * 0.05
+        const sc = 1 + finaleT * 0.04
         stage.style.transform = `translate3d(${xShift.toFixed(2)}vw, 0, 0) scale(${sc.toFixed(3)})`
       }
       stage.style.filter = videoBlur > 0.05 ? `blur(${videoBlur.toFixed(1)}px)` : 'none'
@@ -308,25 +336,17 @@ function initHeroVideo(rootEl) {
       finale.style.filter = sloganBlur > 0.1 ? `blur(${sloganBlur.toFixed(1)}px)` : 'none'
       const sc = 0.97 + finaleT * 0.03
       finale.style.transform = mobile
-        ? `translate3d(0, ${((1 - finaleT) * 18).toFixed(1)}px, 0) scale(${sc.toFixed(3)})`
+        ? `translate3d(0, ${((1 - finaleT) * 14).toFixed(1)}px, 0) scale(${sc.toFixed(3)})`
         : `translate3d(${((1 - finaleT) * -14).toFixed(1)}px, 0, 0) scale(${sc.toFixed(3)})`
       const interactive = finaleT > 0.6
       finale.classList.toggle('is-interactive', interactive)
       finale.setAttribute('aria-hidden', interactive ? 'false' : 'true')
     }
 
-    if (glow) glow.style.opacity = (0.35 + finaleT * 0.62).toFixed(3)
+    if (glow) glow.style.opacity = (0.35 + finaleT * 0.6).toFixed(3)
     if (cue) cue.style.opacity = (1 - smoothstep(0.01, 0.08, p)).toFixed(3)
     if (skipBtn) skipBtn.style.opacity = (1 - smoothstep(0.8, 0.93, p)).toFixed(3)
     if (railFill) railFill.style.transform = `scaleY(${p.toFixed(4)})`
-
-    if (p > 0.9) {
-      try {
-        localStorage.setItem(SEEN_KEY, '1')
-      } catch {
-        /* ignore */
-      }
-    }
   }
 
   function schedule() {
@@ -361,20 +381,12 @@ function initHeroVideo(rootEl) {
 
   window.addEventListener('pinpilot:tabchange', (e) => {
     activeTab = e?.detail?.tab === 'montages' && !rootEl.hidden
+    if (!activeTab && video) {
+      video.pause()
+    }
     if (activeTab) {
       measure()
       schedule()
-    }
-  })
-
-  // Marque la séquence comme vue si l'utilisateur clique sur « Voir les montages »
-  rootEl.addEventListener('click', (e) => {
-    if (e.target.closest('[data-hero-action="explore-montages"]')) {
-      try {
-        localStorage.setItem(SEEN_KEY, '1')
-      } catch {
-        /* ignore */
-      }
     }
   })
 

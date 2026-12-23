@@ -5,9 +5,10 @@
 .site-header {
   position: sticky;
   top: 0;
-  z-index: 60;
+  z-index: 100;
   padding: 12px var(--space-5) 0;
   pointer-events: none;
+  transform: translate3d(0, 0, 0);
 }
 
 .site-header__inner {
