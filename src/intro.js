@@ -49,7 +49,6 @@ function buildMarkup({ staticMode }) {
         <video
           class="hero-video"
           id="hero-video"
-          src="${BASE}scroll.mp4"
           poster="${poster}"
           width="640"
           height="360"
@@ -100,6 +99,38 @@ function buildMarkup({ staticMode }) {
   `
 }
 
+// Charge scroll.mp4 en blob local en mémoire : garantit video.seekable.end(0) === duration
+// même quand le serveur (ex. Cloudflare Workers) répond 200 sans Accept-Ranges / 206.
+function loadVideoAsBlob(video) {
+  const url = `${BASE}scroll.mp4`
+  let objectUrl = null
+  fetch(url)
+    .then((res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      return res.blob()
+    })
+    .then((blob) => {
+      objectUrl = URL.createObjectURL(blob)
+      video.src = objectUrl
+      video.load()
+    })
+    .catch(() => {
+      // Repli réseau direct si fetch échoue
+      video.src = url
+      video.load()
+    })
+  window.addEventListener(
+    'pagehide',
+    () => {
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl)
+        objectUrl = null
+      }
+    },
+    { once: true },
+  )
+}
+
 function initHeroVideo(rootEl) {
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 
@@ -130,6 +161,7 @@ function initHeroVideo(rootEl) {
     video.muted = true
     video.playsInline = true
     video.disableRemotePlayback = true
+    loadVideoAsBlob(video)
   }
 
   const applyFinalPose = () => {
