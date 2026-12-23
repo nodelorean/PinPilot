@@ -1,0 +1,76 @@
+units("mm")
+
+# Module Joystick 2 axes KY-023 — fidèle au composant réel (PinPilot)
+# Échelle : 1 unité scène = 25 mm (facteur 40× dans Three.js)
+# Conversion Sculta (Z-up, mm) -> glTF/Three.js (Y-up, m) : X = X, Y = Z, Z = -Y
+# Broches GND / +5V / VRx / VRy / SW alignées avec src/guide-scenes.js :
+#   x = [-7.5, -3.75, 0.0, 3.75, 7.5] mm (-0.30..+0.30 u), y = -11.25 mm (+0.45 u), z_top = 8.5 mm (0.34 u)
+
+# 1. PCB noir mat posé à plat (34.0 × 27.0 × 1.6 mm, z0 = 0.25 mm) + 4 trous de fixation étamés argent
+_pcb_holes = [
+  cyl(1.45, 3.4, segs=24, at=(-14.2, -10.6, 1.05)),
+  cyl(1.45, 3.4, segs=24, at=(-14.2,  10.6, 1.05)),
+  cyl(1.45, 3.4, segs=24, at=( 14.2, -10.6, 1.05)),
+  cyl(1.45, 3.4, segs=24, at=( 14.2,  10.6, 1.05)),
+]
+pcb_board = (box(34.0, 27.0, 1.6, z0=0.25) | bevel("all", 0.22, 2))
+  | cut(_pcb_holes)
+  | mat("M_PcbBlack", color=(0.08, 0.09, 0.11), metallic=0.05, roughness=0.38)
+
+def hole_ring(hx, hy) = pipe(2.25, 1.45, 1.72, at=(hx, hy, 1.05))
+pcb_hole_rings = hole_ring(-14.2, -10.6)
+  | add(hole_ring(-14.2,  10.6))
+  | add(hole_ring( 14.2, -10.6))
+  | add(hole_ring( 14.2,  10.6))
+  | mat("M_MetalSilver", color=(0.82, 0.85, 0.89), metallic=1.0, roughness=0.20)
+
+# 2. Mécanisme cardan métallique central (16 × 16 × 11.4 mm) centré à (0, 2.0)
+_gimbal_shell = (box(16.0, 16.0, 11.4, z0=1.85) | move(0.0, 2.0, 0.0) | bevel("all", 0.45, 2))
+  | cut(cyl(5.8, 3.5, segs=32, at=(0.0, 2.0, 12.2)))
+
+gimbal_metal = _gimbal_shell
+  | mat("M_MetalSteel", color=(0.74, 0.77, 0.81), metallic=0.95, roughness=0.26)
+
+# Dôme interne noir du cardan
+gimbal_inner = sphere(5.2, segs=28) | move(0.0, 2.0, 11.2)
+  | mat("M_RubberDark", color=(0.12, 0.13, 0.16), metallic=0.02, roughness=0.58)
+
+# 2 potentiomètres latéraux verts caractéristiques du KY-023 (axes X et Y)
+trimpots = (box(2.4, 9.6, 9.6, z0=2.2) | move(9.1, 2.0, 0.0) | bevel("all", 0.22, 2))
+  | add(box(9.6, 2.4, 9.6, z0=2.2) | move(0.0, 11.1, 0.0) | bevel("all", 0.22, 2))
+  | mat("M_PotGreen", color=(0.15, 0.56, 0.34), metallic=0.04, roughness=0.38)
+
+# Micro-switch latéral (clic SW) + bouton bleu/noir sur le côté gauche du cardan
+sw_body = (box(2.6, 6.2, 6.2, z0=2.2) | move(-9.2, 2.0, 0.0) | bevel("all", 0.18, 2))
+  | mat("M_HousingBlack", color=(0.10, 0.11, 0.14), metallic=0.04, roughness=0.45)
+
+sw_button = cyl(1.2, 1.4, segs=18, axis="x", at=(-10.6, 2.0, 5.3))
+  | mat("M_SilkWhite", color=(0.88, 0.90, 0.94), metallic=0.04, roughness=0.35)
+
+# 3. Stick articulé (tige + chapeau ergonomique noir concave avec anneau texturé) — animé autour de (0, 2.0, 11.2)
+_cap_dome = cyl(9.4, 4.6, segs=36, at=(0.0, 2.0, 21.8)) | bevel("all", 1.2, 3)
+_cap_skirt = frustum(7.2, 5.2, 4.2, segs=32, at=(0.0, 2.0, 17.8))
+_cap_concave = sphere(13.5, segs=32) | move(0.0, 2.0, 35.4)
+_cap_stem = cyl(2.6, 8.2, segs=24, at=(0.0, 2.0, 14.8))
+
+stick_cap = _cap_stem
+  | add(_cap_skirt)
+  | add(_cap_dome)
+  | cut(_cap_concave)
+  | mat("M_RubberBlack", color=(0.09, 0.10, 0.12), metallic=0.02, roughness=0.62)
+
+# 4. Barrette 5 broches (GND / +5V / VRx / VRy / SW) à y = -11.25 mm (+0.45 u), z_top = 8.5 mm (0.34 u)
+header_shroud = (box(18.6, 2.6, 2.5, z0=1.85) | move(0.0, -11.25, 0.0) | bevel("all", 0.18, 2))
+  | mat("M_HousingBlack", color=(0.09, 0.10, 0.13), metallic=0.04, roughness=0.45)
+
+def hpin(px) = (
+  (box(0.68, 0.68, 6.7, at=(px, -11.25, 5.15)) | bevel("all", 0.10, 1))
+  | add(cyl(0.82, 0.25, segs=16, at=(px, -11.25, 1.92)))
+)
+
+header_pins = hpin(-7.5)
+  | add(hpin(-3.75))
+  | add(hpin(0.0))
+  | add(hpin(3.75))
+  | add(hpin(7.5))
+  | mat("M_MetalChrome", color=(0.86, 0.89, 0.93), metallic=1.0, roughness=0.16)

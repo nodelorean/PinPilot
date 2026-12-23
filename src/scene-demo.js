@@ -1146,7 +1146,7 @@ export function createDemo(opts) {
       const target = clamp01(angle01)
       if (!s) {
         const p = partAt(id, index)
-        const horn = p && p.obj.children.find((c) => c.isGroup)
+        const horn = p && (p.obj.userData.hornPivot || p.obj.children.find((c) => c.isGroup))
         if (!horn) return
         s = { horn, base: horn.rotation.clone(), shown: target }
         partCtrls.set(key, s)
@@ -1169,7 +1169,7 @@ export function createDemo(opts) {
       let s = partCtrls.get(key)
       if (!s) {
         const p = partAt(id, index)
-        const stick = p && p.obj.children.find((c) => c.isGroup)
+        const stick = p && (p.obj.userData.stickPivot || p.obj.children.find((c) => c.isGroup))
         if (!stick) return
         s = { stick, base: stick.rotation.clone() }
         partCtrls.set(key, s)
@@ -1183,7 +1183,7 @@ export function createDemo(opts) {
       let s = partCtrls.get(key)
       if (!s) {
         const p = partAt(id, index)
-        const prop = p && p.obj.children.find((c) => c.isGroup)
+        const prop = p && (p.obj.userData.propPivot || p.obj.children.find((c) => c.isGroup))
         if (!prop) return
         s = { prop, base: prop.rotation.clone(), angle: 0 }
         partCtrls.set(key, s)

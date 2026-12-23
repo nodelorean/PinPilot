@@ -1605,7 +1605,7 @@ export function buildProjectScene(projectId, steps = [], options = {}) {
       const inst = (m[1].toLowerCase() === 'actif' ? find('buzzer-on') : find('buzzer-passive')) || findAny('buzzer-on', 'buzzer-passive')
       if (inst) {
         const plus = m[2] === '+'
-        return localInfo(inst, plus ? -0.1 : 0.1, 0.56, 0.43, 0, 1, 'rise', 0.54)
+        return localInfo(inst, plus ? -0.1 : 0.1, 0.34, 0.43, 0, 1, 'rise', 0.46)
       }
       return null
     }
@@ -1686,7 +1686,7 @@ export function buildProjectScene(projectId, steps = [], options = {}) {
       if (inst) {
         const key = m[1].toUpperCase()
         const lx = { GND: -0.3, '+5V': -0.15, VRX: 0, VRY: 0.15, SW: 0.3 }[key]
-        return localInfo(inst, lx, 0.58, 0.45, 0, 1, 'rise', 0.5)
+        return localInfo(inst, lx, 0.34, 0.45, 0, 1, 'rise', 0.46)
       }
       return null
     }
@@ -1697,11 +1697,11 @@ export function buildProjectScene(projectId, steps = [], options = {}) {
       const inst = find('relay')
       if (inst) {
         const key = m[1].toUpperCase()
-        if (key === 'VCC') return localInfo(inst, -0.72, 0.61, 0.46, 0, 1, 'rise', 0.54)
-        if (key === 'GND') return localInfo(inst, -0.56, 0.61, 0.46, 0, 1, 'rise', 0.54)
-        if (key === 'IN') return localInfo(inst, -0.4, 0.61, 0.46, 0, 1, 'rise', 0.54)
+        if (key === 'VCC') return localInfo(inst, -0.72, 0.34, 0.46, 0, 1, 'rise', 0.46)
+        if (key === 'GND') return localInfo(inst, -0.56, 0.34, 0.46, 0, 1, 'rise', 0.46)
+        if (key === 'IN') return localInfo(inst, -0.4, 0.34, 0.46, 0, 1, 'rise', 0.46)
         const lz = key === 'COM' ? 0 : key === 'NO' ? -0.42 : 0.42
-        return localInfo(inst, 0.66, 0.86, lz, 1, 0, 'rise', 0.56)
+        return localInfo(inst, 0.66, 0.5, lz, 1, 0, 'rise', 0.48)
       }
       return null
     }
@@ -1750,7 +1750,7 @@ export function buildProjectScene(projectId, steps = [], options = {}) {
       const inst = find('ir')
       if (inst) {
         const lx = { OUT: 0.6, GND: 0.72, VCC: 0.84 }[m[1].toUpperCase()]
-        return localInfo(inst, lx, 0.48, 0.23, 0, 1, 'lateral', 0.42)
+        return localInfo(inst, lx, 0.34, 0.23, 0, 1, 'lateral', 0.42)
       }
       return null
     }

@@ -8,6 +8,7 @@ import { createStudioEnvironment, MODEL_ENV_INTENSITY, ENV_INTENSITY } from './e
 import { isSoftwareRenderer } from './gpu-warmup.js'
 import { isLowPower, applyLowPowerRenderer, simplifyMaterials } from './low-power.js'
 import { createViewRenderer } from './warm-renderer.js'
+import { createPostFx } from './postfx.js'
 
 const CAM_DIR = new THREE.Vector3(0.8, 0.6, 1.25).normalize()
 const CAM_DIST = 4.55
@@ -124,11 +125,10 @@ async function buildRealDisplayPart(id) {
     // Normalisation Box3 : largeur 8,25 unités (échelle 50 du modèle), centre ramené sur l'origine.
     return normalizeModel(g, { target: 8.25, mode: 'width', center: true })
   }
-  if (id === 'hcsr' || id === 'dht' || id === 'pot') {
+  if (SCULTA_DISPLAY_IDS.has(id)) {
     const model = await loadModel(id)
-    // Conversion de l'orientation Z-up de Sculta (si déjà convertie par glTF, l'axe vertical est Y ;
-    // les modèles hcsr/dht sont déjà Y-up avec face vers +Z / -Z selon script sculta).
-    const wrap = normalizeModel(model, { target: id === 'hcsr' ? 2.8 : id === 'dht' ? 2.0 : 1.7, mode: 'max', center: true })
+    const target = id === 'hcsr' ? 2.8 : id === 'dht' ? 2.0 : id === 'servo' || id === 'relay' || id === 'joystick' || id === 'motor' || id === 'chip' ? 2.2 : 1.7
+    const wrap = normalizeModel(model, { target, mode: 'max', center: true })
     return wrap
   }
   // LCD 1602 : écran vers +Z, broches en bas, écran dynamique devant la vitre.
@@ -156,11 +156,16 @@ async function buildRealDisplayPart(id) {
   return g
 }
 
+const SCULTA_DISPLAY_IDS = new Set([
+  'hcsr', 'dht', 'pot', 'servo', 'relay', 'joystick', 'motor', 'button',
+  'buzzer-on', 'buzzer-passive', 'ldr', 'ir', 'chip',
+])
+
 export async function buildDisplayPart(part, maxAniso = 8) {
   const id = typeof part === 'string' ? part : part.id
   let group = null
   let isReal = false
-  if (id === 'uno' || id === 'breadboard' || id === 'lcd' || id === 'pi' || id === 'hcsr' || id === 'dht' || id === 'pot') {
+  if (id === 'uno' || id === 'breadboard' || id === 'lcd' || id === 'pi' || SCULTA_DISPLAY_IDS.has(id)) {
     try {
       group = await buildRealDisplayPart(id)
       isReal = Boolean(group)
@@ -260,10 +265,10 @@ function normalizePart(group, scene) {
 /* ---------- Visionneuse interactive (inventaire) ---------- */
 
 export async function createPartViewer() {
-  const renderer = createViewRenderer({ alpha: true })
+  const renderer = createViewRenderer({ alpha: false })
   if (!renderer) return null
   const software = isLowPower() || isSoftwareRenderer(renderer)
-  const fullRatio = Math.min(window.devicePixelRatio || 1, software ? 1.25 : 1.75)
+  const fullRatio = Math.min(window.devicePixelRatio || 1, software ? 1.25 : 2)
   renderer.setPixelRatio(fullRatio)
   renderer.shadowMap.enabled = !software
   renderer.shadowMap.type = THREE.PCFShadowMap
@@ -276,9 +281,11 @@ export async function createPartViewer() {
   const realAniso = renderer.capabilities.getMaxAnisotropy()
   const maxAniso = Math.min(8, Number.isFinite(realAniso) && realAniso >= 1 ? realAniso : 1)
   const scene = setupScene(renderer)
+  scene.background = new THREE.Color(0x030407)
   const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 40)
   camera.position.copy(CAM_DIR).multiplyScalar(CAM_DIST)
   camera.lookAt(0, 0, 0)
+  const postfx = createPostFx({ renderer, scene, camera, bloom: false, disabled: software })
   const controls = new OrbitControls(camera, canvas)
   controls.enablePan = false
   controls.enableZoom = false
@@ -314,7 +321,7 @@ export async function createPartViewer() {
     const moved = controls.update(dtRaw)
     const active = moved || interacting
     if (active || needsRender) {
-      renderer.render(scene, camera)
+      postfx.render()
       needsRender = false
     }
     if (controls.autoRotate || active) schedule()
@@ -338,8 +345,9 @@ export async function createPartViewer() {
     const w = stage.clientWidth
     const h = stage.clientHeight
     if (!w || !h) return
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, software ? 1.25 : 1.75))
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, software ? 1.25 : 2))
     renderer.setSize(w, h, false)
+    postfx.resize(w, h)
     camera.aspect = w / h
     const baseAspect = 1.5
     camera.fov = camera.aspect >= baseAspect ? 28 : Math.min(44, THREE.MathUtils.radToDeg(2 * Math.atan((Math.tan(THREE.MathUtils.degToRad(14)) * baseAspect) / camera.aspect)))
@@ -409,6 +417,7 @@ export async function createPartViewer() {
     scene.userData.env?.dispose()
     scene.userData.ground?.geometry?.dispose?.()
     scene.userData.ground?.material?.dispose?.()
+    postfx.dispose()
     try {
       renderer.dispose()
       renderer.forceContextLoss()

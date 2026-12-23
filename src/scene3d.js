@@ -19,6 +19,7 @@ import { createSceneQuality } from './scene-quality.js'
 import { isLowPower } from './low-power.js'
 import { ISO_BASE_ASPECT, PAPER } from './iso-style.js'
 import { createDemo, drawStationLcd, DEMO_FRAME_MS, DEMO_MIN_DT } from './scene-demo.js'
+import { createPostFx } from './postfx.js'
 
 const BB = { x: 1.4, z: 0.2 }
 const BB_TOP = 0.22 // surface haute de la breadboard (épaisseur 0,22)
@@ -1238,9 +1239,11 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
 
   let disposed = false
   let env = null
+  let postfx = null
   const createdCallouts = []
   const abortPartial = () => {
     disposed = true
+    if (postfx) postfx.dispose()
     if (env) env.dispose()
     releaseWarmEnvironment(renderer)
     for (const el of createdCallouts) el.remove()
@@ -1285,6 +1288,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   let orthoHalf = ORTHO_HOME_HALF
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400)
   camera.position.copy(orthoPos(VIEWS.hero.pos, VIEWS.hero.target))
+  postfx = createPostFx({ renderer, scene, camera, bloom: true, bloomStrength: 0.22, bloomThreshold: 0.92, disabled: software })
   const applyOrtho = () => {
     const a = viewW && viewH ? viewW / viewH : ISO_BASE_ASPECT
     const h = orthoHalf * (a >= ISO_BASE_ASPECT ? 1 : ISO_BASE_ASPECT / a)
@@ -1801,6 +1805,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     fullRatio,
     isDisposed: () => disposed,
     onChange: () => {
+      if (postfx && viewW && viewH) postfx.resize(viewW, viewH)
       dirty = true
       schedule()
     },
@@ -2395,7 +2400,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     let renderCost = 0
     if (needsRender) {
       const t0 = performance.now()
-      renderer.render(scene, camera)
+      postfx.render()
       renderCost = (performance.now() - t0) / 1000
       updateCallouts()
       if (!firstFrame) {
@@ -2416,6 +2421,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     viewH = h
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
     renderer.setSize(w, h, false)
+    if (postfx) postfx.resize(w, h)
     // Cadre orthographique : le montage entier reste visible sur les écrans étroits (applyOrtho).
     applyOrtho()
     dirty = true
@@ -2520,6 +2526,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     window.removeEventListener('pinpilot:themechange', onThemeChange)
     orbitZoom.dispose()
     controls.dispose()
+    if (postfx) postfx.dispose()
     env.dispose()
     // Libère toutes les ressources propres à la scène (pièces, fils, écran, barrette, résistances,
     // pointes et anneaux d'animation, tapis) ; les ressources marquées `userData.shared` sont

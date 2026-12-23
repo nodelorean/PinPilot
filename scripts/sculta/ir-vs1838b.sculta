@@ -1,0 +1,55 @@
+units("mm")
+
+# Module Récepteur IR VS1838B (KY-022) — fidèle au composant réel (PinPilot)
+# Échelle : 1 unité scène = 25 mm (facteur 40× dans Three.js)
+# Broches OUT / GND / VCC alignées avec src/guide-scenes.js :
+#   x = [15.0, 18.0, 21.0] mm (0.60, 0.72, 0.84 u), y = -5.75 mm (+0.23 u), z_top = 8.5 mm (0.34 u)
+
+# 1. PCB noir mat posé à plat (16.0 × 18.0 × 1.6 mm) centré à x = 18.0, y = 0.0, z0 = 0.25 mm
+_pcb_holes = [
+  cyl(1.3, 3.4, segs=24, at=(12.2, 6.6, 1.05)),
+  cyl(1.3, 3.4, segs=24, at=(23.8, 6.6, 1.05)),
+]
+pcb_board = (box(16.0, 18.0, 1.6, z0=0.25) | move(18.0, 0.0, 0.0) | bevel("all", 0.22, 2))
+  | cut(_pcb_holes)
+  | mat("M_PcbBlack", color=(0.08, 0.09, 0.11), metallic=0.05, roughness=0.38)
+
+pcb_rings = pipe(2.0, 1.3, 1.72, at=(12.2, 6.6, 1.05))
+  | add(pipe(2.0, 1.3, 1.72, at=(23.8, 6.6, 1.05)))
+  | mat("M_MetalSilver", color=(0.82, 0.85, 0.89), metallic=1.0, roughness=0.20)
+
+# 2. Capteur VS1838B : cage blindage acier brossé + dôme sombre photodiode IR en façade (-Y)
+_cage = (box(7.4, 5.8, 8.6, z0=3.6) | move(18.0, 2.2, 0.0) | bevel("all", 0.30, 2))
+  | cut(cyl(2.6, 2.4, segs=28, axis="y", at=(18.0, -0.5, 7.9)))
+
+ir_cage = _cage
+  | mat("M_MetalBrushed", color=(0.78, 0.81, 0.85), metallic=0.96, roughness=0.22)
+
+# Lentille hémisphérique noire brillante du capteur IR (dépasse légèrement vers -Y)
+ir_dome = (sphere(2.55, segs=28) | move(18.0, -0.4, 7.9))
+  | add(box(6.4, 4.6, 7.6, z0=4.0) | move(18.0, 2.2, 0.0))
+  | mat("M_IrGloss", color=(0.05, 0.05, 0.07), metallic=0.08, roughness=0.14)
+
+# 3 pattes du capteur VS1838B vers le PCB
+ir_sensor_legs = box(0.55, 0.55, 2.2, at=(15.8, 2.2, 2.8))
+  | add(box(0.55, 0.55, 2.2, at=(18.0, 2.2, 2.8)))
+  | add(box(0.55, 0.55, 2.2, at=(20.2, 2.2, 2.8)))
+  | mat("M_MetalChrome", color=(0.86, 0.89, 0.93), metallic=1.0, roughness=0.16)
+
+# LED SMD rouge témoin de réception + résistance SMD
+ir_led = (box(2.0, 1.2, 0.85, z0=1.85) | move(13.2, -1.6, 0.0) | bevel("all", 0.16, 1))
+  | mat("M_LedRed", color=(0.90, 0.18, 0.18), metallic=0.02, roughness=0.18)
+
+# 3. Barrette 3 broches (OUT / GND / VCC) à x = [15.0, 18.0, 21.0], y = -5.75, z_top = 8.5 mm (0.34 u)
+header_shroud = (box(9.6, 2.5, 2.5, z0=1.85) | move(18.0, -5.75, 0.0) | bevel("all", 0.18, 2))
+  | mat("M_HousingBlack", color=(0.09, 0.10, 0.13), metallic=0.04, roughness=0.45)
+
+def hpin(px) = (
+  (box(0.68, 0.68, 6.7, at=(px, -5.75, 5.15)) | bevel("all", 0.10, 1))
+  | add(cyl(0.82, 0.25, segs=16, at=(px, -5.75, 1.92)))
+)
+
+header_pins = hpin(15.0)
+  | add(hpin(18.0))
+  | add(hpin(21.0))
+  | mat("M_MetalChrome", color=(0.86, 0.89, 0.93), metallic=1.0, roughness=0.16)

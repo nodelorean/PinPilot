@@ -1,0 +1,151 @@
+units("mm")
+
+# Servomoteur SG90 haute précision (PinPilot) — version détaillée
+# Échelle : 1 unité scène = 25 mm (facteur 40× dans Three.js)
+# Conversion Sculta (Z-up, mm) -> glTF/Three.js (Y-up, m) : X = X, Y = Z, Z = -Y
+# Alignement exact des 3 broches de la prise Dupont avec src/guide-scenes.js :
+#   x = 22.0 mm (0.88 u), z = 2.25 mm (0.09 u), y = [12.5, 11.0, 9.5] mm -> Z_three = [-0.50, -0.44, -0.38] u
+
+# 1. Boîtier principal bleu SG90 : corps inférieur + gorge de moulage + capot réducteur + oreilles percées + double tourelle
+_body_lower = box(15.5, 13.0, 17.0, z0=0.25) | bevel("all", 0.65, 3)
+_seam_groove = box(16.2, 13.7, 0.55, z0=17.0)
+_body_upper = box(15.5, 13.0, 9.4, z0=17.3) | bevel("all", 0.65, 3)
+_cap_lip = box(15.9, 13.4, 0.8, z0=17.2) | bevel("all", 0.18, 2)
+_ear_bar = box(25.6, 12.6, 2.2, z0=20.2) | bevel("all", 0.4, 2)
+_ear_holes = [
+  cyl(1.45, 4.0, segs=28, at=(-10.6, 0.0, 21.3)),
+  cyl(1.45, 4.0, segs=28, at=(10.6, 0.0, 21.3)),
+]
+# Poche d'étiquette avant creusée (-Y = face avant en Three.js)
+_label_pocket = box(11.6, 0.6, 9.0, at=(0.0, -6.4, 9.2))
+# Double tourelle de réducteur (grande tourelle axe principal + petite tourelle pignon secondaire)
+_turret_main = cyl(5.95, 3.8, segs=40, at=(-1.4, 0.0, 28.0)) | bevel("top_rim", 0.4, 2)
+_turret_collar = cyl(4.2, 0.9, segs=32, at=(-1.4, 0.0, 30.1)) | bevel("top_rim", 0.18, 2)
+_turret_aux = cyl(2.95, 2.7, segs=28, at=(4.4, 0.0, 27.45)) | bevel("top_rim", 0.28, 2)
+# 4 nervures verticales fines sur le capot supérieur
+_side_ribs = [
+  box(0.45, 13.25, 6.2, at=(-5.8, 0.0, 23.2)) | bevel("all", 0.1, 1),
+  box(0.45, 13.25, 6.2, at=(5.8, 0.0, 23.2)) | bevel("all", 0.1, 1),
+]
+
+servo_shell = _body_lower
+  | add(_body_upper)
+  | add(_cap_lip)
+  | add(_ear_bar)
+  | add(_turret_main)
+  | add(_turret_collar)
+  | add(_turret_aux)
+  | add(_side_ribs)
+  | cut(_ear_holes)
+  | cut(_label_pocket)
+  | mat("M_ServoBlue", color=(0.14, 0.46, 0.84), metallic=0.05, roughness=0.24)
+
+# 2. Plaque signalétique avant & gravure 3D « SG90 »
+label_plate = box(11.2, 0.25, 8.6, at=(0.0, -6.28, 9.2)) | bevel("all", 0.08, 1)
+  | mat("M_LabelDark", color=(0.07, 0.12, 0.22), metallic=0.1, roughness=0.45)
+
+label_text = text3d("SG90", height=2.6, depth=0.28)
+  | rot(90, 0, 0)
+  | align("x", "center", 0.0)
+  | align("z", "center", 9.6)
+  | move(0.0, -6.42, 0.0)
+  | mat("M_HornWhite", color=(0.94, 0.96, 0.99), metallic=0.05, roughness=0.3)
+
+# 3. Œillets laiton sur les oreilles de fixation
+eyelet_l = pipe(1.85, 1.12, 2.45, at=(-10.6, 0.0, 21.3)) | bevel("all", 0.14, 2)
+  | mat("M_PinGold", color=(0.86, 0.70, 0.32), metallic=1.0, roughness=0.22)
+
+eyelet_r = pipe(1.85, 1.12, 2.45, at=(10.6, 0.0, 21.3)) | bevel("all", 0.14, 2)
+  | mat("M_PinGold", color=(0.86, 0.70, 0.32), metallic=1.0, roughness=0.22)
+
+# 4. Vis cruciformes (2 vis d'oreilles + vis centrale du palonnier + 4 têtes de vis sur le dessus)
+def phillips_screw(sx, sy, sz, r=1.45, h=0.85) = (
+  (cyl(r, h, segs=24, at=(sx, sy, sz)) | bevel("top_rim", 0.18, 2))
+  | cut(box(r * 1.25, 0.38, 0.45, at=(sx, sy, sz + h * 0.42)))
+  | cut(box(0.38, r * 1.25, 0.45, at=(sx, sy, sz + h * 0.42)))
+)
+
+screw_ear_l = phillips_screw(-10.6, 0.0, 22.95, 1.45, 0.85)
+  | mat("M_MetalSilver", color=(0.84, 0.87, 0.91), metallic=1.0, roughness=0.16)
+
+screw_ear_r = phillips_screw(10.6, 0.0, 22.95, 1.45, 0.85)
+  | mat("M_MetalSilver", color=(0.84, 0.87, 0.91), metallic=1.0, roughness=0.16)
+
+screw_horn = phillips_screw(-1.4, 0.0, 33.45, 1.28, 0.85)
+  | mat("M_MetalSilver", color=(0.84, 0.87, 0.91), metallic=1.0, roughness=0.16)
+
+# 5. Arbre de sortie cannelé (engrenage 21 dents) + palonnier blanc en croix chanfreiné à 8 trous
+_spline_gear = gear(z=21, m=0.22, h=2.5, bore=1.2) | move(-1.4, 0.0, 30.35)
+_horn_hub = cyl(3.25, 2.35, segs=32, at=(-1.4, 0.0, 31.9)) | bevel("top_rim", 0.28, 2)
+_horn_cup = cyl(1.55, 0.8, segs=24, at=(-1.4, 0.0, 32.85))
+_arm_x = box(22.4, 3.3, 1.45, at=(-1.4, 0.0, 31.7)) | bevel("all", 0.28, 2)
+_arm_y = box(3.3, 20.6, 1.45, at=(-1.4, 0.0, 31.7)) | bevel("all", 0.28, 2)
+_arm_tips = [
+  cyl(1.62, 1.45, segs=20, at=(-12.6, 0.0, 31.7)) | bevel("all", 0.25, 2),
+  cyl(1.62, 1.45, segs=20, at=(9.8, 0.0, 31.7)) | bevel("all", 0.25, 2),
+  cyl(1.62, 1.45, segs=20, at=(-1.4, -10.3, 31.7)) | bevel("all", 0.25, 2),
+  cyl(1.62, 1.45, segs=20, at=(-1.4, 10.3, 31.7)) | bevel("all", 0.25, 2),
+]
+_horn_holes = [
+  cyl(0.60, 3.0, segs=16, at=(-11.6, 0.0, 31.7)),
+  cyl(0.60, 3.0, segs=16, at=(-9.0, 0.0, 31.7)),
+  cyl(0.60, 3.0, segs=16, at=(-6.4, 0.0, 31.7)),
+  cyl(0.60, 3.0, segs=16, at=(3.6, 0.0, 31.7)),
+  cyl(0.60, 3.0, segs=16, at=(6.2, 0.0, 31.7)),
+  cyl(0.60, 3.0, segs=16, at=(8.8, 0.0, 31.7)),
+  cyl(0.60, 3.0, segs=16, at=(-1.4, -8.8, 31.7)),
+  cyl(0.60, 3.0, segs=16, at=(-1.4, -6.2, 31.7)),
+  cyl(0.60, 3.0, segs=16, at=(-1.4, 6.2, 31.7)),
+  cyl(0.60, 3.0, segs=16, at=(-1.4, 8.8, 31.7)),
+]
+
+servo_horn = _spline_gear
+  | add(_horn_hub)
+  | add(_arm_x)
+  | add(_arm_y)
+  | add(_arm_tips)
+  | cut(_horn_cup)
+  | cut(_horn_holes)
+  | mat("M_HornWhite", color=(0.94, 0.95, 0.97), metallic=0.02, roughness=0.32)
+
+# 6. Passe-fil caoutchouc cranté & prise Dupont 3 broches nervurée avec alvéoles
+_grom_base = box(2.4, 5.0, 3.4, at=(-8.8, 3.8, 4.6)) | bevel("all", 0.3, 2)
+_grom_rib = box(1.2, 5.4, 3.8, at=(-8.3, 3.8, 4.6)) | bevel("all", 0.2, 1)
+grommet_black = _grom_base
+  | add(_grom_rib)
+  | mat("M_HousingBlack", color=(0.08, 0.09, 0.11), metallic=0.05, roughness=0.68)
+
+_plug_body = box(7.6, 6.4, 4.1, at=(18.2, 11.0, 2.3)) | bevel("all", 0.32, 2)
+_plug_ribs = [
+  box(7.2, 0.45, 0.5, at=(18.2, 9.15, 4.38)),
+  box(7.2, 0.45, 0.5, at=(18.2, 12.85, 4.38)),
+]
+_plug_windows = [
+  box(1.8, 0.9, 0.6, at=(19.2, 12.5, 4.25)),
+  box(1.8, 0.9, 0.6, at=(19.2, 11.0, 4.25)),
+  box(1.8, 0.9, 0.6, at=(19.2, 9.5, 4.25)),
+]
+plug_black = _plug_body
+  | add(_plug_ribs)
+  | cut(_plug_windows)
+  | mat("M_HousingBlack", color=(0.08, 0.09, 0.11), metallic=0.05, roughness=0.68)
+
+# 7. Câble nappe 3 fils (brun GND, rouge 5V, orange Signal) bien séparés
+wire_brown = tube([(-10.0, 5.2, 4.6), (-12.5, 9.4, 2.8), (-4.0, 12.5, 2.25), (6.5, 12.5, 2.25), (14.4, 12.5, 2.25)], r=0.50)
+  | mat("M_WireBrown", color=(0.36, 0.22, 0.12), metallic=0.02, roughness=0.45)
+
+wire_red = tube([(-10.0, 3.8, 4.6), (-11.6, 7.9, 2.8), (-3.8, 11.0, 2.25), (6.5, 11.0, 2.25), (14.4, 11.0, 2.25)], r=0.50)
+  | mat("M_WireRed", color=(0.82, 0.16, 0.14), metallic=0.02, roughness=0.42)
+
+wire_orange = tube([(-10.0, 2.4, 4.6), (-10.7, 6.4, 2.8), (-3.6, 9.5, 2.25), (6.5, 9.5, 2.25), (14.4, 9.5, 2.25)], r=0.50)
+  | mat("M_WireOrange", color=(0.92, 0.48, 0.10), metallic=0.02, roughness=0.42)
+
+# 8. 3 contacts dorés en sortie de prise (alignement exact x=22.0, z=2.25, y=[12.5, 11.0, 9.5] mm)
+contact_brown = box(0.9, 0.85, 1.35, at=(22.45, 12.5, 2.25)) | bevel("all", 0.1, 1)
+  | mat("M_PinGold", color=(0.88, 0.72, 0.32), metallic=1.0, roughness=0.20)
+
+contact_red = box(0.9, 0.85, 1.35, at=(22.45, 11.0, 2.25)) | bevel("all", 0.1, 1)
+  | mat("M_PinGold", color=(0.88, 0.72, 0.32), metallic=1.0, roughness=0.20)
+
+contact_orange = box(0.9, 0.85, 1.35, at=(22.45, 9.5, 2.25)) | bevel("all", 0.1, 1)
+  | mat("M_PinGold", color=(0.88, 0.72, 0.32), metallic=1.0, roughness=0.20)

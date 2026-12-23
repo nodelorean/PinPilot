@@ -1,0 +1,29 @@
+units("mm")
+
+# Photorésistance CdS GL5528 — fidèle au composant réel (PinPilot)
+# Échelle : 1 unité scène = 25 mm (facteur 40× dans Three.js)
+# 2 pattes alignées avec src/guide-scenes.js :
+#   x = ±3.0 mm (±0.12 u), y = 0, z_head = 11.25 mm (0.45 u)
+
+# 1. Disque céramique ivoire (Ø 8.4 mm, h 2.6 mm) centré à z = 12.6 mm
+ceramic_disc = (cyl(4.2, 2.6, segs=36, at=(0.0, 0.0, 12.6)) | bevel("all", 0.35, 2))
+  | mat("M_CeramicIvory", color=(0.90, 0.87, 0.80), metallic=0.02, roughness=0.32)
+
+# 2. Piste serpentine rouge-brun CdS caractéristique sur la face supérieure
+_bars = box(5.4, 0.55, 0.22, at=(0.0,  2.1, 13.92))
+  | add(box(6.6, 0.55, 0.22, at=(0.0,  0.7, 13.92)))
+  | add(box(6.6, 0.55, 0.22, at=(0.0, -0.7, 13.92)))
+  | add(box(5.4, 0.55, 0.22, at=(0.0, -2.1, 13.92)))
+  | add(box(0.55, 1.95, 0.22, at=( 2.95,  1.4, 13.92)))
+  | add(box(0.55, 1.95, 0.22, at=(-2.95,  0.0, 13.92)))
+  | add(box(0.55, 1.95, 0.22, at=( 2.95, -1.4, 13.92)))
+
+cds_track = _bars
+  | mat("M_CdsRed", color=(0.68, 0.16, 0.10), metallic=0.08, roughness=0.26)
+
+# 3. 2 pattes axiales métalliques descendant jusqu'à z = 2.0 mm (breadboard)
+ldr_legs = cyl(0.42, 10.2, segs=16, at=(-3.0, 0.0, 6.8))
+  | add(cyl(0.42, 10.2, segs=16, at=( 3.0, 0.0, 6.8)))
+  | add(cyl(0.75, 0.5, segs=16, at=(-3.0, 0.0, 11.4)))
+  | add(cyl(0.75, 0.5, segs=16, at=( 3.0, 0.0, 11.4)))
+  | mat("M_MetalChrome", color=(0.86, 0.89, 0.93), metallic=1.0, roughness=0.16)

@@ -475,7 +475,14 @@ function mountPartViewer(p) {
 
 function selectPart(id) {
   const view = getView()
-  if (!view.partsMap[id] || state.selectedPartId === id) return
+  if (!view.partsMap[id]) return
+  if (state.selectedPartId === id) {
+    if (!partViewer) {
+      viewerRequested = true
+      mountPartViewer(view.partsMap[id])
+    }
+    return
+  }
   state.selectedPartId = id
   viewerRequested = true
   saveState()

@@ -19,6 +19,7 @@ import { createDupontEnd } from './wire-geo.js'
 import { createSceneQuality } from './scene-quality.js'
 import { buildProjectScene, ARDUINO, LCD_CENTER, LCD_STAND } from './guide-scenes.js'
 import { createDemo, drawGenericLcd, DEMO_FRAME_MS, DEMO_MIN_DT } from './scene-demo.js'
+import { createPostFx } from './postfx.js'
 
 const BB = { x: 1.4, z: 0.2 }
 const WIRE_HEX = { red: 0xdc2626, black: 0x1c1f26, yellow: 0xeab308, orange: 0xea580c, blue: 0x2563eb, green: 0x16a34a, white: 0xf1f5f9 }
@@ -237,9 +238,11 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
 
   let disposed = false
   let env = null
+  let postfx = null
   const createdCallouts = []
   const abortPartial = () => {
     disposed = true
+    if (postfx) postfx.dispose()
     if (env) env.dispose()
     releaseWarmEnvironment(renderer)
     for (const el of createdCallouts) el.remove()
@@ -289,6 +292,7 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
   let orthoHalf = VIEWS.hero.half
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400)
   camera.position.copy(orthoPos(VIEWS.hero.pos, VIEWS.hero.target))
+  postfx = createPostFx({ renderer, scene, camera, bloom: true, bloomStrength: 0.22, bloomThreshold: 0.92, disabled: software })
   const applyOrtho = () => {
     const a = viewW && viewH ? viewW / viewH : BASE_ASPECT
     const h = orthoHalf * (a >= BASE_ASPECT ? 1 : BASE_ASPECT / a)
@@ -452,15 +456,26 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     addInstall('lcd', lcdGroup, plan.lcd.step, 0.9)
   }
 
-  // Pièces procédurales du montage.
+  // Pièces procédurales du montage (et remplacement par modèles Sculta GLB quand disponibles).
   // `demoEntries` garde les objets montés pour la démonstration de l'étape finale.
   const demoEntries = []
+  const servoContainers = []
+  const relayContainers = []
+  const joystickContainers = []
+  const motorContainers = []
+  const staticScultaContainers = []
+  const STATIC_SCULTA_IDS = new Set(['button', 'buzzer-on', 'buzzer-passive', 'ldr', 'ir', 'chip'])
   for (const part of plan.parts) {
     const obj = buildPart(part.id)
     if (!obj) continue
     obj.position.set(...part.pos)
     obj.rotation.y = part.rot || 0
     prepareModel(obj, maxAniso)
+    if (part.id === 'servo') servoContainers.push(obj)
+    if (part.id === 'relay') relayContainers.push(obj)
+    if (part.id === 'joystick') joystickContainers.push(obj)
+    if (part.id === 'motor') motorContainers.push(obj)
+    if (STATIC_SCULTA_IDS.has(part.id)) staticScultaContainers.push({ id: part.id, container: obj })
     if (part.id.startsWith('led-')) {
       // Les matériaux des LED procédurales sont partagés entre les scènes et l'inventaire :
       // on les clone avant de changer teinte/émissivité pour ne pas contaminer les autres vues.
@@ -583,6 +598,122 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
         replaceGroupChildren(lcdModule, fitted)
       })
       .catch(() => {}),
+    ...servoContainers.map((container) =>
+      loadModel('servo')
+        .then((model) => {
+          if (disposed) {
+            disposeLocal(model)
+            return
+          }
+          // Modèle Sculta SG90 : 1 unité scène = 25 mm (facteur 40×), broches calées sur guide-scenes.js.
+          model.scale.setScalar(40)
+          model.updateMatrixWorld(true)
+          const root = new THREE.Group()
+          const hornPivot = new THREE.Group()
+          hornPivot.position.set(-1.4 * 0.04, 0, 0)
+          root.add(model)
+          root.add(hornPivot)
+          root.updateMatrixWorld(true)
+          const hornParts = []
+          model.traverse((o) => {
+            if (o.isMesh && (o.name === 'servo_horn' || o.name === 'screw_horn')) hornParts.push(o)
+          })
+          for (const m of hornParts) hornPivot.attach(m)
+          prepareModel(root, maxAniso)
+          container.userData.hornPivot = hornPivot
+          replaceGroupChildren(container, root)
+        })
+        .catch(() => {}),
+    ),
+    ...relayContainers.map((container) =>
+      loadModel('relay')
+        .then((model) => {
+          if (disposed) {
+            disposeLocal(model)
+            return
+          }
+          // Modèle Sculta relais 5 V : 1 unité scène = 25 mm (facteur 40×), broches calées sur guide-scenes.js.
+          model.scale.setScalar(40)
+          model.traverse((o) => {
+            if (o.isMesh && o.name === 'status_led' && o.material) {
+              const m = o.material.clone()
+              m.emissive = new THREE.Color(0x22c55e)
+              m.emissiveIntensity = 0.9
+              o.material = m
+            }
+          })
+          prepareModel(model, maxAniso)
+          replaceGroupChildren(container, model)
+        })
+        .catch(() => {}),
+    ),
+    ...joystickContainers.map((container) =>
+      loadModel('joystick')
+        .then((model) => {
+          if (disposed) {
+            disposeLocal(model)
+            return
+          }
+          model.scale.setScalar(40)
+          model.updateMatrixWorld(true)
+          const root = new THREE.Group()
+          const stickPivot = new THREE.Group()
+          // Centre du cardan : (0, 2.0, 11.2) mm Sculta -> (0, 0.448, -0.08) u Three.js.
+          stickPivot.position.set(0, 11.2 * 0.04, -2.0 * 0.04)
+          root.add(model)
+          root.add(stickPivot)
+          root.updateMatrixWorld(true)
+          const stickParts = []
+          model.traverse((o) => {
+            if (o.isMesh && o.name === 'stick_cap') stickParts.push(o)
+          })
+          for (const m of stickParts) stickPivot.attach(m)
+          prepareModel(root, maxAniso)
+          container.userData.stickPivot = stickPivot
+          replaceGroupChildren(container, root)
+        })
+        .catch(() => {}),
+    ),
+    ...motorContainers.map((container) =>
+      loadModel('motor')
+        .then((model) => {
+          if (disposed) {
+            disposeLocal(model)
+            return
+          }
+          model.scale.setScalar(40)
+          model.updateMatrixWorld(true)
+          const root = new THREE.Group()
+          const propPivot = new THREE.Group()
+          // Axe d'hélice : (0, -11.5, 8.5) mm Sculta -> (0, 0.34, +0.46) u Three.js.
+          propPivot.position.set(0, 8.5 * 0.04, 11.5 * 0.04)
+          root.add(model)
+          root.add(propPivot)
+          root.updateMatrixWorld(true)
+          const propParts = []
+          model.traverse((o) => {
+            if (o.isMesh && o.name === 'propeller') propParts.push(o)
+          })
+          for (const m of propParts) propPivot.attach(m)
+          prepareModel(root, maxAniso)
+          container.userData.propPivot = propPivot
+          replaceGroupChildren(container, root)
+        })
+        .catch(() => {}),
+    ),
+    ...staticScultaContainers.map(({ id, container }) =>
+      loadModel(id)
+        .then((model) => {
+          if (disposed) {
+            disposeLocal(model)
+            return
+          }
+          model.scale.setScalar(40)
+          prepareModel(model, maxAniso)
+          replaceGroupChildren(container, model)
+        })
+        .catch(() => {}),
+    ),
   ])
 
   // Pose d'une pièce en cours d'apparition : elle descend du dessus et grossit jusqu'à sa place.
@@ -836,6 +967,7 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     fullRatio,
     isDisposed: () => disposed,
     onChange: () => {
+      if (postfx && viewW && viewH) postfx.resize(viewW, viewH)
       dirty = true
       schedule()
     },
@@ -1429,7 +1561,7 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     let renderCost = 0
     if (needsRender) {
       const t0 = performance.now()
-      renderer.render(scene, camera)
+      postfx.render()
       renderCost = (performance.now() - t0) / 1000
       updateCallouts()
       if (!firstFrame) {
@@ -1450,6 +1582,7 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     viewH = h
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
     renderer.setSize(w, h, false)
+    if (postfx) postfx.resize(w, h)
     // Cadre orthographique : le montage entier reste visible sur les écrans étroits (applyOrtho).
     applyOrtho()
     dirty = true
@@ -1552,6 +1685,7 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     window.removeEventListener('pinpilot:themechange', onThemeChange)
     orbitZoom.dispose()
     controls.dispose()
+    if (postfx) postfx.dispose()
     env.dispose()
     // Libère les géométries, tampons d'instances, matériaux et textures propres à la scène ;
     // les ressources marquées `userData.shared` restent en cache pour les scènes suivantes.

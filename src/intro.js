@@ -108,9 +108,9 @@ function initHeroVideo(rootEl) {
     hasSeenBefore = false
   }
 
-  // En mouvement réduit ou si l'utilisateur revient déjà sur le site :
-  // affiche directement l'écran final (robot + slogan + CTA) sans bloquer.
-  const staticMode = reduceMotion.matches || hasSeenBefore
+  // En mouvement réduit uniquement : affiche directement l'écran final sans animation de scroll.
+  // Sur les visites normales, la vidéo reste toujours pilotée par le scroll (et le bouton « Voir les montages » reste accessible à tout moment).
+  const staticMode = reduceMotion.matches
   rootEl.classList.toggle('is-static', staticMode)
   rootEl.innerHTML = buildMarkup({ staticMode })
 
@@ -123,10 +123,13 @@ function initHeroVideo(rootEl) {
     const mobile = window.innerWidth <= 820
     if (stage) {
       stage.style.transform = mobile ? 'translate3d(0, -18px, 0) scale(0.92)' : 'translate3d(21vw, 0, 0) scale(1.04)'
+      stage.style.filter = 'blur(0px)'
+      stage.style.opacity = '0.92'
     }
     if (finale) {
       finale.style.opacity = '1'
-      finale.style.transform = 'translate3d(0, 0, 0)'
+      finale.style.filter = 'blur(0px)'
+      finale.style.transform = 'translate3d(0, 0, 0) scale(1)'
       finale.classList.add('is-interactive')
       finale.setAttribute('aria-hidden', 'false')
     }
@@ -158,21 +161,26 @@ function initHeroVideo(rootEl) {
   const railFill = document.getElementById('hero-rail-fill')
   const chapterEls = [...rootEl.querySelectorAll('[data-chapter]')]
 
-  // 0. Intro < 800 ms, skippable immédiatement au clic ou au scroll
+  // 0. Intro < 800 ms, skippable immédiatement au clic ou au scroll (ignorée si déjà vue)
   const dismissSplash = () => {
     if (!splash || splash.classList.contains('is-done')) return
     splash.classList.add('is-done')
     window.setTimeout(() => splash.remove(), 420)
   }
-  const splashTimer = window.setTimeout(dismissSplash, 560)
-  splash?.addEventListener('click', () => {
-    window.clearTimeout(splashTimer)
-    dismissSplash()
-  })
+  if (hasSeenBefore) {
+    splash?.remove()
+  } else {
+    const splashTimer = window.setTimeout(dismissSplash, 560)
+    splash?.addEventListener('click', () => {
+      window.clearTimeout(splashTimer)
+      dismissSplash()
+    })
+  }
 
-  // État vidéo sans empilement de seeks (attend `seeked`)
+  // État vidéo sans empilement de seeks (attend `seeked` + garde-fou 120 ms pour ne jamais figer)
   let duration = 0
   let seeking = false
+  let seekWatchdog = 0
   let desiredTime = 0
   let lastAppliedTime = -1
   let safariUnlocked = false
@@ -180,13 +188,19 @@ function initHeroVideo(rootEl) {
   function flushSeek() {
     if (!video || !duration || seeking) return
     const target = Math.max(0, Math.min(duration - 0.04, desiredTime))
-    if (Math.abs(target - lastAppliedTime) < 0.018) return
+    if (Math.abs(target - lastAppliedTime) < 0.015) return
     seeking = true
     lastAppliedTime = target
+    window.clearTimeout(seekWatchdog)
+    seekWatchdog = window.setTimeout(() => {
+      seeking = false
+      if (Math.abs(desiredTime - lastAppliedTime) >= 0.015) flushSeek()
+    }, 120)
     try {
       video.currentTime = target
     } catch {
       seeking = false
+      window.clearTimeout(seekWatchdog)
     }
   }
 
@@ -198,12 +212,16 @@ function initHeroVideo(rootEl) {
       }
     }
     if (video.readyState >= 1) onMeta()
-    else video.addEventListener('loadedmetadata', onMeta)
+    else {
+      video.addEventListener('loadedmetadata', onMeta)
+      video.addEventListener('loadeddata', onMeta, { once: true })
+    }
 
     video.addEventListener('seeked', () => {
       seeking = false
+      window.clearTimeout(seekWatchdog)
       // Si la position cible a bougé pendant le décodage, applique le dernier état connu.
-      if (Math.abs(desiredTime - lastAppliedTime) >= 0.018) {
+      if (Math.abs(desiredTime - lastAppliedTime) >= 0.015) {
         flushSeek()
       }
     })
@@ -244,8 +262,8 @@ function initHeroVideo(rootEl) {
     const p = clamp01((window.scrollY - heroTop) / heroSpan)
     if (p > 0.01) dismissSplash()
 
-    // 1. Scrub vidéo de 0 % à 84 % du parcours
-    const videoProgress = clamp01(p / 0.84)
+    // 1. Scrub vidéo fluide de 0 % à 78 % du parcours
+    const videoProgress = clamp01(p / 0.78)
     if (duration > 0) {
       desiredTime = videoProgress * (duration - 0.04)
       flushSeek()
@@ -263,35 +281,43 @@ function initHeroVideo(rootEl) {
       el.style.transform = `translate3d(0, ${((1 - fadeIn) * 14 - (1 - fadeOut) * 10).toFixed(1)}px, 0)`
     }
 
-    // 3. Fin de séquence : décalage CSS du robot à droite + révélation du slogan à gauche
-    const finaleT = smoothstep(0.78, 0.96, p)
+    // 3. Fin de séquence : transition floutée douce sur la vidéo + arrivée du slogan hors du flou
+    const finaleT = smoothstep(0.72, 0.94, p)
+    // Léger pic de flou pendant la transition puis légère profondeur de champ en arrière-plan
+    const videoBlur = finaleT * 7.5
+    const videoOpacity = 1 - finaleT * 0.28
+    const sloganBlur = (1 - finaleT) * 12
     const mobile = window.innerWidth <= 820
 
     if (stage) {
       if (mobile) {
         const yShift = -finaleT * 22
-        const sc = 1 - finaleT * 0.08
+        const sc = 1 - finaleT * 0.06
         stage.style.transform = `translate3d(0, ${yShift.toFixed(1)}px, 0) scale(${sc.toFixed(3)})`
       } else {
         const xShift = finaleT * 21
-        const sc = 1 + finaleT * 0.04
+        const sc = 1 + finaleT * 0.05
         stage.style.transform = `translate3d(${xShift.toFixed(2)}vw, 0, 0) scale(${sc.toFixed(3)})`
       }
+      stage.style.filter = videoBlur > 0.05 ? `blur(${videoBlur.toFixed(1)}px)` : 'none'
+      stage.style.opacity = videoOpacity.toFixed(3)
     }
 
     if (finale) {
       finale.style.opacity = finaleT.toFixed(3)
+      finale.style.filter = sloganBlur > 0.1 ? `blur(${sloganBlur.toFixed(1)}px)` : 'none'
+      const sc = 0.97 + finaleT * 0.03
       finale.style.transform = mobile
-        ? `translate3d(0, ${((1 - finaleT) * 18).toFixed(1)}px, 0)`
-        : `translate3d(${((1 - finaleT) * -18).toFixed(1)}px, 0, 0)`
+        ? `translate3d(0, ${((1 - finaleT) * 18).toFixed(1)}px, 0) scale(${sc.toFixed(3)})`
+        : `translate3d(${((1 - finaleT) * -14).toFixed(1)}px, 0, 0) scale(${sc.toFixed(3)})`
       const interactive = finaleT > 0.6
       finale.classList.toggle('is-interactive', interactive)
       finale.setAttribute('aria-hidden', interactive ? 'false' : 'true')
     }
 
-    if (glow) glow.style.opacity = (0.35 + finaleT * 0.58).toFixed(3)
+    if (glow) glow.style.opacity = (0.35 + finaleT * 0.62).toFixed(3)
     if (cue) cue.style.opacity = (1 - smoothstep(0.01, 0.08, p)).toFixed(3)
-    if (skipBtn) skipBtn.style.opacity = (1 - smoothstep(0.82, 0.94, p)).toFixed(3)
+    if (skipBtn) skipBtn.style.opacity = (1 - smoothstep(0.8, 0.93, p)).toFixed(3)
     if (railFill) railFill.style.transform = `scaleY(${p.toFixed(4)})`
 
     if (p > 0.9) {

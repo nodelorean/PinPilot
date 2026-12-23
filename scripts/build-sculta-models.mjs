@@ -12,7 +12,7 @@ const srcDir = path.join(root, 'scripts/sculta')
 const outDir = path.join(root, 'public/models/sculta')
 const scultaBin = path.join(root, 'node_modules/.bin/sculta')
 
-const EXPECTED = ['dupont-housing', 'hc-sr04', 'dht11', 'potentiometer', 'kit-chassis']
+const EXPECTED = ['dupont-housing', 'hc-sr04', 'dht11', 'potentiometer', 'kit-chassis', 'servo-sg90', 'relay-5v', 'joystick-ky023', 'motor-dc', 'tactile-button', 'buzzer-active', 'buzzer-passive', 'ldr-gl5528', 'ir-vs1838b', 'ic-dip16']
 
 fs.mkdirSync(outDir, { recursive: true })
 

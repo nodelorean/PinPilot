@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
 const MODEL_BASE = `${import.meta.env.BASE_URL}models/`
-const MODEL_CACHE = 'pinpilot-models-v1'
+const MODEL_CACHE = 'pinpilot-models-v5'
 const buffers = new Map()
 let dracoLoader = null
 
@@ -18,6 +18,16 @@ export const MODELS = {
   dht: 'sculta/dht11.glb',
   pot: 'sculta/potentiometer.glb',
   chassis: 'sculta/kit-chassis.glb',
+  servo: 'sculta/servo-sg90.glb',
+  relay: 'sculta/relay-5v.glb',
+  joystick: 'sculta/joystick-ky023.glb',
+  motor: 'sculta/motor-dc.glb',
+  button: 'sculta/tactile-button.glb',
+  'buzzer-on': 'sculta/buzzer-active.glb',
+  'buzzer-passive': 'sculta/buzzer-passive.glb',
+  ldr: 'sculta/ldr-gl5528.glb',
+  ir: 'sculta/ir-vs1838b.glb',
+  chip: 'sculta/ic-dip16.glb',
 }
 
 // Les GLB actuels ne sont pas compressés : le décodeur Draco n'est téléchargé que si un
@@ -56,7 +66,7 @@ async function fetchModelBuffer(file) {
         const cache = await caches.open(MODEL_CACHE)
         let res = await cache.match(key)
         if (!res) {
-          res = await fetch(url)
+          res = await fetch(url, { cache: 'no-cache' })
           if (res.ok) await cache.put(key, res.clone())
         }
         if (res && res.ok) buf = await res.arrayBuffer()
@@ -65,7 +75,7 @@ async function fetchModelBuffer(file) {
       /* Cache API indisponible : on passe par le réseau */
     }
     if (!buf) {
-      const res = await fetch(url)
+      const res = await fetch(url, { cache: 'no-cache' })
       if (!res.ok) throw new Error(`Modèle introuvable : ${url}`)
       buf = await res.arrayBuffer()
     }

@@ -1,0 +1,77 @@
+units("mm")
+
+# Moteur DC 3-6 V (type FA-130) + hélice 3 pales — fidèle au composant réel (PinPilot)
+# Échelle : 1 unité scène = 25 mm (facteur 40× dans Three.js)
+# Conversion Sculta (Z-up, mm) -> glTF/Three.js (Y-up, m) : X = X, Y = Z, Z = -Y
+# Fils arrière alignés avec src/guide-scenes.js :
+#   rouge : (+17.0, +12.0, 2.5) mm -> (+0.68, 0.10, -0.48) u
+#   noir  : (-17.0, +12.0, 2.5) mm -> (-0.68, 0.10, -0.48) u
+# Axe d'hélice centré à (0, -11.5, 8.5) mm -> (0, 0.34, +0.46) u
+
+# 1. Boîtier acier brossé FA-130 (cylindre aplati sur le dessus et le dessous, posé sur z0 = 0.25 mm)
+_can_cyl = cyl(8.2, 22.0, segs=36, axis="y", at=(0.0, 2.5, 8.5)) | bevel("all", 0.55, 2)
+_flat_top = box(20.0, 24.0, 4.0, at=(0.0, 2.5, 17.4))
+_flat_bot = box(20.0, 24.0, 4.0, at=(0.0, 2.5, -0.4))
+_vents = [
+  box(1.5, 7.5, 1.5, at=(-3.2, 2.5, 15.1)),
+  box(1.5, 7.5, 1.5, at=( 0.0, 2.5, 15.1)),
+  box(1.5, 7.5, 1.5, at=( 3.2, 2.5, 15.1)),
+]
+_boss_front = cyl(3.4, 2.2, segs=28, axis="y", at=(0.0, -9.0, 8.5)) | bevel("all", 0.25, 2)
+
+motor_can = _can_cyl
+  | add(_boss_front)
+  | cut(_flat_top)
+  | cut(_flat_bot)
+  | cut(_vents)
+  | mat("M_MetalBrushed", color=(0.78, 0.81, 0.85), metallic=0.96, roughness=0.24)
+
+# 2. Flasque arrière en nylon blanc/gris clair + 2 cosses laiton
+_endbell = (cyl(7.9, 3.8, segs=36, axis="y", at=(0.0, 14.5, 8.5)) | bevel("all", 0.4, 2))
+  | cut(box(20.0, 6.0, 4.0, at=(0.0, 14.5, 17.3)))
+  | cut(box(20.0, 6.0, 4.0, at=(0.0, 14.5, -0.3)))
+
+motor_endbell = _endbell
+  | mat("M_NylonWhite", color=(0.90, 0.91, 0.93), metallic=0.02, roughness=0.45)
+
+motor_lugs = (box(1.2, 3.2, 2.6, at=( 4.4, 17.0, 8.5)) | bevel("all", 0.12, 1))
+  | add(box(1.2, 3.2, 2.6, at=(-4.4, 17.0, 8.5)) | bevel("all", 0.12, 1))
+  | mat("M_PinGold", color=(0.86, 0.70, 0.32), metallic=1.0, roughness=0.22)
+
+# 3. Arbre moteur acier (vers -Y = +Z Three.js)
+motor_shaft = cyl(1.05, 8.5, segs=20, axis="y", at=(0.0, -12.5, 8.5))
+  | mat("M_MetalChrome", color=(0.86, 0.89, 0.93), metallic=1.0, roughness=0.14)
+
+# 4. Hélice 3 pales orange profilée et symétrique (animée autour de (0, -11.5, 8.5), rayon 7.8 mm > z = 0.7 mm)
+def blade_arm(ang) = (
+  (box(2.8, 0.85, 7.4, at=(0.0, 0.0, 4.4)) | bevel("all", 0.24, 2) | rot(0, 0, 22))
+  | rot(0, ang, 0)
+  | move(0.0, -11.5, 8.5)
+)
+
+_prop_hub = cyl(2.5, 3.6, segs=28, axis="y", at=(0.0, -11.5, 8.5)) | bevel("all", 0.24, 2)
+_prop_cone = frustum(2.2, 0.8, 2.2, segs=24) | rot(90, 0, 0) | move(0.0, -13.9, 8.5)
+
+propeller = _prop_hub
+  | add(_prop_cone)
+  | add(blade_arm(0))
+  | add(blade_arm(120))
+  | add(blade_arm(240))
+  | mat("M_PropOrange", color=(0.95, 0.44, 0.10), metallic=0.04, roughness=0.26)
+
+# 5. Deux fils souples (rouge + à droite, noir - à gauche) jusqu'aux ancrages (±17.0, +12.0, 2.5)
+wire_red = tube(bezier([
+  ( 4.4, 17.5, 8.5),
+  ( 9.5, 17.6, 6.2),
+  (14.0, 14.2, 3.2),
+  (17.0, 12.0, 2.5),
+], 16), r=0.72, segs=12)
+  | mat("M_WireRed", color=(0.82, 0.14, 0.14), metallic=0.02, roughness=0.45)
+
+wire_black = tube(bezier([
+  (-4.4, 17.5, 8.5),
+  (-9.5, 17.6, 6.2),
+  (-14.0, 14.2, 3.2),
+  (-17.0, 12.0, 2.5),
+], 16), r=0.72, segs=12)
+  | mat("M_WireBlack", color=(0.12, 0.13, 0.16), metallic=0.02, roughness=0.48)

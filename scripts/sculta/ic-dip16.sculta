@@ -1,0 +1,42 @@
+units("mm")
+
+# Circuit intégré DIP-16 (74HC595) — fidèle au composant réel (PinPilot)
+# Échelle : 1 unité scène = 25 mm (facteur 40× dans Three.js)
+# 16 pattes alignées exactement sur chipPin(n) dans src/guide-scenes.js :
+#   x = -15.75 + idx * 4.5 mm (-0.63 + idx * 0.18 u), y = ±7.5 mm (±0.30 u)
+
+# 1. Boîtier époxy noir mat (38.5 × 12.2 × 4.2 mm, z = 6.2..10.4 mm) avec encoche broche 1 à -X
+_ic_body = (box(38.5, 12.2, 4.2, z0=6.2) | bevel("all", 0.35, 2))
+  | cut(cyl(1.85, 2.2, segs=24, at=(-19.25, 0.0, 9.8)))
+  | cut(cyl(0.95, 0.45, segs=20, at=(-15.8, -3.4, 10.35)))
+
+ic_body = _ic_body
+  | mat("M_EpoxyBlack", color=(0.08, 0.09, 0.11), metallic=0.04, roughness=0.42)
+
+# Marquage laser clair sur le dessus du boîtier « 74HC595 »
+ic_marking = text3d("74HC595", height=3.4, depth=0.14)
+  | align("x", "center", 1.0)
+  | align("y", "center", 0.0)
+  | move(0.0, 0.0, 10.36)
+  | mat("M_LaserGrey", color=(0.72, 0.75, 0.80), metallic=0.10, roughness=0.38)
+
+# 2. 16 pattes DIP argentées (épaulement horizontal + jambe verticale jusqu'à z = 2.2 mm)
+def dip_pin(px, sy) = (
+  box(1.5, 1.8, 0.85, at=(px, sy * 6.8, 7.6))
+  | add(box(0.85, 0.65, 5.6, at=(px, sy * 7.5, 5.0)) | bevel("all", 0.08, 1))
+)
+
+def pin_row(sy) = (
+  dip_pin(-15.75, sy)
+  | add(dip_pin(-11.25, sy))
+  | add(dip_pin( -6.75, sy))
+  | add(dip_pin( -2.25, sy))
+  | add(dip_pin(  2.25, sy))
+  | add(dip_pin(  6.75, sy))
+  | add(dip_pin( 11.25, sy))
+  | add(dip_pin( 15.75, sy))
+)
+
+ic_pins = pin_row(-1)
+  | add(pin_row(1))
+  | mat("M_MetalChrome", color=(0.86, 0.89, 0.93), metallic=1.0, roughness=0.16)
