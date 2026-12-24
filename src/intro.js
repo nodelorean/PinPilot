@@ -1,5 +1,6 @@
 // Accueil Scrollytelling Vidéo (scroll.mp4, 0 Three.js, 0 GLB).
-// - Toujours actif au chargement (aucun saut pour les visiteurs qui reviennent ; seul prefers-reduced-motion est statique)
+// - Scrub vidéo lié au scroll toujours actif sur desktop et mobile, y compris sous prefers-reduced-motion: reduce
+// - Sous prefers-reduced-motion: reduce : uniquement l'intro splash est coupée (ainsi que smooth-scroll et transitions auto)
 // - Vidéo inarrêtable pilotée uniquement par le scroll (rAF + seeked + garde-fou 120 ms, amorçage iOS play/pause)
 // - Fin de scroll : léger flou sur le robot + arrivée flou -> net du slogan 2 lignes (« Don't buy it, » / « build it. »)
 
@@ -23,8 +24,8 @@ const CHAPTERS = [
   { kicker: '03 · Mise sous tension', title: 'Prêt à prendre vie.', start: 0.6, peak: 0.72, end: 0.8 },
 ]
 
-function buildMarkup({ staticMode }) {
-  const poster = staticMode ? `${BASE}scroll-end.png` : `${BASE}scroll-poster.png`
+function buildMarkup({ skipIntro }) {
+  const poster = `${BASE}scroll-poster.png`
   const chaptersHtml = CHAPTERS.map(
     (c, i) => `
       <div class="hero-chapter" data-chapter="${i}">
@@ -38,7 +39,7 @@ function buildMarkup({ staticMode }) {
       <div class="hero-scrolly__glow" id="hero-glow" aria-hidden="true"></div>
 
       ${
-        staticMode
+        skipIntro
           ? ''
           : `<div class="hero-intro-splash" id="hero-intro-splash" aria-hidden="true">
                <span class="hero-intro-splash__word">PinPilot</span>
@@ -61,9 +62,9 @@ function buildMarkup({ staticMode }) {
         ></video>
       </div>
 
-      ${staticMode ? '' : `<div class="hero-chapters" aria-hidden="true">${chaptersHtml}</div>`}
+      <div class="hero-chapters" aria-hidden="true">${chaptersHtml}</div>
 
-      <div class="hero-finale${staticMode ? ' is-interactive' : ''}" id="hero-finale" aria-hidden="${staticMode ? 'false' : 'true'}">
+      <div class="hero-finale" id="hero-finale" aria-hidden="true">
         <div class="hero-finale__copy">
           <p class="hero-finale__brand">PinPilot</p>
           <h1 class="hero-finale__headline">
@@ -81,20 +82,16 @@ function buildMarkup({ staticMode }) {
         </div>
       </div>
 
-      ${
-        staticMode
-          ? ''
-          : `<button class="hero-skip" id="hero-skip" type="button" data-hero-action="explore-montages">
-               <span>Voir les montages</span>${ARROW_SVG}
-             </button>
-             <div class="hero-cue" id="hero-cue" aria-hidden="true">
-               <span>Défiler</span>
-               ${CHEVRON_SVG}
-             </div>
-             <div class="hero-rail" aria-hidden="true">
-               <div class="hero-rail__fill" id="hero-rail-fill"></div>
-             </div>`
-      }
+      <button class="hero-skip" id="hero-skip" type="button" data-hero-action="explore-montages">
+        <span>Voir les montages</span>${ARROW_SVG}
+      </button>
+      <div class="hero-cue" id="hero-cue" aria-hidden="true">
+        <span>Défiler</span>
+        ${CHEVRON_SVG}
+      </div>
+      <div class="hero-rail" aria-hidden="true">
+        <div class="hero-rail__fill" id="hero-rail-fill"></div>
+      </div>
     </div>
   `
 }
@@ -137,7 +134,7 @@ function initHeroVideo(rootEl) {
   // Sur un chargement frais à la racine (sans ancre ni lien ?guide=), on démarre bien à y = 0
   // pour que le navigateur ne restaure pas la position de scroll sur l'état final.
   const hasDeepLink = Boolean(window.location.search || window.location.hash)
-  if (!hasDeepLink && !reduceMotion.matches) {
+  if (!hasDeepLink) {
     try {
       if ('scrollRestoration' in history) history.scrollRestoration = 'manual'
     } catch {
@@ -146,10 +143,10 @@ function initHeroVideo(rootEl) {
     window.scrollTo(0, 0)
   }
 
-  // Seul prefers-reduced-motion passe en mode statique : la vidéo est toujours présente sinon.
-  const staticMode = reduceMotion.matches
-  rootEl.classList.toggle('is-static', staticMode)
-  rootEl.innerHTML = buildMarkup({ staticMode })
+  // Même sous prefers-reduced-motion: reduce, le pilotage vidéo au scroll reste actif ;
+  // seule l'animation d'intro automatique est coupée.
+  rootEl.classList.remove('is-static')
+  rootEl.innerHTML = buildMarkup({ skipIntro: reduceMotion.matches })
 
   const video = document.getElementById('hero-video')
   const stage = document.getElementById('hero-video-stage')
@@ -164,59 +161,31 @@ function initHeroVideo(rootEl) {
     loadVideoAsBlob(video)
   }
 
-  const applyFinalPose = () => {
-    const mobile = window.innerWidth <= 820
-    if (stage) {
-      stage.style.transform = mobile ? 'translate3d(0, -10px, 0) scale(0.94)' : 'translate3d(21vw, 0, 0) scale(1.04)'
-      stage.style.filter = 'none'
-      stage.style.opacity = '0.94'
-    }
-    if (finale) {
-      finale.style.opacity = '1'
-      finale.style.filter = 'none'
-      finale.style.transform = 'translate3d(0, 0, 0) scale(1)'
-      finale.classList.add('is-interactive')
-      finale.setAttribute('aria-hidden', 'false')
-    }
-    if (glow) glow.style.opacity = '0.92'
-  }
-
-  if (staticMode) {
-    applyFinalPose()
-    if (video) {
-      const seekEnd = () => {
-        if (Number.isFinite(video.duration) && video.duration > 0) {
-          try {
-            video.currentTime = Math.max(0, video.duration - 0.04)
-          } catch {
-            /* Safari iOS avant geste utilisateur : garde le poster final */
-          }
-        }
-      }
-      if (video.readyState >= 1) seekEnd()
-      else video.addEventListener('loadedmetadata', seekEnd, { once: true })
-    }
-    window.addEventListener('resize', applyFinalPose, { passive: true })
-    return
-  }
-
   const splash = document.getElementById('hero-intro-splash')
   const skipBtn = document.getElementById('hero-skip')
   const cue = document.getElementById('hero-cue')
   const railFill = document.getElementById('hero-rail-fill')
   const chapterEls = [...rootEl.querySelectorAll('[data-chapter]')]
 
-  // 0. Intro < 800 ms, skippable immédiatement au clic ou au scroll
+  // 0. Intro < 800 ms (uniquement hors prefers-reduced-motion), skippable au clic ou au scroll
   const dismissSplash = () => {
     if (!splash || splash.classList.contains('is-done')) return
     splash.classList.add('is-done')
-    window.setTimeout(() => splash.remove(), 420)
+    window.setTimeout(() => splash.remove(), reduceMotion.matches ? 0 : 420)
   }
-  const splashTimer = window.setTimeout(dismissSplash, 520)
-  splash?.addEventListener('click', () => {
-    window.clearTimeout(splashTimer)
-    dismissSplash()
-  })
+  if (splash) {
+    const splashTimer = window.setTimeout(dismissSplash, 520)
+    splash.addEventListener('click', () => {
+      window.clearTimeout(splashTimer)
+      dismissSplash()
+    })
+    reduceMotion.addEventListener?.('change', (e) => {
+      if (e.matches) {
+        window.clearTimeout(splashTimer)
+        splash.remove()
+      }
+    })
+  }
 
   // État vidéo sans empilement de seeks (attend `seeked` + garde-fou 120 ms pour ne jamais figer)
   let duration = 0
@@ -323,7 +292,7 @@ function initHeroVideo(rootEl) {
     const p = clamp01((window.scrollY - heroTop) / heroSpan)
     if (p > 0.01) dismissSplash()
 
-    // 1. Scrub vidéo fluide de 0 % à 78 % du parcours
+    // 1. Scrub vidéo fluide de 0 % à 78 % du parcours (actif dans tous les modes, reduced-motion inclus)
     const videoProgress = clamp01(p / 0.78)
     if (duration > 0) {
       desiredTime = videoProgress * (duration - 0.04)

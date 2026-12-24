@@ -12,10 +12,10 @@ import { isLowPower } from './low-power.js'
 const ENV_URL = `${import.meta.env.BASE_URL}env/studio.hdr`
 
 // Intensité des reflets sur les matériaux PBR des modèles GLB (multipliée par scene.environmentIntensity).
-export const MODEL_ENV_INTENSITY = 1.15
+export const MODEL_ENV_INTENSITY = 0.62
 
-// Intensité de l'environnement par scène (réglage centralisé, modulé ensuite par le thème).
-export const ENV_INTENSITY = { guide: 0.85, viewer: 0.95 }
+// Intensité de l'environnement par scène (réglage centralisé, calibré pour éviter toute surexposition).
+export const ENV_INTENSITY = { guide: 0.52, viewer: 0.58 }
 
 let hdrPromise = null
 let hdrTexture = null

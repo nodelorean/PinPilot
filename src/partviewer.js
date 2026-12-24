@@ -2,13 +2,14 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { buildPart } from './parts3d.js'
-import { disposeLocal } from './parts3d-common.js'
+import { disposeLocal, sharedTex } from './parts3d-common.js'
 import { loadModel, normalizeModel } from './modelcache.js'
 import { createStudioEnvironment, MODEL_ENV_INTENSITY, ENV_INTENSITY } from './env-hdri.js'
 import { isSoftwareRenderer } from './gpu-warmup.js'
-import { isLowPower, applyLowPowerRenderer, simplifyMaterials } from './low-power.js'
+import { isLowPower } from './low-power.js'
 import { createViewRenderer } from './warm-renderer.js'
 import { createPostFx } from './postfx.js'
+import { tableTextureDark, tableBumpTexture } from './table-texture.js'
 
 const CAM_DIR = new THREE.Vector3(0.8, 0.6, 1.25).normalize()
 const CAM_DIST = 4.55
@@ -37,18 +38,19 @@ function screenTexture() {
   return t
 }
 
-// Texture de breadboard lisible en vignette (trous, rails, gorge centrale).
+// Texture 2048×1024 de breadboard ABS mate haute netteté (trous profonds, rails +/-, lettres et numéros).
 function breadboardThumbTexture() {
   const c = document.createElement('canvas')
-  c.width = 1024
-  c.height = 512
+  c.width = 2048
+  c.height = 1024
   const ctx = c.getContext('2d')
-  ctx.fillStyle = '#e3d9c5'
+  ctx.scale(2, 2)
+  ctx.fillStyle = '#ddd6c5'
   ctx.fillRect(0, 0, 1024, 512)
-  ctx.fillStyle = '#c9bfa8'
+  ctx.fillStyle = '#c4baa4'
   ctx.fillRect(0, 236, 1024, 40)
-  ctx.strokeStyle = '#a99e88'
-  ctx.lineWidth = 5
+  ctx.strokeStyle = '#9e937d'
+  ctx.lineWidth = 4
   ctx.beginPath()
   ctx.moveTo(0, 236)
   ctx.lineTo(1024, 236)
@@ -57,42 +59,73 @@ function breadboardThumbTexture() {
   ctx.stroke()
   const rail = (y, color) => {
     ctx.strokeStyle = color
-    ctx.lineWidth = 12
-    ctx.globalAlpha = 0.95
+    ctx.lineWidth = 7
     ctx.beginPath()
-    ctx.moveTo(12, y)
-    ctx.lineTo(1012, y)
+    ctx.moveTo(16, y)
+    ctx.lineTo(1008, y)
     ctx.stroke()
-    ctx.globalAlpha = 1
   }
-  rail(40, '#c93a30')
-  rail(76, '#2259b4')
-  rail(436, '#c93a30')
-  rail(472, '#2259b4')
+  rail(24, '#b83229')
+  rail(92, '#1f53a8')
+  rail(420, '#b83229')
+  rail(488, '#1f53a8')
   const hole = (x, y, r) => {
-    ctx.fillStyle = '#8b8069'
+    ctx.fillStyle = '#827762'
     ctx.beginPath()
     ctx.arc(x, y, r, 0, Math.PI * 2)
     ctx.fill()
-    ctx.fillStyle = '#564e3f'
+    ctx.fillStyle = '#241f18'
     ctx.beginPath()
-    ctx.arc(x, y, r * 0.55, 0, Math.PI * 2)
+    ctx.arc(x, y, r * 0.62, 0, Math.PI * 2)
     ctx.fill()
   }
   for (let i = 0; i < 63; i++) {
     const x = 22 + i * 15.8
-    for (const y of [40, 76, 436, 472]) hole(x, y, 5.6)
-    for (const y of [120, 144, 168, 192, 214, 298, 320, 344, 368, 392]) hole(x, y, 6.4)
+    for (const y of [44, 74, 438, 468]) hole(x, y, 5.2)
+    for (const y of [122, 145, 168, 191, 214, 298, 321, 344, 367, 390]) hole(x, y, 5.8)
   }
-  ctx.fillStyle = '#655c4b'
-  ctx.font = 'bold 16px monospace'
+  ctx.fillStyle = '#52493b'
+  ctx.font = 'bold 14px monospace'
   ctx.textAlign = 'center'
   for (let i = 0; i < 63; i += 5) {
-    ctx.fillText(String(i + 1), 22 + i * 15.8, 104)
-    ctx.fillText(String(i + 1), 22 + i * 15.8, 420)
+    ctx.fillText(String(i + 1), 22 + i * 15.8, 108)
+    ctx.fillText(String(i + 1), 22 + i * 15.8, 412)
+  }
+  const letters = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j']
+  const rowYs = [122, 145, 168, 191, 214, 298, 321, 344, 367, 390]
+  ctx.font = 'bold 13px monospace'
+  for (let r = 0; r < 10; r++) {
+    ctx.fillText(letters[r], 10, rowYs[r] + 4)
+    ctx.fillText(letters[r], 1014, rowYs[r] + 4)
   }
   const t = new THREE.CanvasTexture(c)
   t.colorSpace = THREE.SRGBColorSpace
+  t.anisotropy = 8
+  return t
+}
+
+function breadboardThumbBump() {
+  const c = document.createElement('canvas')
+  c.width = 1024
+  c.height = 512
+  const ctx = c.getContext('2d')
+  ctx.fillStyle = '#e0e0e0'
+  ctx.fillRect(0, 0, 1024, 512)
+  ctx.fillStyle = '#9a9a9a'
+  ctx.fillRect(0, 236, 1024, 40)
+  ctx.fillStyle = '#181818'
+  const hole = (x, y, r) => {
+    ctx.beginPath()
+    ctx.arc(x, y, r, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  for (let i = 0; i < 63; i++) {
+    const x = 22 + i * 15.8
+    for (const y of [44, 74, 438, 468]) hole(x, y, 5.2)
+    for (const y of [122, 145, 168, 191, 214, 298, 321, 344, 367, 390]) hole(x, y, 5.8)
+  }
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.NoColorSpace
   t.anisotropy = 8
   return t
 }
@@ -101,28 +134,31 @@ function breadboardThumbTexture() {
 async function buildRealDisplayPart(id) {
   if (id === 'uno' || id === 'pi') {
     const model = await loadModel(id === 'pi' ? 'pi' : 'arduino')
-    // Normalisation Box3 : largeur 3,43 unités, centre ramené sur l'origine (le cadrage sphérique de la visionneuse s'occupe du reste).
     return normalizeModel(model, { target: 3.43, mode: 'width', center: true })
   }
   if (id === 'breadboard') {
     const model = await loadModel('breadboard')
     const g = new THREE.Group()
-    const tex = breadboardThumbTexture()
-    // On collecte d'abord : déplacer un mesh pendant traverse() fausse la boucle.
+    const tex = sharedTex('viewer:bbTex', breadboardThumbTexture)
+    const bump = sharedTex('viewer:bbBump', breadboardThumbBump)
     const plates = []
     model.traverse((o) => {
       if (o.isMesh && o.material && o.material.name === 'Breadboard') plates.push(o)
     })
     for (const o of plates) {
-      o.material.map = tex
-      o.material.color.setHex(0xcdc0a6) // compense la lumière du studio pour garder trous et rails lisibles
-      o.material.roughness = 0.9
-      o.material.metalness = 0
-      o.material.needsUpdate = true
+      o.material = new THREE.MeshStandardMaterial({
+        name: 'Breadboard',
+        map: tex,
+        bumpMap: bump,
+        bumpScale: 0.015,
+        color: 0xd8d1c2,
+        roughness: 0.8,
+        metalness: 0,
+        envMapIntensity: 0.35,
+      })
       g.add(o)
     }
     if (!g.children.length) throw new Error('Plaque introuvable')
-    // Normalisation Box3 : largeur 8,25 unités (échelle 50 du modèle), centre ramené sur l'origine.
     return normalizeModel(g, { target: 8.25, mode: 'width', center: true })
   }
   if (SCULTA_DISPLAY_IDS.has(id)) {
@@ -183,7 +219,15 @@ export async function buildDisplayPart(part, maxAniso = 8) {
     const mats = Array.isArray(o.material) ? o.material : [o.material]
     for (const m of mats) {
       if (!m) continue
-      if (isReal && 'envMapIntensity' in m) m.envMapIntensity = MODEL_ENV_INTENSITY
+      if (isReal) {
+        if ('envMapIntensity' in m) m.envMapIntensity = MODEL_ENV_INTENSITY
+        if (typeof m.metalness === 'number' && m.metalness > 0.6) {
+          m.metalness = 0.85
+          m.roughness = Math.max(m.roughness ?? 0.25, 0.24)
+        } else if (m.name === 'PCB_Blue' || m.name === 'PCB_Green' || m.name === 'M_PcbBlue') {
+          m.roughness = Math.max(m.roughness ?? 0.46, 0.45)
+        }
+      }
       for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
         const t = m[k]
         if (t && 'anisotropy' in t) t.anisotropy = maxAniso
@@ -200,23 +244,24 @@ function contactShadowTexture() {
   c.height = 256
   const ctx = c.getContext('2d')
   const g = ctx.createRadialGradient(128, 128, 8, 128, 128, 126)
-  g.addColorStop(0, 'rgba(0,0,0,0.62)')
-  g.addColorStop(0.45, 'rgba(0,0,0,0.3)')
+  g.addColorStop(0, 'rgba(0,0,0,0.52)')
+  g.addColorStop(0.45, 'rgba(0,0,0,0.24)')
   g.addColorStop(1, 'rgba(0,0,0,0)')
   ctx.fillStyle = g
   ctx.fillRect(0, 0, 256, 256)
   return new THREE.CanvasTexture(c)
 }
 
-function setupScene(renderer) {
+function setupScene(renderer, maxAniso = 8) {
   const scene = new THREE.Scene()
-  scene.userData.env = createStudioEnvironment(renderer, scene, { intensity: 1.05, skip: false })
-  scene.add(new THREE.HemisphereLight(0xdbeafe, 0x0b1224, 0.72))
-  const key = new THREE.DirectionalLight(0xfff4e6, 2.75)
+  scene.background = new THREE.Color(0x0c0e12)
+  scene.userData.env = createStudioEnvironment(renderer, scene, { intensity: ENV_INTENSITY.viewer, skip: false })
+  scene.add(new THREE.HemisphereLight(0xe2e8f0, 0x090b10, 0.42))
+  const key = new THREE.DirectionalLight(0xfff6eb, 1.35)
   key.position.set(3.4, 5.6, 4.4)
   key.castShadow = true
   key.shadow.mapSize.set(1024, 1024)
-  key.shadow.radius = 4
+  key.shadow.radius = 5
   key.shadow.camera.left = -2.4
   key.shadow.camera.right = 2.4
   key.shadow.camera.top = 2.4
@@ -226,19 +271,37 @@ function setupScene(renderer) {
   key.shadow.bias = -0.0004
   key.shadow.normalBias = 0.02
   scene.add(key)
-  const fill = new THREE.DirectionalLight(0x93c5fd, 0.95)
+  const fill = new THREE.DirectionalLight(0xcbd5e1, 0.36)
   fill.position.set(-4.5, 2.6, 3.2)
   scene.add(fill)
-  const rim = new THREE.DirectionalLight(0x3b82f6, 2.1)
+  const rim = new THREE.DirectionalLight(0x94a3b8, 0.5)
   rim.position.set(-1.6, 3.6, -4.2)
   scene.add(rim)
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), new THREE.ShadowMaterial({ opacity: 0.28 }))
+  const tableMap = sharedTex('table-dark', tableTextureDark)
+  const tableBump = sharedTex('table-bump', tableBumpTexture)
+  tableMap.anisotropy = maxAniso
+  tableBump.anisotropy = maxAniso
+  const groundGeo = new THREE.PlaneGeometry(28, 28)
+  const uv = groundGeo.attributes.uv
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.65, uv.getY(i) * 0.65)
+  uv.needsUpdate = true
+  const groundMat = new THREE.MeshStandardMaterial({
+    map: tableMap,
+    bumpMap: tableBump,
+    bumpScale: 0.012,
+    roughnessMap: tableBump,
+    roughness: 0.92,
+    metalness: 0.0,
+    color: 0xffffff,
+    envMapIntensity: 0.25,
+  })
+  const ground = new THREE.Mesh(groundGeo, groundMat)
   ground.rotation.x = -Math.PI / 2
   ground.receiveShadow = true
   scene.add(ground)
   const contact = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.4, 3.4),
-    new THREE.MeshBasicMaterial({ map: contactShadowTexture(), transparent: true, opacity: 0.36, depthWrite: false, toneMapped: false }),
+    new THREE.PlaneGeometry(3.2, 3.2),
+    new THREE.MeshBasicMaterial({ map: contactShadowTexture(), transparent: true, opacity: 0.28, depthWrite: false, toneMapped: false }),
   )
   contact.rotation.x = -Math.PI / 2
   contact.position.y = 0.001
@@ -270,22 +333,22 @@ export async function createPartViewer() {
   const software = isLowPower() || isSoftwareRenderer(renderer)
   const fullRatio = Math.min(window.devicePixelRatio || 1, software ? 1.25 : 2)
   renderer.setPixelRatio(fullRatio)
+  renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.shadowMap.enabled = !software
-  renderer.shadowMap.type = THREE.PCFShadowMap
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap
   renderer.shadowMap.autoUpdate = false
   renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.1
+  renderer.toneMappingExposure = 0.88
   const canvas = renderer.domElement
   canvas.className = 'part-viewer__canvas'
   canvas.setAttribute('aria-hidden', 'true')
   const realAniso = renderer.capabilities.getMaxAnisotropy()
   const maxAniso = Math.min(8, Number.isFinite(realAniso) && realAniso >= 1 ? realAniso : 1)
-  const scene = setupScene(renderer)
-  scene.background = new THREE.Color(0x030407)
+  const scene = setupScene(renderer, maxAniso)
   const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 40)
   camera.position.copy(CAM_DIR).multiplyScalar(CAM_DIST)
   camera.lookAt(0, 0, 0)
-  const postfx = createPostFx({ renderer, scene, camera, bloom: false, disabled: software })
+  const postfx = createPostFx({ renderer, scene, camera, disabled: software })
   const controls = new OrbitControls(camera, canvas)
   controls.enablePan = false
   controls.enableZoom = false

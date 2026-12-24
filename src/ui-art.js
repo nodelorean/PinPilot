@@ -9,7 +9,7 @@ export const logoMark = `<svg viewBox="0 0 44 44" aria-hidden="true" focusable="
 </svg>`
 
 const ic = (paths) =>
-  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths}</svg>`
+  `<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths}</svg>`
 
 export const icons = {
   search: ic('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/>'),

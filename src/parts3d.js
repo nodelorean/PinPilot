@@ -11,6 +11,7 @@ import {
   canvasTex,
   cyl,
   gloss,
+  grainRough,
   instanced,
   label,
   lathe,
@@ -906,47 +907,45 @@ export function buildPower() {
   return g
 }
 
-// Fils mâle-mâle (5) ou femelle-mâle (3) : nappe colorée avec broches.
+// Fils Dupont mâle-mâle (5) ou femelle-mâle (3) : câbles fins PVC mat/satiné + boîtiers noirs Dupont 1P et broches fines.
 export function buildWires(femaleMale = false) {
   const g = new THREE.Group()
-  const cols = [0xd94f3d, 0x2c2c30, 0xe8c23a, 0x4f9a5a, 0x3f7fd0]
+  const cols = [0xc9352b, 0x22252c, 0xd8a31e, 0x2a854b, 0x255bb8]
   const n = femaleMale ? 3 : 5
   for (let i = 0; i < n; i++) {
-    const lane = (i - (n - 1) / 2) * 0.2
-    const z0 = -0.5 + i * 0.05
-    const z1 = 0.5 - i * 0.05
+    const lane = (i - (n - 1) / 2) * 0.14
+    const z0 = -0.36 + i * 0.045
+    const z1 = 0.36 - i * 0.045
+    const a = z0 - lane * 0.22
+    const b = z1 + lane * 0.18
     const pts = [
-      [-0.92, 0.09, z0 - lane * 0.3],
-      [-0.5, 0.2 + (i % 3) * 0.07, lane * 0.75],
-      [0, 0.26 + ((i + 1) % 3) * 0.07, lane * 0.6],
-      [0.5, 0.2 + (i % 2) * 0.08, lane * 0.35 + z1 * 0.3],
-      [0.92, 0.09, z1 + lane * 0.2],
+      [-0.86, 0.055, a],
+      [-0.46, 0.15 + (i % 3) * 0.045, lane * 0.65],
+      [0, 0.2 + ((i + 1) % 3) * 0.045, lane * 0.5],
+      [0.46, 0.15 + (i % 2) * 0.05, lane * 0.3 + z1 * 0.25],
+      [0.86, 0.055, b],
     ]
-    const m = plastic(cols[i], { rough: 0.36, clear: 0.4 })
-    wire(g, pts, 0.048, m, 28)
-    const a = z0 - lane * 0.3
-    const b = z1 + lane * 0.2
-    // manchon de protection côté droit et broche mâle (étain puis pointe dorée)
-    const sleeveR = cyl(g, 0.058, 0.062, 0.14, m, 0.975, 0.09, b, 14)
-    sleeveR.rotation.z = Math.PI / 2
-    add(g, new THREE.TorusGeometry(0.06, 0.008, 8, 16), m, 1.045, 0.09, b).rotation.y = Math.PI / 2
-    const pinR = cyl(g, 0.03, 0.03, 0.16, M.tin, 1.07, 0.09, b, 10)
-    pinR.rotation.z = Math.PI / 2
-    const tipR = add(g, new THREE.ConeGeometry(0.03, 0.06, 8), M.gold, 1.18, 0.09, b)
-    tipR.rotation.z = -Math.PI / 2
+    const m = new THREE.MeshStandardMaterial({
+      color: cols[i],
+      roughness: 0.74,
+      metalness: 0.0,
+      roughnessMap: grainRough(),
+      envMapIntensity: 0.35,
+    })
+    wire(g, pts, 0.026, m, 36)
+
+    // Embout Dupont 1P noir mat côté droit (+X) avec petite fenêtre métallique et fine broche mâle
+    rbox(g, 0.26, 0.092, 0.092, 0.008, M.black, 0.98, 0.055, b)
+    box(g, 0.048, 0.01, 0.038, M.tin, 0.96, 0.101, b)
+    box(g, 0.17, 0.022, 0.022, M.tin, 1.18, 0.055, b)
+
+    // Embout Dupont 1P côté gauche (-X) : femelle percé ou mâle à fine broche carrée
+    rbox(g, 0.26, 0.092, 0.092, 0.008, M.black, -0.98, 0.055, a)
+    box(g, 0.048, 0.01, 0.038, M.tin, -0.96, 0.101, a)
     if (femaleMale) {
-      // boîtier femelle noir, percé côté gauche, avec contact doré
-      rbox(g, 0.24, 0.13, 0.14, 0.02, M.black, -0.86, 0.09, a)
-      box(g, 0.025, 0.075, 0.075, M.dark, -0.985, 0.09, a)
-      box(g, 0.02, 0.03, 0.03, M.gold, -0.99, 0.09, a)
+      box(g, 0.02, 0.046, 0.046, M.dark, -1.105, 0.055, a)
     } else {
-      const sleeveL = cyl(g, 0.058, 0.062, 0.14, m, -0.975, 0.09, a, 14)
-      sleeveL.rotation.z = Math.PI / 2
-      add(g, new THREE.TorusGeometry(0.06, 0.008, 8, 16), m, -1.045, 0.09, a).rotation.y = Math.PI / 2
-      const pinL = cyl(g, 0.03, 0.03, 0.16, M.tin, -1.07, 0.09, a, 10)
-      pinL.rotation.z = Math.PI / 2
-      const tipL = add(g, new THREE.ConeGeometry(0.03, 0.06, 8), M.gold, -1.18, 0.09, a)
-      tipL.rotation.z = Math.PI / 2
+      box(g, 0.17, 0.022, 0.022, M.tin, -1.18, 0.055, a)
     }
   }
   return g

@@ -11,10 +11,10 @@ import { warmUpGpu } from './gpu-warmup.js'
 import { takeWarmRenderer, createRendererWithFallback, noteSceneStart, scheduleReplenish, getRendererCaps } from './warm-renderer.js'
 import { isLowPower } from './low-power.js'
 import { buildPart } from './parts3d.js'
-import { rng, sharedTex, disposeLocal } from './parts3d-common.js'
+import { rng, grainRough, sharedTex, disposeLocal } from './parts3d-common.js'
 import { createOrbitZoom } from './orbit-zoom.js'
 import { PAPER } from './iso-style.js'
-import { tableTexture, tableTextureDark } from './table-texture.js'
+import { tableTexture, tableTextureDark, tableBumpTexture } from './table-texture.js'
 import { createDupontEnd } from './wire-geo.js'
 import { createSceneQuality } from './scene-quality.js'
 import { buildProjectScene, ARDUINO, LCD_CENTER, LCD_STAND } from './guide-scenes.js'
@@ -22,19 +22,16 @@ import { createDemo, drawGenericLcd, DEMO_FRAME_MS, DEMO_MIN_DT } from './scene-
 import { createPostFx } from './postfx.js'
 
 const BB = { x: 1.4, z: 0.2 }
-const WIRE_HEX = { red: 0xdc2626, black: 0x1c1f26, yellow: 0xeab308, orange: 0xea580c, blue: 0x2563eb, green: 0x16a34a, white: 0xf1f5f9 }
+const WIRE_HEX = { red: 0xc82828, black: 0x1c1f26, yellow: 0xd8a018, orange: 0xd95a16, blue: 0x2258b8, green: 0x1c8444, white: 0xdce2ea }
 const FOV = 34
 const BASE_ASPECT = 1.6
 // Caméra orthographique reculée le long de sa direction de visée : en projection parallèle, la
 // distance ne change pas l'image des objets, mais elle garde tout le cadre au-dessus du tapis
 // (sinon le bas du cadre passe sous le plan et laisse apparaître le fond papier uni).
 const ORTHO_CAM_DIST = 110
-// Grand tapis : la grille couvre tout le cadre, même dézoomé ou à angle rasant.
+// Grand tapis : l'établi couvre tout le cadre, même dézoomé ou à angle rasant.
 const TABLE_W = 300
 const TABLE_H = 300
-// Brouillard calé sur la cible : même fondu vers le papier qu'avec l'ancienne caméra proche.
-const FOG_NEAR = ORTHO_CAM_DIST + 8
-const FOG_FAR = ORTHO_CAM_DIST + 30
 
 // Place la caméra orthographique à distance fixe de sa cible, sur la direction pos → target.
 function orthoPos(pos, target) {
@@ -73,19 +70,19 @@ function canvasTexture(width, height, draw) {
   return tex
 }
 
-// Texture de breadboard du modèle réel (mêmes trous et rails que l'inventaire), pleine résolution
-// dans tous les modes (y compris en rendu logiciel).
+// Texture 2048×1024 de breadboard ABS mate haute netteté (trous sombres nets, rails +/-, lettres et numéros).
 function breadboardTexture() {
   const c = document.createElement('canvas')
-  c.width = 1024
-  c.height = 512
+  c.width = 2048
+  c.height = 1024
   const ctx = c.getContext('2d')
-  ctx.fillStyle = '#e3d9c5'
+  ctx.scale(2, 2)
+  ctx.fillStyle = '#ddd6c5'
   ctx.fillRect(0, 0, 1024, 512)
-  ctx.fillStyle = '#c9bfa8'
+  ctx.fillStyle = '#c4baa4'
   ctx.fillRect(0, 236, 1024, 40)
-  ctx.strokeStyle = '#a99e88'
-  ctx.lineWidth = 5
+  ctx.strokeStyle = '#9e937d'
+  ctx.lineWidth = 4
   ctx.beginPath()
   ctx.moveTo(0, 236)
   ctx.lineTo(1024, 236)
@@ -94,42 +91,75 @@ function breadboardTexture() {
   ctx.stroke()
   const rail = (y, color) => {
     ctx.strokeStyle = color
-    ctx.lineWidth = 12
-    ctx.globalAlpha = 0.95
+    ctx.lineWidth = 8
+    ctx.globalAlpha = 0.94
     ctx.beginPath()
-    ctx.moveTo(12, y)
-    ctx.lineTo(1012, y)
+    ctx.moveTo(14, y)
+    ctx.lineTo(1010, y)
     ctx.stroke()
     ctx.globalAlpha = 1
   }
-  rail(40, '#c93a30')
-  rail(76, '#2259b4')
-  rail(436, '#c93a30')
-  rail(472, '#2259b4')
+  rail(24, '#b83229')
+  rail(92, '#1f53a8')
+  rail(420, '#b83229')
+  rail(488, '#1f53a8')
   const hole = (x, y, r) => {
-    ctx.fillStyle = '#8b8069'
+    ctx.fillStyle = '#827762'
     ctx.beginPath()
     ctx.arc(x, y, r, 0, Math.PI * 2)
     ctx.fill()
-    ctx.fillStyle = '#564e3f'
+    ctx.fillStyle = '#201b15'
     ctx.beginPath()
-    ctx.arc(x, y, r * 0.55, 0, Math.PI * 2)
+    ctx.arc(x, y, r * 0.64, 0, Math.PI * 2)
     ctx.fill()
   }
   for (let i = 0; i < 63; i++) {
     const x = 22 + i * 15.8
-    for (const y of [40, 76, 436, 472]) hole(x, y, 5.6)
-    for (const y of [120, 144, 168, 192, 214, 298, 320, 344, 368, 392]) hole(x, y, 6.4)
+    for (const y of [44, 74, 438, 468]) hole(x, y, 5.2)
+    for (const y of [122, 145, 168, 191, 214, 298, 321, 344, 367, 390]) hole(x, y, 5.8)
   }
-  ctx.fillStyle = '#655c4b'
-  ctx.font = 'bold 16px monospace'
+  ctx.fillStyle = '#52493b'
+  ctx.font = 'bold 14px monospace'
   ctx.textAlign = 'center'
   for (let i = 0; i < 63; i += 5) {
-    ctx.fillText(String(i + 1), 22 + i * 15.8, 104)
-    ctx.fillText(String(i + 1), 22 + i * 15.8, 420)
+    ctx.fillText(String(i + 1), 22 + i * 15.8, 108)
+    ctx.fillText(String(i + 1), 22 + i * 15.8, 412)
+  }
+  const letters = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j']
+  const rowYs = [122, 145, 168, 191, 214, 298, 321, 344, 367, 390]
+  ctx.font = 'bold 13px monospace'
+  for (let r = 0; r < 10; r++) {
+    ctx.fillText(letters[r], 10, rowYs[r] + 4)
+    ctx.fillText(letters[r], 1014, rowYs[r] + 4)
   }
   const t = new THREE.CanvasTexture(c)
   t.colorSpace = THREE.SRGBColorSpace
+  t.anisotropy = 8
+  return t
+}
+
+function breadboardBumpTexture() {
+  const c = document.createElement('canvas')
+  c.width = 1024
+  c.height = 512
+  const ctx = c.getContext('2d')
+  ctx.fillStyle = '#e0e0e0'
+  ctx.fillRect(0, 0, 1024, 512)
+  ctx.fillStyle = '#9a9a9a'
+  ctx.fillRect(0, 236, 1024, 40)
+  ctx.fillStyle = '#181818'
+  const hole = (x, y, r) => {
+    ctx.beginPath()
+    ctx.arc(x, y, r, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  for (let i = 0; i < 63; i++) {
+    const x = 22 + i * 15.8
+    for (const y of [44, 74, 438, 468]) hole(x, y, 5.2)
+    for (const y of [122, 145, 168, 191, 214, 298, 321, 344, 367, 390]) hole(x, y, 5.8)
+  }
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.NoColorSpace
   t.anisotropy = 8
   return t
 }
@@ -151,6 +181,13 @@ function prepareModel(root, maxAniso) {
     for (const m of mats) {
       if (!m) continue
       if ('envMapIntensity' in m) m.envMapIntensity = MODEL_ENV_INTENSITY
+      if (typeof m.metalness === 'number' && m.metalness > 0.6) {
+        m.metalness = 0.85
+        m.roughness = Math.max(m.roughness ?? 0.25, 0.24)
+        if ('envMapIntensity' in m) m.envMapIntensity = 0.72
+      } else if (m.name === 'PCB_Blue' || m.name === 'PCB_Green' || m.name === 'M_PcbBlue') {
+        m.roughness = Math.max(m.roughness ?? 0.46, 0.45)
+      }
       for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
         const t = m[k]
         if (t && 'anisotropy' in t) t.anisotropy = maxAniso
@@ -207,10 +244,10 @@ function themeIsDark() {
   return true
 }
 
-const THEME_BG = { light: PAPER, dark: 0x000000 }
+const THEME_BG = { light: PAPER, dark: 0x0c0e12 }
 const THEME_LIGHTS = {
-  light: { hemi: 0.95, key: 1.25, fill: 0.34, rim: 0.0, rimColor: 0xf2f6ff, env: 0.5, exposure: 1.05 },
-  dark: { hemi: 0.62, key: 2.5, fill: 0.65, rim: 2.15, rimColor: 0x60a5fa, env: 1.05, exposure: 1.08 },
+  light: { hemi: 0.95, key: 1.25, fill: 0.34, rim: 0.0, rimColor: 0xf2f6ff, env: 0.5, exposure: 1.0 },
+  dark: { hemi: 0.38, key: 1.25, fill: 0.34, rim: 0.48, rimColor: 0x94a3b8, env: ENV_INTENSITY.guide, exposure: 0.88 },
 }
 
 // Cède le fil principal entre deux étapes de construction : l'interface reste réactive
@@ -258,11 +295,12 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
 
   const paintReady = waitForIdlePaint()
 
+  renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.shadowMap.enabled = !software
-  renderer.shadowMap.type = THREE.PCFShadowMap
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap
   renderer.shadowMap.autoUpdate = false
   renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.08
+  renderer.toneMappingExposure = 0.88
   renderer.domElement.setAttribute('aria-hidden', 'true')
   renderer.domElement.style.width = '100%'
   renderer.domElement.style.height = '100%'
@@ -282,7 +320,7 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
   const scene = new THREE.Scene()
   const startDark = themeIsDark()
   scene.background = new THREE.Color(startDark ? THEME_BG.dark : THEME_BG.light)
-  scene.fog = new THREE.Fog(startDark ? THEME_BG.dark : THEME_BG.light, FOG_NEAR, FOG_FAR)
+  scene.fog = null
 
   const VIEWS = computeViews(plan.bounds)
   const radius = 0.5 * Math.hypot(plan.bounds.max[0] - plan.bounds.min[0], plan.bounds.max[1] - plan.bounds.min[1], plan.bounds.max[2] - plan.bounds.min[2])
@@ -292,7 +330,7 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
   let orthoHalf = VIEWS.hero.half
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400)
   camera.position.copy(orthoPos(VIEWS.hero.pos, VIEWS.hero.target))
-  postfx = createPostFx({ renderer, scene, camera, bloom: true, bloomStrength: 0.22, bloomThreshold: 0.92, disabled: software })
+  postfx = createPostFx({ renderer, scene, camera, disabled: software })
   const applyOrtho = () => {
     const a = viewW && viewH ? viewW / viewH : BASE_ASPECT
     const h = orthoHalf * (a >= BASE_ASPECT ? 1 : BASE_ASPECT / a)
@@ -323,10 +361,10 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
   if (cancelled()) return abortPartial()
 
   // Environnement PBR studio (studio.hdr ou repli immédiat RoomEnvironment)
-  env = createStudioEnvironment(renderer, scene, { intensity: 1.05, skip: false })
-  const hemi = new THREE.HemisphereLight(0xdbeafe, 0x0b1224, 0.62)
+  env = createStudioEnvironment(renderer, scene, { intensity: ENV_INTENSITY.guide, skip: false })
+  const hemi = new THREE.HemisphereLight(0xe2e8f0, 0x090b10, 0.38)
   scene.add(hemi)
-  const key = new THREE.DirectionalLight(0xfff4e6, 2.5)
+  const key = new THREE.DirectionalLight(0xfff6eb, 1.25)
   key.position.set(5, 12, 9)
   key.castShadow = !software
   key.shadow.mapSize.set(1024, 1024)
@@ -341,10 +379,10 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
   key.shadow.normalBias = 0.02
   key.shadow.radius = 5
   scene.add(key)
-  const fill = new THREE.DirectionalLight(0x93c5fd, 0.65)
+  const fill = new THREE.DirectionalLight(0xcbd5e1, 0.34)
   fill.position.set(-8, 6, -7)
   scene.add(fill)
-  const rim = new THREE.DirectionalLight(0x60a5fa, 2.15)
+  const rim = new THREE.DirectionalLight(0x94a3b8, 0.48)
   rim.position.set(-4, 5, -10)
   scene.add(rim)
 
@@ -352,14 +390,24 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
   await yieldToMain()
   if (cancelled()) return abortPartial()
 
-  // Tapis de travail : version papier claire et version nuit quadrillée, prêtes toutes les deux.
+  // Plan d'établi / tapis antistatique mat recevant les ombres douces.
   const tableTexLight = sharedTex('table', tableTexture)
   const tableTexDark = sharedTex('table-dark', tableTextureDark)
-  // Filtrage anisotrope poussé : la grille reste lisible à angle rasant et en dézoom max.
+  const tableBump = software ? null : sharedTex('table-bump', tableBumpTexture)
   const tableAniso = Math.min(16, caps.maxAniso)
   tableTexLight.anisotropy = tableAniso
   tableTexDark.anisotropy = tableAniso
-  let tableMat = new THREE.MeshStandardMaterial({ map: startDark ? tableTexDark : tableTexLight, roughness: 0.9, metalness: 0.02, color: 0xffffff })
+  if (tableBump) tableBump.anisotropy = tableAniso
+  let tableMat = new THREE.MeshStandardMaterial({
+    map: startDark ? tableTexDark : tableTexLight,
+    bumpMap: startDark ? tableBump : null,
+    bumpScale: 0.014,
+    roughnessMap: startDark ? tableBump : null,
+    roughness: 0.92,
+    metalness: 0.0,
+    color: 0xffffff,
+    envMapIntensity: 0.25,
+  })
   const tableGeo = new THREE.PlaneGeometry(TABLE_W, TABLE_H)
   // La texture du tapis est calée sur 48 × 32 (repeat 11 × 7,5) : on étire les UV dans la même
   // proportion pour garder le pas de grille d'origine sur ce grand tapis.
@@ -558,20 +606,31 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
         }
         const plate = new THREE.Group()
         const bbTex = sharedTex('generic:breadboard', breadboardTexture)
+        const bbBump = software ? null : sharedTex('generic:breadboardBump', breadboardBumpTexture)
         bbTex.anisotropy = maxAniso
+        if (bbBump) bbBump.anisotropy = maxAniso
         const meshes = []
         // On collecte d'abord : déplacer un mesh pendant traverse() fausse la boucle.
         model.traverse((o) => {
           if (o.isMesh && o.material && o.material.name === 'Breadboard') meshes.push(o)
         })
+        const bbMat = new THREE.MeshStandardMaterial({
+          name: 'Breadboard',
+          map: bbTex,
+          bumpMap: bbBump,
+          bumpScale: bbBump ? 0.016 : 0,
+          color: 0xd8d1c2,
+          roughness: 0.8,
+          metalness: 0,
+          envMapIntensity: 0.35,
+        })
+        let oldMat = null
         for (const o of meshes) {
-          o.material.map = bbTex
-          o.material.color.setHex(0xcdc0a6)
-          o.material.roughness = 0.9
-          o.material.metalness = 0
-          o.material.needsUpdate = true
+          oldMat = o.material
+          o.material = bbMat
           plate.add(o)
         }
+        if (oldMat) oldMat.dispose?.()
         if (!plate.children.length) return
         // Normalisation Box3 : emprise 8,25 × 2,75 et épaisseur 0,22 (fils alignés sur la surface).
         const fitted = normalizeModel(plate, { target: { width: 8.25, height: 0.22, depth: 2.75 }, sitOnGround: true })
@@ -638,7 +697,7 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
             if (o.isMesh && o.name === 'status_led' && o.material) {
               const m = o.material.clone()
               m.emissive = new THREE.Color(0x22c55e)
-              m.emissiveIntensity = 0.9
+              m.emissiveIntensity = 0.75
               o.material = m
             }
           })
@@ -783,7 +842,7 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
 
   /* ---------- Fils ---------- */
 
-  const WIRE_RADIUS = 0.056
+  const WIRE_RADIUS = 0.028
   const WIRE_COUNT = (geo) => (geo.index ? geo.index.count : geo.attributes.position.count)
 
   function buildWire(colorHex, points, step) {
@@ -791,14 +850,17 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     // le fil voisin ou la couche inférieure dans les virages).
     const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'centripetal', 0.5)
     const segs = Math.max(32, Math.round(curve.getLength() * 11))
-    const geo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS, 14, false)
+    const geo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS, 12, false)
     const baseColor = new THREE.Color(colorHex)
-    const material = new THREE.MeshPhysicalMaterial({
+    const grain = grainRough()
+    const material = new THREE.MeshStandardMaterial({
       color: baseColor,
-      roughness: 0.34,
-      metalness: 0.02,
-      clearcoat: 0.38,
-      clearcoatRoughness: 0.26,
+      roughness: 0.74,
+      metalness: 0.0,
+      roughnessMap: grain,
+      bumpMap: grain,
+      bumpScale: 0.0015,
+      envMapIntensity: 0.35,
     })
     const group = new THREE.Group()
     const tube = new THREE.Mesh(geo, material)
@@ -808,13 +870,13 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     group.add(tube)
 
     const glowMat = new THREE.MeshBasicMaterial({
-      color: baseColor.clone().lerp(new THREE.Color(0xffffff), 0.28),
+      color: baseColor.clone().lerp(new THREE.Color(0xffffff), 0.22),
       transparent: true,
       opacity: 0,
       depthWrite: false,
       toneMapped: false,
     })
-    const glowGeo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS + 0.036, 8, false)
+    const glowGeo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS + 0.016, 8, false)
     const glow = new THREE.Mesh(glowGeo, glowMat)
     glow.visible = false
     glow.renderOrder = 2
@@ -933,22 +995,24 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     const nextTex = dark ? tableTexDark : tableTexLight
     if (tableMat.map !== nextTex) {
       tableMat.map = nextTex
+      tableMat.bumpMap = dark ? tableBump : null
+      tableMat.roughnessMap = dark ? tableBump : null
       tableMat.needsUpdate = true
     }
     // Papier : le tapis garde la teinte crème de sa texture (#f4efe6), identique au fond de scène.
     tableMat.color.setHex(0xffffff)
-    // Ombres portées douces sur papier (plus marquées dans l'atelier de nuit).
-    key.shadow.intensity = dark ? 0.85 : 0.58
+    // Ombres portées douces sur l'établi.
+    key.shadow.intensity = dark ? 0.72 : 0.58
     key.shadow.radius = dark ? 5 : 7
     renderer.shadowMap.needsUpdate = true
     const tune = THEME_LIGHTS[dark ? 'dark' : 'light']
     hemi.intensity = tune.hemi
-    hemi.color.setHex(dark ? 0xdbeafe : 0xfffaf2)
-    hemi.groundColor.setHex(dark ? 0x0b1224 : 0xd9cdbb)
+    hemi.color.setHex(dark ? 0xe2e8f0 : 0xfffaf2)
+    hemi.groundColor.setHex(dark ? 0x090b10 : 0xd9cdbb)
     key.intensity = tune.key
-    key.color.setHex(dark ? 0xfff4e6 : 0xfff6ea)
+    key.color.setHex(dark ? 0xfff6eb : 0xfff6ea)
     fill.intensity = tune.fill
-    fill.color.setHex(dark ? 0x93c5fd : 0xcfe0ff)
+    fill.color.setHex(dark ? 0xcbd5e1 : 0xcfe0ff)
     rim.intensity = tune.rim
     rim.color.setHex(tune.rimColor)
     env.setIntensity(tune.env)
@@ -1040,16 +1104,16 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     spot.quaternion.copy(camera.quaternion)
   }
 
-  // Tous les fils restent opaques et lisibles ; ceux de l'étape en cours rayonnent légèrement
-  // (éclat + halo discret) pour guider l'œil sans laver leur couleur.
+  // Tous les fils restent mats et lisibles ; ceux de l'étape en cours ont un repère subtil
+  // sans faire briller excessivement la gaine PVC.
   function setWireGlow(w, active, boost = 0) {
     const ud = w.userData
     for (const m of ud.materials) {
       m.emissive.copy(ud.baseColor)
-      m.emissiveIntensity = active ? 0.2 + boost : 0
+      m.emissiveIntensity = active ? 0.06 + boost * 0.32 : 0
     }
     ud.glow.visible = active
-    ud.glowMat.opacity = active ? 0.15 + boost : 0
+    ud.glowMat.opacity = active ? 0.07 + boost * 0.32 : 0
   }
 
   function resetWireAnimState(w) {

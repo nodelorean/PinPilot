@@ -1,21 +1,21 @@
-// Connecteur Dupont 1P réaliste noir mat (basé sur le profil réel 2,54 × 2,54 × 14 mm de sculta)
-// avec contact métallique doré/étain et collier de maintien côté câble.
+// Connecteur Dupont 1P réaliste noir mat (profil fin 2,54 × 2,54 × 14 mm fidèle aux vrais câbles)
+// avec languette/fenêtre métallique latérale et broche fine (metalness: 0.85, roughness: 0.25).
 // Partagé par toutes les scènes 3D (userData.shared = true : jamais libéré par disposeLocal).
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { grainRough } from './parts3d-common.js'
 
 let housingGeo = null
 let contactGeo = null
-let ferruleGeo = null
+let strainGeo = null
+let winGeo = null
 let housingMat = null
 let contactMat = null
-let ferruleMat = null
 
-// Géométrie du corps Dupont 1P chanfreiné (base y = 0 au point de contact broche/trou, remonte vers +Y).
 export function wireEndGeometry() {
   if (!housingGeo) {
-    housingGeo = new RoundedBoxGeometry(0.118, 0.28, 0.118, 2, 0.014)
-    housingGeo.translate(0, 0.155, 0)
+    housingGeo = new RoundedBoxGeometry(0.092, 0.26, 0.092, 2, 0.008)
+    housingGeo.translate(0, 0.145, 0)
     housingGeo.userData.shared = true
   }
   return housingGeo
@@ -23,65 +23,64 @@ export function wireEndGeometry() {
 
 export function wireEndMaterials() {
   if (!housingMat) {
-    housingMat = new THREE.MeshPhysicalMaterial({
-      color: 0x14161b,
-      roughness: 0.68,
-      metalness: 0.05,
-      clearcoat: 0.08,
-      clearcoatRoughness: 0.55,
+    housingMat = new THREE.MeshStandardMaterial({
+      color: 0x15171c,
+      roughness: 0.78,
+      metalness: 0.0,
+      roughnessMap: grainRough(),
+      envMapIntensity: 0.35,
     })
     housingMat.userData.shared = true
   }
   if (!contactMat) {
     contactMat = new THREE.MeshStandardMaterial({
-      color: 0xe6be5c,
-      metalness: 1.0,
-      roughness: 0.18,
-      envMapIntensity: 1.35,
+      color: 0xd8dee6,
+      metalness: 0.85,
+      roughness: 0.25,
+      envMapIntensity: 0.75,
     })
     contactMat.userData.shared = true
   }
-  if (!ferruleMat) {
-    ferruleMat = new THREE.MeshStandardMaterial({
-      color: 0xcbd5e1,
-      metalness: 1.0,
-      roughness: 0.24,
-      envMapIntensity: 1.25,
-    })
-    ferruleMat.userData.shared = true
-  }
-  return { housingMat, contactMat, ferruleMat }
+  return { housingMat, contactMat }
 }
 
 export function createDupontEnd(pos, dir, castShadow = true) {
-  const { housingMat: hMat, contactMat: cMat, ferruleMat: fMat } = wireEndMaterials()
+  const { housingMat: hMat, contactMat: cMat } = wireEndMaterials()
   const hGeo = wireEndGeometry()
   if (!contactGeo) {
-    contactGeo = new THREE.BoxGeometry(0.036, 0.095, 0.036)
-    contactGeo.translate(0, 0.025, 0)
+    // Broche carrée 0,64 mm fine et nette
+    contactGeo = new THREE.BoxGeometry(0.024, 0.095, 0.024)
+    contactGeo.translate(0, 0.022, 0)
     contactGeo.userData.shared = true
   }
-  if (!ferruleGeo) {
-    ferruleGeo = new THREE.CylinderGeometry(0.062, 0.068, 0.05, 12)
-    ferruleGeo.translate(0, 0.31, 0)
-    ferruleGeo.userData.shared = true
+  if (!strainGeo) {
+    // Gaine fine côté fil (adaptée au rayon de câble fin 0.028)
+    strainGeo = new THREE.CylinderGeometry(0.031, 0.036, 0.038, 10)
+    strainGeo.translate(0, 0.292, 0)
+    strainGeo.userData.shared = true
   }
+  if (!winGeo) {
+    winGeo = new THREE.BoxGeometry(0.038, 0.048, 0.01)
+    winGeo.translate(0, 0.175, 0.044)
+    winGeo.userData.shared = true
+  }
+
   const group = new THREE.Group()
   const body = new THREE.Mesh(hGeo, hMat)
   body.castShadow = castShadow
   body.receiveShadow = true
+
   const pin = new THREE.Mesh(contactGeo, cMat)
   pin.castShadow = false
-  const collar = new THREE.Mesh(ferruleGeo, fMat)
-  collar.castShadow = castShadow
-  // Petite fenêtre latérale dorée caractéristique des connecteurs Dupont 1P.
-  const win = new THREE.Mesh(
-    new THREE.BoxGeometry(0.052, 0.055, 0.012),
-    cMat,
-  )
-  win.position.set(0, 0.19, 0.057)
+
+  const strain = new THREE.Mesh(strainGeo, hMat)
+  strain.castShadow = castShadow
+
+  // Petite fenêtre latérale métallique argentée caractéristique des connecteurs Dupont 1P
+  const win = new THREE.Mesh(winGeo, cMat)
   win.userData.noWireframe = true
-  group.add(body, pin, collar, win)
+
+  group.add(body, pin, strain, win)
 
   const up = new THREE.Vector3(0, 1, 0)
   const n = dir.clone().normalize()

@@ -13,7 +13,7 @@ import { prewarmRenderer, peekWarmRenderer, takeWarmRenderer, createRendererWith
 import { buildDht, buildHcsr, buildLed, buildPot, resistorLayers } from './parts3d.js'
 import { rng, grainRough, brushedRough, sharedGeo, sharedMat, sharedTex, disposeLocal, xform, instanced, mergeGeo } from './parts3d-common.js'
 import { createOrbitZoom } from './orbit-zoom.js'
-import { tableTexture, tableTextureDark } from './table-texture.js'
+import { tableTexture, tableTextureDark, tableBumpTexture } from './table-texture.js'
 import { createDupontEnd } from './wire-geo.js'
 import { createSceneQuality } from './scene-quality.js'
 import { isLowPower } from './low-power.js'
@@ -49,24 +49,24 @@ const LCD_CENTER = { x: LCD_PIN16_X + 7.37 * LCD_MM, y: BB_TOP + LCD_HDR.h - 0.0
 const LCD_SCREEN_Z = LCD_CENTER.z + 6.55 * LCD_MM + 0.021
 const RAIL = { topPlus: -1.04, topMinus: -0.88, botPlus: 1.28, botMinus: 1.44 }
 const ROWS = [-0.7, -0.54, -0.38, -0.22, -0.06, 0.42, 0.58, 0.74, 0.9, 1.06]
-const WIRE = { red: 0xdc2626, black: 0x1c1f26, yellow: 0xeab308, orange: 0xea580c, blue: 0x2563eb, green: 0x16a34a, white: 0xf1f5f9 }
+const WIRE = { red: 0xc82828, black: 0x1c1f26, yellow: 0xd8a018, orange: 0xd95a16, blue: 0x2258b8, green: 0x1c8444, white: 0xdce2ea }
 
-// Matériaux partagés : PBR studio haute précision (PCB verni, métal brillant, plastique mat).
+// Matériaux partagés : PBR établi réaliste (PCB satiné, broches métalliques 0.85/0.25, ABS mat).
 const MAT = {
-  gold: new THREE.MeshStandardMaterial({ color: 0xe6be5c, metalness: 1, roughness: 0.2, envMapIntensity: 1.35 }),
-  metal: new THREE.MeshStandardMaterial({ color: 0xd4d9df, metalness: 1, roughness: 0.22, roughnessMap: brushedRough(), envMapIntensity: 1.3 }),
-  solder: new THREE.MeshStandardMaterial({ color: 0xeaf0f6, metalness: 1, roughness: 0.14, envMapIntensity: 1.4 }),
-  dark: new THREE.MeshPhysicalMaterial({ color: 0x161920, roughness: 0.68, metalness: 0, roughnessMap: grainRough(), clearcoat: 0.06, clearcoatRoughness: 0.5 }),
-  lcdBlue: new THREE.MeshPhysicalMaterial({ color: 0x154a96, roughness: 0.36, metalness: 0.04, clearcoat: 0.88, clearcoatRoughness: 0.14 }),
-  pcbTeal: new THREE.MeshPhysicalMaterial({ color: 0x0e5e7a, roughness: 0.36, metalness: 0.04, roughnessMap: grainRough(), clearcoat: 0.88, clearcoatRoughness: 0.14 }),
-  capDark: new THREE.MeshPhysicalMaterial({ color: 0x1d2129, roughness: 0.66, metalness: 0, clearcoat: 0.08, clearcoatRoughness: 0.45 }),
-  reset: new THREE.MeshPhysicalMaterial({ color: 0xdcd8d0, roughness: 0.48, metalness: 0, clearcoat: 0.15, clearcoatRoughness: 0.4 }),
-  hole: new THREE.MeshStandardMaterial({ color: 0x0c2444, roughness: 0.72 }),
-  lcdBezel: new THREE.MeshPhysicalMaterial({ color: 0x111824, roughness: 0.38, metalness: 0.22, clearcoat: 0.45, clearcoatRoughness: 0.28 }),
-  breadboardBase: new THREE.MeshPhysicalMaterial({ color: 0xeef2f6, roughness: 0.62, metalness: 0, roughnessMap: grainRough(), clearcoat: 0.12, clearcoatRoughness: 0.42 }),
-  table: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0.05 }),
-  ledOn: new THREE.MeshStandardMaterial({ color: 0x4ade80, emissive: 0x22c55e, emissiveIntensity: 1.4 }),
-  ledL: new THREE.MeshStandardMaterial({ color: 0x60a5fa, emissive: 0x3b82f6, emissiveIntensity: 1.3 }),
+  gold: new THREE.MeshStandardMaterial({ color: 0xd8b254, metalness: 0.85, roughness: 0.25, envMapIntensity: 0.72 }),
+  metal: new THREE.MeshStandardMaterial({ color: 0xc8cfd6, metalness: 0.85, roughness: 0.25, roughnessMap: brushedRough(), envMapIntensity: 0.72 }),
+  solder: new THREE.MeshStandardMaterial({ color: 0xdde3ea, metalness: 0.85, roughness: 0.25, envMapIntensity: 0.72 }),
+  dark: new THREE.MeshPhysicalMaterial({ color: 0x161920, roughness: 0.74, metalness: 0, roughnessMap: grainRough(), clearcoat: 0.04, clearcoatRoughness: 0.55 }),
+  lcdBlue: new THREE.MeshPhysicalMaterial({ color: 0x154a96, roughness: 0.46, metalness: 0.04, clearcoat: 0.22, clearcoatRoughness: 0.3 }),
+  pcbTeal: new THREE.MeshPhysicalMaterial({ color: 0x0e5e7a, roughness: 0.46, metalness: 0.04, roughnessMap: grainRough(), clearcoat: 0.22, clearcoatRoughness: 0.3 }),
+  capDark: new THREE.MeshPhysicalMaterial({ color: 0x1d2129, roughness: 0.72, metalness: 0, clearcoat: 0.04, clearcoatRoughness: 0.5 }),
+  reset: new THREE.MeshPhysicalMaterial({ color: 0xd2cec4, roughness: 0.58, metalness: 0, clearcoat: 0.06, clearcoatRoughness: 0.45 }),
+  hole: new THREE.MeshStandardMaterial({ color: 0x0c2444, roughness: 0.75 }),
+  lcdBezel: new THREE.MeshPhysicalMaterial({ color: 0x111824, roughness: 0.48, metalness: 0.2, clearcoat: 0.16, clearcoatRoughness: 0.36 }),
+  breadboardBase: new THREE.MeshStandardMaterial({ color: 0xd8d1c2, roughness: 0.8, metalness: 0, roughnessMap: grainRough(), envMapIntensity: 0.35 }),
+  table: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.25 }),
+  ledOn: new THREE.MeshStandardMaterial({ color: 0x4ade80, emissive: 0x22c55e, emissiveIntensity: 0.95 }),
+  ledL: new THREE.MeshStandardMaterial({ color: 0x60a5fa, emissive: 0x3b82f6, emissiveIntensity: 0.9 }),
 }
 
 // Matériaux de la scène : partagés (jamais libérés par disposeLocal), comme ceux de parts3d-common.
@@ -140,22 +140,22 @@ function breadboardTexture() {
     // Les trous dessinés coïncident ainsi avec les points d'arrivée des fils (colX, RAIL, ROWS).
     const X = (wx) => ((wx - BB.x + 4.13) / 8.26) * W
     const Y = (wz) => ((1.37 - (wz - BB.z)) / 2.74) * H
-    ctx.fillStyle = '#f4efe4'
+    ctx.fillStyle = '#ddd6c5'
     ctx.fillRect(0, 0, W, H)
     // grain du plastique ABS
     const rnd = rng(17)
     for (let i = 0; i < 9000; i++) {
       const light = rnd() > 0.5
-      ctx.fillStyle = light ? `rgba(255,255,255,${0.02 + rnd() * 0.03})` : `rgba(90,75,55,${0.015 + rnd() * 0.025})`
+      ctx.fillStyle = light ? `rgba(255,255,255,${0.018 + rnd() * 0.025})` : `rgba(80,68,50,${0.018 + rnd() * 0.028})`
       ctx.fillRect(rnd() * W, rnd() * H, 1 + rnd() * 2.5, 1 + rnd() * 2.5)
     }
 
     // Gorge centrale
     const gy0 = Math.min(Y(0.06), Y(0.34))
     const gy1 = Math.max(Y(0.06), Y(0.34))
-    ctx.fillStyle = '#e2dbcd'
+    ctx.fillStyle = '#c4bba8'
     ctx.fillRect(0, gy0, W, gy1 - gy0)
-    ctx.strokeStyle = '#c4bbaa'
+    ctx.strokeStyle = '#a39986'
     ctx.lineWidth = 2 * K
     ctx.beginPath()
     ctx.moveTo(0, gy0)
@@ -163,7 +163,7 @@ function breadboardTexture() {
     ctx.moveTo(0, gy1)
     ctx.lineTo(W, gy1)
     ctx.stroke()
-    ctx.strokeStyle = '#cfc7b7'
+    ctx.strokeStyle = '#b3a996'
     ctx.lineWidth = K
     ctx.beginPath()
     ctx.moveTo(0, (gy0 + gy1) / 2)
@@ -183,16 +183,16 @@ function breadboardTexture() {
     }
     // Rails d'alimentation
     const rails = [
-      [RAIL.topPlus, '#d24a40', '+'],
-      [RAIL.topMinus, '#3a78c8', '−'],
-      [RAIL.botPlus, '#d24a40', '+'],
-      [RAIL.botMinus, '#3a78c8', '−'],
+      [RAIL.topPlus, '#b83229', '+'],
+      [RAIL.topMinus, '#1f53a8', '−'],
+      [RAIL.botPlus, '#b83229', '+'],
+      [RAIL.botMinus, '#1f53a8', '−'],
     ]
     for (const [z, color, sign] of rails) {
       const y = Y(z)
       ctx.strokeStyle = color
-      ctx.globalAlpha = 0.9
-      ctx.lineWidth = 4.2 * K
+      ctx.globalAlpha = 0.92
+      ctx.lineWidth = 4.0 * K
       ctx.beginPath()
       ctx.moveTo(X(-2.42), y)
       ctx.lineTo(X(5.28), y)
@@ -203,44 +203,44 @@ function breadboardTexture() {
       text(sign, 5.34, z, `bold ${14 * K}px monospace`)
     }
 
-    // Trous : cuvette sombre, rebord clair et léger reflet (effet de profondeur)
+    // Trous : cuvette sombre nette et chanfrein moulé haute lisibilité
     const hole = (x, y, r) => {
       const R = r * K
-      ctx.fillStyle = '#b5aa95'
+      ctx.fillStyle = '#928774'
       ctx.beginPath()
       ctx.arc(x, y, R, 0, Math.PI * 2)
       ctx.fill()
-      const g = ctx.createRadialGradient(x - R * 0.28, y - R * 0.28, R * 0.08, x, y, R * 0.72)
-      g.addColorStop(0, '#4a4337')
-      g.addColorStop(0.65, '#6b6252')
-      g.addColorStop(1, '#8d8370')
+      const g = ctx.createRadialGradient(x - R * 0.22, y - R * 0.22, R * 0.08, x, y, R * 0.72)
+      g.addColorStop(0, '#1e1a14')
+      g.addColorStop(0.65, '#342e24')
+      g.addColorStop(1, '#584f40')
       ctx.fillStyle = g
       ctx.beginPath()
-      ctx.arc(x, y, R * 0.66, 0, Math.PI * 2)
+      ctx.arc(x, y, R * 0.68, 0, Math.PI * 2)
       ctx.fill()
-      ctx.strokeStyle = 'rgba(255,255,255,0.35)'
-      ctx.lineWidth = 1.2 * K
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)'
+      ctx.lineWidth = 1.0 * K
       ctx.beginPath()
-      ctx.arc(x, y, R * 0.82, Math.PI * 0.1, Math.PI * 0.55)
+      ctx.arc(x, y, R * 0.84, Math.PI * 0.1, Math.PI * 0.55)
       ctx.stroke()
     }
     // Trous au pas réel de 2,54 mm (0,125) : les colonnes des fils (colX) sont une sur deux.
     for (let k = 0; k < BB_HOLES; k++) {
       const x = X(BB_HOLE_X(k))
-      for (const z of [RAIL.topPlus, RAIL.topMinus, RAIL.botPlus, RAIL.botMinus]) hole(x, Y(z), 2.3)
-      for (const z of ROWS) hole(x, Y(z), 2.5)
+      for (const z of [RAIL.topPlus, RAIL.topMinus, RAIL.botPlus, RAIL.botMinus]) hole(x, Y(z), 2.35)
+      for (const z of ROWS) hole(x, Y(z), 2.55)
     }
 
     // Repères : numérotation par 5 trous, comme sur une breadboard 830 points.
-    ctx.fillStyle = '#9a8f7c'
+    ctx.fillStyle = '#5c5344'
     for (const [k, n] of [[0, '1'], [4, '5'], [9, '10'], [14, '15'], [19, '20'], [24, '25'], [29, '30'], [34, '35'], [39, '40'], [44, '45'], [49, '50'], [54, '55']]) {
-      text(n, BB_HOLE_X(k), -0.82, `bold ${8 * K}px monospace`)
-      text(n, BB_HOLE_X(k), 1.2, `bold ${8 * K}px monospace`)
+      text(n, BB_HOLE_X(k), -0.82, `bold ${8.5 * K}px monospace`)
+      text(n, BB_HOLE_X(k), 1.2, `bold ${8.5 * K}px monospace`)
     }
     const letters = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j']
     ROWS.forEach((z, i) => {
-      text(letters[i], -2.44, z, `bold ${9 * K}px monospace`)
-      text(letters[i], 5.24, z, `bold ${9 * K}px monospace`)
+      text(letters[i], -2.44, z, `bold ${9.5 * K}px monospace`)
+      text(letters[i], 5.24, z, `bold ${9.5 * K}px monospace`)
     })
     // Bords légèrement assombris pour donner du volume à la plaque
     const edge = ctx.createLinearGradient(0, 0, 0, H)
@@ -324,18 +324,16 @@ function breadboardBumpTexture() {
   return tex
 }
 
-// Surface vernie de la breadboard : ABS satiné, vernis léger et relief des trous.
+// Surface ABS mate de la breadboard : zéro vernis spéculaire excessif, relief net des trous.
 function breadboardSurfaceMaterial(tex, bumpTex) {
-  return new THREE.MeshPhysicalMaterial({
+  return new THREE.MeshStandardMaterial({
     map: tex,
-    color: 0xffffff,
-    roughness: 0.62,
+    color: 0xdad3c4,
+    roughness: 0.8,
     metalness: 0,
-    clearcoat: 0.38,
-    clearcoatRoughness: 0.36,
     bumpMap: bumpTex || null,
-    bumpScale: bumpTex ? 1.8 : 0,
-    envMapIntensity: MODEL_ENV_INTENSITY,
+    bumpScale: bumpTex ? 0.024 : 0,
+    envMapIntensity: 0.35,
   })
 }
 
@@ -698,9 +696,9 @@ function physicalFrom(old, overrides = {}) {
 // Réglages PBR communs aux composants des modèles GLB (Arduino et LCD) : broches dorées et
 // étamées, blindage métallique.
 const MODEL_METAL_MATS = {
-  Pin_Gold: { metalness: 1, roughness: 0.3, envMapIntensity: 1.25 },
-  Pin_Tin: { metalness: 1, roughness: 0.34, envMapIntensity: 1.2 },
-  Metal_Shell: { metalness: 1, roughness: 0.3, envMapIntensity: 1.25 },
+  Pin_Gold: { metalness: 0.85, roughness: 0.25, envMapIntensity: 0.72 },
+  Pin_Tin: { metalness: 0.85, roughness: 0.25, envMapIntensity: 0.72 },
+  Metal_Shell: { metalness: 0.85, roughness: 0.25, envMapIntensity: 0.72 },
 }
 
 // Applique une table de réglages par nom de matériau aux maillages d'un modèle GLB.
@@ -756,13 +754,13 @@ async function buildRealArduino(maxAniso) {
   const pcbTex = sharedTex('station:arduinoPcb', arduinoPcbTexture)
   pcbTex.anisotropy = maxAniso
   upgradeModel(g, {
-    // Masque de soudure bleu verni : reflets spéculaires sur les pistes et la sérigraphie.
-    PCB_Blue: { physical: true, map: pcbTex, color: 0xffffff, roughness: 0.42, metalness: 0, clearcoat: 0.85, clearcoatRoughness: 0.2 },
+    // Masque de soudure bleu satiné : sérigraphie blanche nette sans éblouissement.
+    PCB_Blue: { physical: true, map: pcbTex, color: 0xffffff, roughness: 0.46, metalness: 0, clearcoat: 0.22, clearcoatRoughness: 0.3 },
     ...MODEL_METAL_MATS,
-    Chip_Black: { physical: true, roughness: 0.5, clearcoat: 0.3, clearcoatRoughness: 0.45 },
-    Plastic_Black: { physical: true, roughness: 0.5, clearcoat: 0.3, clearcoatRoughness: 0.42 },
-    Cap_Black: { physical: true, roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.3 },
-    Cap_Top: { metalness: 1, roughness: 0.24, envMapIntensity: 1.25 },
+    Chip_Black: { physical: true, roughness: 0.68, clearcoat: 0.08, clearcoatRoughness: 0.5 },
+    Plastic_Black: { physical: true, roughness: 0.72, clearcoat: 0.06, clearcoatRoughness: 0.48 },
+    Cap_Black: { physical: true, roughness: 0.56, clearcoat: 0.16, clearcoatRoughness: 0.38 },
+    Cap_Top: { metalness: 0.85, roughness: 0.25, envMapIntensity: 0.72 },
   })
   return g
 }
@@ -792,10 +790,10 @@ async function buildRealLCD(maxAniso) {
   g.add(hdr)
   prepareModel(g, maxAniso)
   upgradeModel(g, {
-    // PCB vert du module : vernis époxy brillant sur le masque de soudure.
-    PCB_Green: { physical: true, roughness: 0.42, metalness: 0, clearcoat: 0.8, clearcoatRoughness: 0.2 },
+    // PCB vert du module : masque de soudure satiné lisible.
+    PCB_Green: { physical: true, roughness: 0.46, metalness: 0, clearcoat: 0.22, clearcoatRoughness: 0.3 },
     ...MODEL_METAL_MATS,
-    LCD_Frame: { roughness: 0.36, metalness: 0.35, envMapIntensity: 1.2 },
+    LCD_Frame: { roughness: 0.42, metalness: 0.3, envMapIntensity: 0.68 },
   })
   return g
 }
@@ -829,7 +827,7 @@ async function buildRealBreadboard(bbTex, bumpTex, maxAniso) {
 // LED réelles (through-hole-leds.glb) : la lentille de chaque couleur est recentrée, puis posée sur deux pattes en étain.
 const LED_SCENE = [
   [0.3, 'LED_Green', null],
-  [1.05, 'LED_Off_Yellow', { color: 0xffd23a, emissive: 0xe0a008, emissiveIntensity: 0.85 }],
+  [1.05, 'LED_Off_Yellow', { color: 0xffd23a, emissive: 0xe0a008, emissiveIntensity: 0.72 }],
   [2.05, 'LED_Red', null],
 ]
 async function buildRealLeds(maxAniso) {
@@ -854,18 +852,18 @@ async function buildRealLeds(maxAniso) {
     const mat = new THREE.MeshPhysicalMaterial({
       name: src.material.name,
       color: baseColor,
-      roughness: 0.13,
+      roughness: 0.16,
       metalness: 0,
-      clearcoat: 1,
-      clearcoatRoughness: 0.05,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.08,
       ior: 1.52,
       // Translucidité légère par transparence (au lieu de `transmission`, qui déclenche une passe
       // de rendu supplémentaire de toute la scène opaque) : même époxy brillant, même teinte.
       transparent: true,
       opacity: tweak ? 0.92 : 0.94,
       emissive,
-      emissiveIntensity: tweak ? tweak.emissiveIntensity : 0.58,
-      envMapIntensity: 1.25,
+      emissiveIntensity: tweak ? tweak.emissiveIntensity : 0.48,
+      envMapIntensity: 0.8,
     })
     // Un groupe par LED, posé à la même origine que la LED procédurale (x, 0, 0.82).
     // Les deux pattes en étain sont fusionnées en un seul maillage (géométrie partagée).
@@ -917,21 +915,24 @@ function plugBreadboard(points) {
   return pts
 }
 
-const WIRE_RADIUS = 0.056
+const WIRE_RADIUS = 0.028
 const WIRE_COUNT = (geo) => (geo.index ? geo.index.count : geo.attributes.position.count)
 
 function buildWire(colorHex, points, stepIndex) {
   const pts = plugBreadboard(points)
   const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), false, 'centripetal', 0.5)
   const segs = Math.max(36, Math.round(curve.getLength() * 12))
-  const geo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS, 14, false)
+  const geo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS, 12, false)
   const baseColor = new THREE.Color(colorHex)
-  const material = new THREE.MeshPhysicalMaterial({
+  const grain = grainRough()
+  const material = new THREE.MeshStandardMaterial({
     color: baseColor,
-    roughness: 0.34,
-    metalness: 0.02,
-    clearcoat: 0.38,
-    clearcoatRoughness: 0.26,
+    roughness: 0.74,
+    metalness: 0.0,
+    roughnessMap: grain,
+    bumpMap: grain,
+    bumpScale: 0.0015,
+    envMapIntensity: 0.35,
   })
   const group = new THREE.Group()
   const tube = new THREE.Mesh(geo, material)
@@ -940,15 +941,15 @@ function buildWire(colorHex, points, stepIndex) {
   tube.renderOrder = 1
   group.add(tube)
 
-  // Halo lumineux, visible seulement pour les fils de l'étape en cours.
+  // Halo lumineux discret, visible seulement pour les fils de l'étape en cours.
   const glowMat = new THREE.MeshBasicMaterial({
-    color: baseColor.clone().lerp(new THREE.Color(0xffffff), 0.28),
+    color: baseColor.clone().lerp(new THREE.Color(0xffffff), 0.22),
     transparent: true,
     opacity: 0,
     depthWrite: false,
     toneMapped: false,
   })
-  const glowGeo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS + 0.036, 8, false)
+  const glowGeo = new THREE.TubeGeometry(curve, segs, WIRE_RADIUS + 0.016, 8, false)
   const glow = new THREE.Mesh(glowGeo, glowMat)
   glow.visible = false
   glow.renderOrder = 2
@@ -1209,10 +1210,10 @@ function themeIsDark() {
   return true
 }
 
-const THEME_BG = { light: PAPER, dark: 0x000000 }
+const THEME_BG = { light: PAPER, dark: 0x0c0e12 }
 const THEME_LIGHTS = {
-  light: { hemi: 0.95, key: 1.25, fill: 0.34, rim: 0.0, rimColor: 0xf2f6ff, env: 0.5, exposure: 1.05 },
-  dark: { hemi: 0.62, key: 2.5, fill: 0.65, rim: 2.15, rimColor: 0x60a5fa, env: 1.05, exposure: 1.08 },
+  light: { hemi: 0.95, key: 1.25, fill: 0.34, rim: 0.0, rimColor: 0xf2f6ff, env: 0.5, exposure: 1.0 },
+  dark: { hemi: 0.38, key: 1.25, fill: 0.34, rim: 0.48, rimColor: 0x94a3b8, env: ENV_INTENSITY.guide, exposure: 0.88 },
 }
 
 // Cède le fil principal entre deux étapes de construction : l'interface reste réactive
@@ -1259,11 +1260,12 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
 
   const paintReady = waitForIdlePaint()
 
+  renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.shadowMap.enabled = !software
-  renderer.shadowMap.type = THREE.PCFShadowMap
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap
   renderer.shadowMap.autoUpdate = false
   renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.08
+  renderer.toneMappingExposure = 0.88
   renderer.domElement.setAttribute('aria-hidden', 'true')
 
   renderer.domElement.addEventListener('webglcontextlost', (event) => {
@@ -1280,7 +1282,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   const scene = new THREE.Scene()
   const startDark = themeIsDark()
   scene.background = new THREE.Color(startDark ? THEME_BG.dark : THEME_BG.light)
-  scene.fog = new THREE.Fog(startDark ? THEME_BG.dark : THEME_BG.light, FOG_NEAR, FOG_FAR)
+  scene.fog = null
 
   // Caméra orthographique en vue isométrique : lignes parallèles, proportions constantes.
   let viewW = 0
@@ -1288,7 +1290,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   let orthoHalf = ORTHO_HOME_HALF
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400)
   camera.position.copy(orthoPos(VIEWS.hero.pos, VIEWS.hero.target))
-  postfx = createPostFx({ renderer, scene, camera, bloom: true, bloomStrength: 0.22, bloomThreshold: 0.92, disabled: software })
+  postfx = createPostFx({ renderer, scene, camera, disabled: software })
   const applyOrtho = () => {
     const a = viewW && viewH ? viewW / viewH : ISO_BASE_ASPECT
     const h = orthoHalf * (a >= ISO_BASE_ASPECT ? 1 : ISO_BASE_ASPECT / a)
@@ -1317,10 +1319,10 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   if (cancelled()) return abortPartial()
 
   // Environnement PBR studio (studio.hdr ou repli immédiat RoomEnvironment)
-  env = createStudioEnvironment(renderer, scene, { intensity: 1.05, skip: false })
-  const hemi = new THREE.HemisphereLight(0xdbeafe, 0x0b1224, 0.62)
+  env = createStudioEnvironment(renderer, scene, { intensity: ENV_INTENSITY.guide, skip: false })
+  const hemi = new THREE.HemisphereLight(0xe2e8f0, 0x090b10, 0.38)
   scene.add(hemi)
-  const key = new THREE.DirectionalLight(0xfff4e6, 2.5)
+  const key = new THREE.DirectionalLight(0xfff6eb, 1.25)
   key.position.set(5, 11, 8)
   key.castShadow = !software
   key.shadow.mapSize.set(1024, 1024)
@@ -1334,10 +1336,10 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   key.shadow.normalBias = 0.018
   key.shadow.radius = 5
   scene.add(key)
-  const fill = new THREE.DirectionalLight(0x93c5fd, 0.65)
+  const fill = new THREE.DirectionalLight(0xcbd5e1, 0.34)
   fill.position.set(-8, 6, -7)
   scene.add(fill)
-  const rim = new THREE.DirectionalLight(0x60a5fa, 2.15)
+  const rim = new THREE.DirectionalLight(0x94a3b8, 0.48)
   rim.position.set(-4, 5, -10)
   scene.add(rim)
 
@@ -1345,17 +1347,22 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   await yieldToMain()
   if (cancelled()) return abortPartial()
 
-  // Tapis de travail : version papier claire et version nuit quadrillée, prêtes toutes les deux.
+  // Plan d'établi / tapis antistatique mat recevant les ombres douces.
   const tableTexLight = sharedTex('table', tableTexture)
   const tableTexDark = sharedTex('table-dark', tableTextureDark)
-  // Filtrage anisotrope poussé : la grille reste lisible à angle rasant et en dézoom max.
+  const tableBump = software ? null : sharedTex('table-bump', tableBumpTexture)
   const tableAniso = Math.min(16, caps.maxAniso)
   tableTexLight.anisotropy = tableAniso
   tableTexDark.anisotropy = tableAniso
+  if (tableBump) tableBump.anisotropy = tableAniso
   MAT.table.map = startDark ? tableTexDark : tableTexLight
+  MAT.table.bumpMap = startDark ? tableBump : null
+  MAT.table.bumpScale = 0.014
+  MAT.table.roughnessMap = startDark ? tableBump : null
   MAT.table.color.setHex(0xffffff)
-  MAT.table.roughness = 0.9
-  MAT.table.metalness = 0.02
+  MAT.table.roughness = 0.92
+  MAT.table.metalness = 0.0
+  MAT.table.envMapIntensity = 0.25
   MAT.table.needsUpdate = true
   const tableGeo = new THREE.PlaneGeometry(TABLE_W, TABLE_H)
   // La texture du tapis est calée sur 44 × 30 (repeat 11 × 7,5) : on étire les UV dans la même
@@ -1705,20 +1712,22 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
         o.material = new THREE.MeshPhysicalMaterial({
           name: m.name,
           color: m.color.clone(),
-          roughness: 0.34,
+          roughness: 0.46,
           metalness: 0.04,
-          clearcoat: 0.88,
-          clearcoatRoughness: 0.14,
+          clearcoat: 0.22,
+          clearcoatRoughness: 0.3,
+          envMapIntensity: MODEL_ENV_INTENSITY,
         })
         m.dispose?.()
       } else if (m.name === 'M_PinGold' || m.name === 'M_PinTin' || m.name === 'M_MetalSilver' || m.name === 'M_MetalSteel') {
-        m.metalness = 1.0
-        m.roughness = 0.2
-        if ('envMapIntensity' in m) m.envMapIntensity = 1.35
+        m.metalness = 0.85
+        m.roughness = 0.25
+        if ('envMapIntensity' in m) m.envMapIntensity = 0.72
         m.needsUpdate = true
       } else if (m.name === 'M_HousingBlack' || m.name === 'M_DupontBlack' || m.name === 'M_KnobBlack' || m.name === 'M_DhtBlue' || m.name === 'M_PotBlue') {
-        m.roughness = Math.max(m.roughness ?? 0.65, 0.62)
-        m.metalness = Math.min(m.metalness ?? 0.04, 0.06)
+        m.roughness = Math.max(m.roughness ?? 0.72, 0.7)
+        m.metalness = Math.min(m.metalness ?? 0.02, 0.04)
+        if ('envMapIntensity' in m) m.envMapIntensity = MODEL_ENV_INTENSITY
         m.needsUpdate = true
       }
     })
@@ -1770,22 +1779,24 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     const nextTex = dark ? tableTexDark : tableTexLight
     if (MAT.table.map !== nextTex) {
       MAT.table.map = nextTex
+      MAT.table.bumpMap = dark ? tableBump : null
+      MAT.table.roughnessMap = dark ? tableBump : null
       MAT.table.needsUpdate = true
     }
     // Papier : le tapis garde la teinte crème de sa texture (#f4efe6), identique au fond de scène.
     MAT.table.color.setHex(0xffffff)
-    // Ombres portées douces sur papier (plus marquées dans l'atelier de nuit).
-    key.shadow.intensity = dark ? 0.85 : 0.58
+    // Ombres portées douces sur l'établi.
+    key.shadow.intensity = dark ? 0.72 : 0.58
     key.shadow.radius = dark ? 5 : 7
     renderer.shadowMap.needsUpdate = true
     const tune = THEME_LIGHTS[dark ? 'dark' : 'light']
     hemi.intensity = tune.hemi
-    hemi.color.setHex(dark ? 0xdbeafe : 0xfffaf2)
-    hemi.groundColor.setHex(dark ? 0x0b1224 : 0xd9cdbb)
+    hemi.color.setHex(dark ? 0xe2e8f0 : 0xfffaf2)
+    hemi.groundColor.setHex(dark ? 0x090b10 : 0xd9cdbb)
     key.intensity = tune.key
-    key.color.setHex(dark ? 0xfff4e6 : 0xfff6ea)
+    key.color.setHex(dark ? 0xfff6eb : 0xfff6ea)
     fill.intensity = tune.fill
-    fill.color.setHex(dark ? 0x93c5fd : 0xcfe0ff)
+    fill.color.setHex(dark ? 0xcbd5e1 : 0xcfe0ff)
     rim.intensity = tune.rim
     rim.color.setHex(tune.rimColor)
     env.setIntensity(tune.env)
@@ -1878,16 +1889,16 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     spot.quaternion.copy(camera.quaternion)
   }
 
-  // Tous les fils restent opaques et lisibles ; ceux de l'étape en cours rayonnent légèrement
-  // (éclat + halo discret) pour guider l'œil sans laver leur couleur.
+  // Tous les fils restent mats et lisibles ; ceux de l'étape en cours ont un repère subtil
+  // sans faire briller excessivement la gaine PVC.
   function setWireGlow(w, active, boost = 0) {
     const ud = w.userData
     for (const m of ud.materials) {
       m.emissive.copy(ud.baseColor)
-      m.emissiveIntensity = active ? 0.2 + boost : 0
+      m.emissiveIntensity = active ? 0.06 + boost * 0.32 : 0
     }
     ud.glow.visible = active
-    ud.glowMat.opacity = active ? 0.15 + boost : 0
+    ud.glowMat.opacity = active ? 0.07 + boost * 0.32 : 0
   }
 
   function resetWireAnimState(w) {

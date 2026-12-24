@@ -683,11 +683,20 @@
 }
 
 .wiring__arrow {
-  width: 13px;
-  height: 13px;
-  margin-top: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
   color: var(--ink-muted);
-  flex: 0 0 auto;
+  flex: none;
+}
+
+.wiring__arrow svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
 }
 
 .wire {

@@ -255,8 +255,8 @@ function makeBlock(color = 0xc9915a, w = 0.78, h = 0.62, d = 0.56) {
 // Assez large et haut pour que ses bords sortent du cadre de la vue d'ensemble.
 function makeStationWall() {
   const g = new THREE.Group()
-  g.add(boxMesh(26, 9, 0.16, actorMat(0xe9dfcd), 1.0, 4.5, 0))
-  g.add(boxMesh(26, 0.36, 0.24, actorMat(0xd4c5ad), 1.0, 0.18, 0.12))
+  g.add(boxMesh(26, 9, 0.16, actorMat(0x14171e), 1.0, 4.5, 0))
+  g.add(boxMesh(26, 0.36, 0.24, actorMat(0x1f232c), 1.0, 0.18, 0.12))
   return finishActor(g)
 }
 

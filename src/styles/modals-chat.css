@@ -5,17 +5,28 @@
 dialog.share-modal,
 dialog.written-guide,
 dialog.viz-modal {
+  position: fixed;
+  z-index: 220;
+  margin: auto;
   padding: 0;
   border: 0;
   background: transparent;
   color: var(--ink);
-  max-width: min(1060px, 94vw);
-  max-height: 90svh;
+  width: min(1040px, calc(100vw - 24px));
+  max-width: min(1040px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
   overflow: visible;
 }
 
+dialog.viz-modal {
+  height: min(760px, calc(100vh - 24px));
+  height: min(760px, calc(100dvh - 24px));
+  overflow: hidden;
+}
+
 dialog::backdrop {
-  background: rgba(0, 0, 0, 0.8);
+  background: rgba(0, 0, 0, 0.82);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
 }
@@ -24,7 +35,8 @@ dialog::backdrop {
 .wg-card,
 .viz-card {
   width: 100%;
-  max-height: 88svh;
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
   overflow-y: auto;
   padding: var(--space-5);
   border-radius: var(--radius-xl);
@@ -36,13 +48,79 @@ dialog::backdrop {
   gap: var(--space-4);
 }
 
+.viz-card {
+  height: 100%;
+  max-height: 100%;
+  overflow: hidden;
+  padding: 14px 18px;
+  gap: 10px;
+}
+
 .share-modal__head,
 .wg-head,
 .viz-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--space-4);
+  gap: var(--space-3);
+  flex: 0 0 auto;
+}
+
+.viz-head {
+  align-items: center;
+  gap: 12px;
+}
+
+.viz-head__text {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.viz-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-xs);
+  color: var(--cyan);
+  font-weight: 500;
+}
+
+.viz-head__text h2 {
+  font-size: clamp(1.05rem, 1.8vw, 1.35rem);
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.viz-head__side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+}
+
+.viz-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.viz-meta__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  font-size: var(--text-xs);
+  color: var(--ink-secondary);
+  white-space: nowrap;
 }
 
 .share-modal__close {
@@ -55,12 +133,14 @@ dialog::backdrop {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex: 0 0 auto;
+  flex: none;
+  align-self: flex-start;
 }
 
 .share-modal__close svg {
   width: 16px;
   height: 16px;
+  flex: none;
 }
 
 .share-modal__close:hover {
@@ -378,14 +458,22 @@ dialog::backdrop {
 }
 
 /* Modale Visionneuse 3D d'un montage */
+.viz-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .viz-viewport {
   position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
   width: 100%;
-  aspect-ratio: 16 / 10;
-  min-height: 360px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border);
-  background: #000000;
+  background: #0c0e12;
   overflow: hidden;
 }
 
@@ -411,8 +499,8 @@ dialog::backdrop {
 }
 
 .viz-badge {
-  top: 12px;
-  left: 12px;
+  top: 10px;
+  left: 10px;
 }
 
 .viz-badge__led {
@@ -423,13 +511,14 @@ dialog::backdrop {
 }
 
 .viz-hint {
-  bottom: 12px;
-  left: 12px;
+  bottom: 10px;
+  left: 10px;
 }
 
 .viz-hint svg {
-  width: 13px;
-  height: 13px;
+  width: 16px;
+  height: 16px;
+  flex: none;
 }
 
 .viz-loader,
@@ -447,8 +536,16 @@ dialog::backdrop {
   color: var(--ink-muted);
 }
 
+.viz-fallback img {
+  max-width: 100%;
+  max-height: 60%;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+}
+
 .viz-tools {
-  margin-top: 10px;
+  margin-top: 0;
+  flex: 0 0 auto;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -459,7 +556,7 @@ dialog::backdrop {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 34px;
+  height: 32px;
   padding: 0 12px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border);
@@ -468,9 +565,16 @@ dialog::backdrop {
   font-size: var(--text-xs);
 }
 
+.viz-chip--icon {
+  width: 32px;
+  padding: 0;
+  justify-content: center;
+}
+
 .viz-chip svg {
-  width: 13px;
-  height: 13px;
+  width: 16px;
+  height: 16px;
+  flex: none;
 }
 
 .viz-chip.is-active {
@@ -480,11 +584,12 @@ dialog::backdrop {
 }
 
 .viz-foot {
+  flex: 0 0 auto;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
+  gap: 10px;
 }
 
 .viz-foot__note {
@@ -496,13 +601,32 @@ dialog::backdrop {
 }
 
 .viz-foot__note svg {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
+  flex: none;
 }
 
 .viz-foot__actions {
   display: flex;
+  align-items: center;
   gap: 8px;
+  margin-left: auto;
+}
+
+.wg-code__note,
+.wg-fact__note,
+.wg-side__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wg-code__note svg,
+.wg-fact__note svg,
+.wg-side__title svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
 }
 
 /* ---------- Assistant d'aide local ---------- */
@@ -542,6 +666,7 @@ dialog::backdrop {
 .chat-launcher__icon svg {
   width: 16px;
   height: 16px;
+  flex: none;
 }
 
 .chat-panel {
@@ -584,6 +709,7 @@ dialog::backdrop {
 .chat-panel__avatar svg {
   width: 16px;
   height: 16px;
+  flex: none;
 }
 
 .chat-panel__title {
@@ -621,8 +747,9 @@ dialog::backdrop {
 }
 
 .chat-panel__close svg {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
+  flex: none;
 }
 
 .chat-panel__log {
@@ -716,9 +843,42 @@ dialog::backdrop {
 .chat-send svg {
   width: 16px;
   height: 16px;
+  flex: none;
 }
 
 @media (max-width: 767px) {
+  dialog.share-modal,
+  dialog.written-guide,
+  dialog.viz-modal {
+    width: calc(100vw - 16px);
+    max-width: calc(100vw - 16px);
+    max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
+  }
+  dialog.viz-modal {
+    height: calc(100vh - 16px);
+    height: calc(100dvh - 16px);
+  }
+  .viz-card {
+    padding: 12px;
+    gap: 8px;
+  }
+  .viz-head {
+    align-items: flex-start;
+  }
+  .viz-meta {
+    display: none;
+  }
+  .viz-hint {
+    display: none;
+  }
+  .viz-foot__note {
+    display: none;
+  }
+  .viz-foot__actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
   .share-modal__body,
   .wg-overview,
   .wg-overview-grid,

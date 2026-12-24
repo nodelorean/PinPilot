@@ -297,6 +297,12 @@
   animation: pp-cue-bob 1.8s var(--ease) infinite;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .hero-cue__chevron {
+    animation: none;
+  }
+}
+
 @keyframes pp-cue-bob {
   0%,
   100% {

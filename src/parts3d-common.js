@@ -328,19 +328,19 @@ export function pcbTex({
 
 /* ---------- Matériaux ---------- */
 
-export function metal(color, rough = 0.22) {
+export function metal(color, rough = 0.25) {
   return new THREE.MeshStandardMaterial({
     color,
-    metalness: 1.0,
+    metalness: 0.85,
     roughness: rough,
     roughnessMap: brushedRough(),
     bumpMap: brushedRough(),
     bumpScale: 0.0015,
-    envMapIntensity: 1.35,
+    envMapIntensity: 0.72,
   })
 }
 
-export function plastic(color, { rough = 0.68, clear = 0.08, clearRough = 0.42, ...opts } = {}) {
+export function plastic(color, { rough = 0.72, clear = 0.04, clearRough = 0.48, ...opts } = {}) {
   return new THREE.MeshPhysicalMaterial({
     color,
     roughness: rough,
@@ -348,68 +348,70 @@ export function plastic(color, { rough = 0.68, clear = 0.08, clearRough = 0.42, 
     clearcoat: clear,
     clearcoatRoughness: clearRough,
     roughnessMap: grainRough(),
+    envMapIntensity: 0.45,
     ...opts,
   })
 }
 
 export function gloss(color, opts = {}) {
-  return plastic(color, { rough: 0.14, clear: 1, clearRough: 0.06, ...opts })
+  return plastic(color, { rough: 0.22, clear: 0.55, clearRough: 0.14, ...opts })
 }
 
 export function rubber(color, opts = {}) {
-  return new THREE.MeshStandardMaterial({ color, roughness: 0.88, metalness: 0, roughnessMap: grainRough(), ...opts })
+  return new THREE.MeshStandardMaterial({ color, roughness: 0.88, metalness: 0, roughnessMap: grainRough(), envMapIntensity: 0.3, ...opts })
 }
 
 export function ceramicMat(color, opts = {}) {
-  return new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0, roughnessMap: speckleRough(), ...opts })
+  return new THREE.MeshStandardMaterial({ color, roughness: 0.62, metalness: 0, roughnessMap: speckleRough(), envMapIntensity: 0.4, ...opts })
 }
 
 export function pcbMat(color) {
   return new THREE.MeshPhysicalMaterial({
     color,
-    roughness: 0.36,
-    metalness: 0.04,
-    clearcoat: 0.88,
-    clearcoatRoughness: 0.14,
+    roughness: 0.46,
+    metalness: 0.02,
+    clearcoat: 0.22,
+    clearcoatRoughness: 0.34,
     roughnessMap: grainRough(),
+    envMapIntensity: 0.5,
   })
 }
 
 export function epoxy(color, opts = {}) {
   return new THREE.MeshPhysicalMaterial({
     color,
-    roughness: 0.1,
+    roughness: 0.16,
     metalness: 0,
-    clearcoat: 1,
-    clearcoatRoughness: 0.04,
+    clearcoat: 0.75,
+    clearcoatRoughness: 0.08,
     transparent: true,
     opacity: 0.88,
     emissive: color,
-    emissiveIntensity: 0.22,
+    emissiveIntensity: 0.18,
     ...opts,
   })
 }
 
 export const M = {
-  gold: metal(0xe6be5c, 0.2),
-  tin: metal(0xd4d9df, 0.22),
-  silver: metal(0xe2e8f0, 0.18),
-  steel: metal(0xcbd5e1, 0.24),
-  copper: metal(0xc88f54, 0.22),
-  solder: metal(0xeaf0f6, 0.14),
-  dark: plastic(0x161920, { rough: 0.68, clear: 0.06 }),
-  black: plastic(0x111318, { rough: 0.7, clear: 0.06 }),
-  charcoal: plastic(0x1f242e, { rough: 0.72, clear: 0.06 }),
+  gold: metal(0xe4bc5a, 0.25),
+  tin: metal(0xd4dae2, 0.25),
+  silver: metal(0xdce2ea, 0.24),
+  steel: metal(0xc8d0da, 0.26),
+  copper: metal(0xc68c52, 0.25),
+  solder: metal(0xe2e8f0, 0.22),
+  dark: plastic(0x161920, { rough: 0.74, clear: 0.03 }),
+  black: plastic(0x12141a, { rough: 0.78, clear: 0.02 }),
+  charcoal: plastic(0x1f242e, { rough: 0.76, clear: 0.03 }),
   pcbBlue: pcbMat(0x154a96),
   pcbDark: pcbMat(0x0f2447),
   pcbGreen: pcbMat(0x146c43),
-  blue: plastic(0x2563eb, { rough: 0.62, clear: 0.1 }),
-  relayBlue: plastic(0x1d4ed8, { rough: 0.52, clear: 0.14 }),
-  red: plastic(0xdc2626, { rough: 0.55, clear: 0.12 }),
-  orange: plastic(0xea580c, { rough: 0.55, clear: 0.12 }),
-  white: plastic(0xf1f5f9, { rough: 0.66, clear: 0.08 }),
-  cream: plastic(0xe2e8f0, { rough: 0.68, clear: 0.06 }),
-  ceramic: ceramicMat(0xe9e2d0),
+  blue: plastic(0x2359c8, { rough: 0.68, clear: 0.05 }),
+  relayBlue: plastic(0x1d4ed8, { rough: 0.58, clear: 0.08 }),
+  red: plastic(0xc92a2a, { rough: 0.68, clear: 0.05 }),
+  orange: plastic(0xd95914, { rough: 0.68, clear: 0.05 }),
+  white: plastic(0xe5eaf0, { rough: 0.74, clear: 0.03 }),
+  cream: plastic(0xdad4c6, { rough: 0.76, clear: 0.02 }),
+  ceramic: ceramicMat(0xe5decb),
   rubber: rubber(0x14171d),
 }
 // Matériaux du kit partagés par toutes les pièces : jamais libérés par une scène.

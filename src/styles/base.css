@@ -116,6 +116,15 @@ svg {
   display: block;
 }
 
+/* Icônes d'interface : toujours 16px, alignées avec le texte, jamais étirées */
+svg.ui-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  display: inline-block;
+  vertical-align: middle;
+}
+
 [hidden] {
   display: none !important;
 }
