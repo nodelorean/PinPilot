@@ -777,6 +777,7 @@ export function viewportTemplate(guide) {
           <div class="hud-group">
             <span class="hud-label">Affichage</span>
             <div class="hud-row">
+              <button class="hud-chip" type="button" data-action="toggle-focus" aria-pressed="false" title="Atténuer les fils des étapes précédentes pour isoler le branchement en cours">Focus</button>
               <button class="hud-chip" type="button" data-action="toggle-wireframe" title="Afficher le maillage des pièces">Filaire</button>
               <button class="hud-chip is-active" type="button" data-action="toggle-callouts" title="Afficher ou masquer les étiquettes du montage">Légendes</button>
               <button class="hud-chip is-active" type="button" data-action="toggle-sound" aria-pressed="true" title="Activer ou couper les sons discrets de montage">Son</button>

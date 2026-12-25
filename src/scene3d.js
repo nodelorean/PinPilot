@@ -2400,6 +2400,31 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     }, DEMO_FRAME_MS)
   }
 
+  let focusMode = false
+  function applyWireFocus() {
+    const hasStepWires = wires.some((w) => w.userData.step === currentStep)
+    const active = focusMode && !showAll && hasStepWires
+    for (const w of wires) {
+      const s = w.userData.step
+      const dimmed = active && s < currentStep
+      const ud = w.userData
+      for (const m of ud.materials) {
+        if (m.transparent !== dimmed) {
+          m.transparent = dimmed
+          m.needsUpdate = true
+        }
+        m.opacity = dimmed ? 0.18 : 1
+        m.depthWrite = !dimmed
+      }
+      if (s < currentStep) {
+        if (ud.startParts) for (const p of ud.startParts) p.visible = !dimmed
+        if (ud.endParts) for (const p of ud.endParts) p.visible = !dimmed
+      } else if (s === currentStep && !showAll && !wiring && !wireIn) {
+        setWireGlow(w, true, active ? 0.34 : 0)
+      }
+    }
+  }
+
   let stepInit = false
   function setStep(index) {
     const next = Math.max(0, Math.min(steps.length - 1, index))
@@ -2416,6 +2441,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
       // Aperçu 3D (montage fini) : tous les fils sont opaques, sans halo d'étape.
       setWireGlow(w, !showAll && s === currentStep)
     }
+    applyWireFocus()
     const stepId = steps[currentStep] ? steps[currentStep].id : ''
     for (const c of callouts) c.el.classList.toggle('is-visible', calloutsVisible && c.step === stepId)
     setInstalled(currentStep, forward ? prev : -1)
@@ -2626,6 +2652,13 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     // Même zoom fluide que la molette : on empile une distance cible au lieu de sauter.
     orbitZoom.zoomBy(delta)
   }
+  function toggleFocus() {
+    focusMode = !focusMode
+    applyWireFocus()
+    dirty = true
+    schedule()
+    return focusMode
+  }
   function toggleWireframe() {
     wireframe = !wireframe
     scene.traverse((obj) => {
@@ -2683,5 +2716,5 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   if (!software) renderer.shadowMap.needsUpdate = true
   schedule()
 
-  return { setStep, setCamera, resetCamera, setAutoRotate, zoomBy, playWiring, canPlayWiring, getPlayLabel, toggleWireframe, toggleCallouts, resize, dispose, lowPower: software }
+  return { setStep, setCamera, resetCamera, setAutoRotate, zoomBy, playWiring, canPlayWiring, getPlayLabel, toggleFocus, toggleWireframe, toggleCallouts, resize, dispose, lowPower: software }
 }

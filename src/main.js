@@ -1692,6 +1692,11 @@ document.addEventListener('click', (event) => {
       else if (target === 'montages') switchTab('montages')
     } else if (action === 'cam') {
       setCameraMode(actionEl.dataset.cam)
+    } else if (action === 'toggle-focus') {
+      const on = scene && scene.toggleFocus ? scene.toggleFocus() : false
+      actionEl.classList.toggle('is-active', Boolean(on))
+      actionEl.setAttribute('aria-pressed', String(Boolean(on)))
+      showToast(on ? 'Mode Focus étape activé' : 'Tous les fils affichés', 'sage')
     } else if (action === 'toggle-wireframe') {
       const on = scene && scene.toggleWireframe ? scene.toggleWireframe() : false
       actionEl.classList.toggle('is-active', Boolean(on))

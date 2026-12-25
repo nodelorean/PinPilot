@@ -44,12 +44,20 @@ servo_shell = _body_lower
 label_plate = box(11.2, 0.25, 8.6, at=(0.0, -6.28, 9.2)) | bevel("all", 0.08, 1)
   | mat("M_LabelDark", color=(0.07, 0.12, 0.22), metallic=0.1, roughness=0.45)
 
-label_text = text3d("SG90", height=2.6, depth=0.28)
-  | rot(90, 0, 0)
-  | align("x", "center", 0.0)
-  | align("z", "center", 9.6)
-  | move(0.0, -6.42, 0.0)
-  | mat("M_HornWhite", color=(0.94, 0.96, 0.99), metallic=0.05, roughness=0.3)
+label_text = (
+  text3d("SG90", height=2.5, depth=0.26)
+    | rot(90, 0, 0)
+    | align("x", "center", 0.0)
+    | align("z", "center", 10.6)
+    | move(0.0, -6.42, 0.0)
+  | add(
+      text3d("9g", height=1.7, depth=0.22)
+        | rot(90, 0, 0)
+        | align("x", "center", 0.0)
+        | align("z", "center", 7.3)
+        | move(0.0, -6.42, 0.0)
+    )
+) | mat("M_HornWhite", color=(0.94, 0.96, 0.99), metallic=0.05, roughness=0.3)
 
 # 3. Œillets laiton sur les oreilles de fixation
 eyelet_l = pipe(1.85, 1.12, 2.45, at=(-10.6, 0.0, 21.3)) | bevel("all", 0.14, 2)
@@ -58,7 +66,7 @@ eyelet_l = pipe(1.85, 1.12, 2.45, at=(-10.6, 0.0, 21.3)) | bevel("all", 0.14, 2)
 eyelet_r = pipe(1.85, 1.12, 2.45, at=(10.6, 0.0, 21.3)) | bevel("all", 0.14, 2)
   | mat("M_PinGold", color=(0.86, 0.70, 0.32), metallic=1.0, roughness=0.22)
 
-# 4. Vis cruciformes (2 vis d'oreilles + vis centrale du palonnier + 4 têtes de vis sur le dessus)
+# 4. Vis cruciformes (2 vis d'oreilles + vis centrale du palonnier + 2 micro-vis de capot réducteur)
 def phillips_screw(sx, sy, sz, r=1.45, h=0.85) = (
   (cyl(r, h, segs=24, at=(sx, sy, sz)) | bevel("top_rim", 0.18, 2))
   | cut(box(r * 1.25, 0.38, 0.45, at=(sx, sy, sz + h * 0.42)))
@@ -72,6 +80,10 @@ screw_ear_r = phillips_screw(10.6, 0.0, 22.95, 1.45, 0.85)
   | mat("M_MetalSilver", color=(0.84, 0.87, 0.91), metallic=1.0, roughness=0.16)
 
 screw_horn = phillips_screw(-1.4, 0.0, 33.45, 1.28, 0.85)
+  | mat("M_MetalSilver", color=(0.84, 0.87, 0.91), metallic=1.0, roughness=0.16)
+
+screw_cap = phillips_screw(6.1, -4.9, 26.85, 0.85, 0.50)
+  | add(phillips_screw(6.1, 4.9, 26.85, 0.85, 0.50))
   | mat("M_MetalSilver", color=(0.84, 0.87, 0.91), metallic=1.0, roughness=0.16)
 
 # 5. Arbre de sortie cannelé (engrenage 21 dents) + palonnier blanc en croix chanfreiné à 8 trous

@@ -35,10 +35,14 @@ gimbal_metal = _gimbal_shell
 gimbal_inner = sphere(5.2, segs=28) | move(0.0, 2.0, 11.2)
   | mat("M_RubberDark", color=(0.12, 0.13, 0.16), metallic=0.02, roughness=0.58)
 
-# 2 potentiomètres latéraux verts caractéristiques du KY-023 (axes X et Y)
+# 2 potentiomètres latéraux verts caractéristiques du KY-023 (axes X et Y) + disques curseurs blancs
 trimpots = (box(2.4, 9.6, 9.6, z0=2.2) | move(9.1, 2.0, 0.0) | bevel("all", 0.22, 2))
   | add(box(9.6, 2.4, 9.6, z0=2.2) | move(0.0, 11.1, 0.0) | bevel("all", 0.22, 2))
   | mat("M_PotGreen", color=(0.15, 0.56, 0.34), metallic=0.04, roughness=0.38)
+
+trimpot_wipers = cyl(2.6, 0.55, segs=22, axis="x", at=(10.35, 2.0, 7.0))
+  | add(cyl(2.6, 0.55, segs=22, axis="y", at=(0.0, 12.35, 7.0)))
+  | mat("M_SilkWhite", color=(0.88, 0.90, 0.94), metallic=0.04, roughness=0.36)
 
 # Micro-switch latéral (clic SW) + bouton bleu/noir sur le côté gauche du cardan
 sw_body = (box(2.6, 6.2, 6.2, z0=2.2) | move(-9.2, 2.0, 0.0) | bevel("all", 0.18, 2))
@@ -47,17 +51,33 @@ sw_body = (box(2.6, 6.2, 6.2, z0=2.2) | move(-9.2, 2.0, 0.0) | bevel("all", 0.18
 sw_button = cyl(1.2, 1.4, segs=18, axis="x", at=(-10.6, 2.0, 5.3))
   | mat("M_SilkWhite", color=(0.88, 0.90, 0.94), metallic=0.04, roughness=0.35)
 
-# 3. Stick articulé (tige + chapeau ergonomique noir concave avec anneau texturé) — animé autour de (0, 2.0, 11.2)
+# 3. Stick articulé (tige + chapeau ergonomique noir concave avec 4 picots antidérapants) — animé autour de (0, 2.0, 11.2)
 _cap_dome = cyl(9.4, 4.6, segs=36, at=(0.0, 2.0, 21.8)) | bevel("all", 1.2, 3)
 _cap_skirt = frustum(7.2, 5.2, 4.2, segs=32, at=(0.0, 2.0, 17.8))
 _cap_concave = sphere(13.5, segs=32) | move(0.0, 2.0, 35.4)
 _cap_stem = cyl(2.6, 8.2, segs=24, at=(0.0, 2.0, 14.8))
+_cap_nubs = [
+  sphere(0.65, segs=12) | move( 6.8, 2.0, 23.6),
+  sphere(0.65, segs=12) | move(-6.8, 2.0, 23.6),
+  sphere(0.65, segs=12) | move( 0.0, 8.8, 23.6),
+  sphere(0.65, segs=12) | move( 0.0, -4.8, 23.6),
+]
 
 stick_cap = _cap_stem
   | add(_cap_skirt)
   | add(_cap_dome)
   | cut(_cap_concave)
+  | add(_cap_nubs)
   | mat("M_RubberBlack", color=(0.09, 0.10, 0.12), metallic=0.02, roughness=0.62)
+
+# Sérigraphies blanches sur le PCB noir (GND / 5V / VRX / VRY / SW)
+pcb_silkscreen = (
+  text3d("GND", height=1.1, depth=0.12) | align("x", "center", -7.5)  | align("y", "center", -8.3) | move(0.0, 0.0, 1.84)
+  | add(text3d("5V",  height=1.1, depth=0.12) | align("x", "center", -3.75) | align("y", "center", -8.3) | move(0.0, 0.0, 1.84))
+  | add(text3d("VRX", height=1.0, depth=0.12) | align("x", "center",  0.0)  | align("y", "center", -8.3) | move(0.0, 0.0, 1.84))
+  | add(text3d("VRY", height=1.0, depth=0.12) | align("x", "center",  3.75) | align("y", "center", -8.3) | move(0.0, 0.0, 1.84))
+  | add(text3d("SW",  height=1.1, depth=0.12) | align("x", "center",  7.5)  | align("y", "center", -8.3) | move(0.0, 0.0, 1.84))
+) | mat("M_SilkWhite", color=(0.88, 0.91, 0.96), metallic=0.08, roughness=0.36)
 
 # 4. Barrette 5 broches (GND / +5V / VRx / VRy / SW) à y = -11.25 mm (+0.45 u), z_top = 8.5 mm (0.34 u)
 header_shroud = (box(18.6, 2.6, 2.5, z0=1.85) | move(0.0, -11.25, 0.0) | bevel("all", 0.18, 2))

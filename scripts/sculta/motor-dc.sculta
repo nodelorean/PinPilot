@@ -26,7 +26,17 @@ motor_can = _can_cyl
   | cut(_vents)
   | mat("M_MetalBrushed", color=(0.78, 0.81, 0.85), metallic=0.96, roughness=0.24)
 
-# 2. Flasque arrière en nylon blanc/gris clair + 2 cosses laiton
+# Marquage gravé FA-130 / 3-6V sur le méplat supérieur du boîtier acier
+motor_stamp = (
+  text3d("FA-130", height=1.9, depth=0.14) | align("x", "center", 0.0) | align("y", "center", -5.0) | move(0.0, 0.0, 15.38)
+  | add(text3d("3-6V", height=1.5, depth=0.14) | align("x", "center", 0.0) | align("y", "center", 9.8) | move(0.0, 0.0, 15.38))
+) | mat("M_StampDark", color=(0.16, 0.18, 0.22), metallic=0.5, roughness=0.42)
+
+# Bague palier bronze autour de l'arbre à l'avant du boîtier
+motor_bushing = pipe(2.2, 1.15, 1.0, axis="y", at=(0.0, -10.0, 8.5))
+  | mat("M_PinGold", color=(0.84, 0.66, 0.28), metallic=1.0, roughness=0.26)
+
+# 2. Flasque arrière en nylon blanc/gris clair + 2 cosses laiton + repères + / -
 _endbell = (cyl(7.9, 3.8, segs=36, axis="y", at=(0.0, 14.5, 8.5)) | bevel("all", 0.4, 2))
   | cut(box(20.0, 6.0, 4.0, at=(0.0, 14.5, 17.3)))
   | cut(box(20.0, 6.0, 4.0, at=(0.0, 14.5, -0.3)))
@@ -37,6 +47,11 @@ motor_endbell = _endbell
 motor_lugs = (box(1.2, 3.2, 2.6, at=( 4.4, 17.0, 8.5)) | bevel("all", 0.12, 1))
   | add(box(1.2, 3.2, 2.6, at=(-4.4, 17.0, 8.5)) | bevel("all", 0.12, 1))
   | mat("M_PinGold", color=(0.86, 0.70, 0.32), metallic=1.0, roughness=0.22)
+
+# Points de soudure étain sur les 2 cosses
+motor_solder = (sphere(1.05, segs=16) | move( 4.4, 17.4, 8.5))
+  | add(sphere(1.05, segs=16) | move(-4.4, 17.4, 8.5))
+  | mat("M_MetalChrome", color=(0.86, 0.89, 0.93), metallic=1.0, roughness=0.16)
 
 # 3. Arbre moteur acier (vers -Y = +Z Three.js)
 motor_shaft = cyl(1.05, 8.5, segs=20, axis="y", at=(0.0, -12.5, 8.5))

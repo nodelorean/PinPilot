@@ -19,9 +19,30 @@ const CHEVRON_SVG =
   '<svg class="hero-cue__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>'
 
 const CHAPTERS = [
-  { kicker: '01 · Composants', title: 'Chaque pièce trouve sa place.', start: 0.04, peak: 0.16, end: 0.34 },
-  { kicker: '02 · Assemblage', title: 'La coque se referme sur le circuit.', start: 0.32, peak: 0.48, end: 0.64 },
-  { kicker: '03 · Mise sous tension', title: 'Prêt à prendre vie.', start: 0.6, peak: 0.72, end: 0.8 },
+  {
+    kicker: '01 · Tes pièces',
+    title: 'Chaque composant trouve sa place.',
+    sub: 'Breadboard, Arduino, capteurs et fils Dupont : tout est repéré.',
+    start: 0.02,
+    peak: 0.14,
+    end: 0.33,
+  },
+  {
+    kicker: '02 · Assemblage guidé 3D',
+    title: 'La coque se referme sur le circuit.',
+    sub: 'Pose guidée verticale et câblage broche à broche sans collision.',
+    start: 0.31,
+    peak: 0.46,
+    end: 0.64,
+  },
+  {
+    kicker: '03 · Mise sous tension',
+    title: 'Prêt à prendre vie.',
+    sub: 'Alimentation USB 5 V, code Arduino commenté et test en direct.',
+    start: 0.59,
+    peak: 0.69,
+    end: 0.79,
+  },
 ]
 
 function buildMarkup({ skipIntro }) {
@@ -29,14 +50,17 @@ function buildMarkup({ skipIntro }) {
   const chaptersHtml = CHAPTERS.map(
     (c, i) => `
       <div class="hero-chapter" data-chapter="${i}">
-        <p class="hero-chapter__kicker">${c.kicker}</p>
+        <span class="hero-chapter__kicker">${c.kicker}</span>
         <p class="hero-chapter__title">${c.title}</p>
+        <p class="hero-chapter__sub">${c.sub}</p>
       </div>`,
   ).join('')
+  const dotsHtml = CHAPTERS.map((_, i) => `<span class="hero-rail__dot" data-chapter-dot="${i}"></span>`).join('')
 
   return `
     <div class="hero-scrolly__sticky" id="hero-scrolly-sticky">
-      <div class="hero-scrolly__glow" id="hero-glow" aria-hidden="true"></div>
+      <div class="hero-scrolly__glow hero-scrolly__glow--cyan" id="hero-glow-cyan" aria-hidden="true"></div>
+      <div class="hero-scrolly__glow hero-scrolly__glow--violet" id="hero-glow-violet" aria-hidden="true"></div>
 
       ${
         skipIntro
@@ -89,8 +113,11 @@ function buildMarkup({ skipIntro }) {
         <span>Défiler</span>
         ${CHEVRON_SVG}
       </div>
-      <div class="hero-rail" aria-hidden="true">
-        <div class="hero-rail__fill" id="hero-rail-fill"></div>
+      <div class="hero-rail-wrap" aria-hidden="true">
+        <div class="hero-rail__dots">${dotsHtml}</div>
+        <div class="hero-rail">
+          <div class="hero-rail__fill" id="hero-rail-fill"></div>
+        </div>
       </div>
     </div>
   `
@@ -151,7 +178,8 @@ function initHeroVideo(rootEl) {
   const video = document.getElementById('hero-video')
   const stage = document.getElementById('hero-video-stage')
   const finale = document.getElementById('hero-finale')
-  const glow = document.getElementById('hero-glow')
+  const glowCyan = document.getElementById('hero-glow-cyan')
+  const glowViolet = document.getElementById('hero-glow-violet')
 
   if (video) {
     video.controls = false
@@ -166,6 +194,7 @@ function initHeroVideo(rootEl) {
   const cue = document.getElementById('hero-cue')
   const railFill = document.getElementById('hero-rail-fill')
   const chapterEls = [...rootEl.querySelectorAll('[data-chapter]')]
+  const chapterDots = [...rootEl.querySelectorAll('[data-chapter-dot]')]
 
   // 0. Intro < 800 ms (uniquement hors prefers-reduced-motion), skippable au clic ou au scroll
   const dismissSplash = () => {
@@ -299,7 +328,7 @@ function initHeroVideo(rootEl) {
       flushSeek()
     }
 
-    // 2. Courts titres HTML pendant la séquence
+    // 2. Courts titres HTML + pastilles de chapitres pendant la séquence
     for (let i = 0; i < CHAPTERS.length; i++) {
       const ch = CHAPTERS[i]
       const el = chapterEls[i]
@@ -309,6 +338,8 @@ function initHeroVideo(rootEl) {
       const alpha = fadeIn * fadeOut
       el.style.opacity = alpha.toFixed(3)
       el.style.transform = `translate3d(0, ${((1 - fadeIn) * 14 - (1 - fadeOut) * 10).toFixed(1)}px, 0)`
+      const dot = chapterDots[i]
+      if (dot) dot.classList.toggle('is-active', alpha > 0.35)
     }
 
     // 3. Fin de séquence : transition floutée douce sur la vidéo + arrivée du slogan hors du flou
@@ -344,7 +375,18 @@ function initHeroVideo(rootEl) {
       finale.setAttribute('aria-hidden', interactive ? 'false' : 'true')
     }
 
-    if (glow) glow.style.opacity = (0.35 + finaleT * 0.6).toFixed(3)
+    // Halos cyan & violet synchronisés à l'allumage des yeux du robot (progress 0.56 → 0.92)
+    const eyeIgnition = smoothstep(0.56, 0.88, p)
+    const haloShiftX = mobile ? 0 : finaleT * 18
+    const haloScale = 0.88 + eyeIgnition * 0.22
+    if (glowCyan) {
+      glowCyan.style.opacity = (0.08 + eyeIgnition * 0.84).toFixed(3)
+      glowCyan.style.transform = `translate3d(${haloShiftX.toFixed(2)}vw, 0, 0) scale(${haloScale.toFixed(3)})`
+    }
+    if (glowViolet) {
+      glowViolet.style.opacity = (0.06 + smoothstep(0.62, 0.92, p) * 0.86).toFixed(3)
+      glowViolet.style.transform = `translate3d(${haloShiftX.toFixed(2)}vw, 0, 0) scale(${haloScale.toFixed(3)})`
+    }
     if (cue) cue.style.opacity = (1 - smoothstep(0.01, 0.08, p)).toFixed(3)
     if (skipBtn) skipBtn.style.opacity = (1 - smoothstep(0.8, 0.93, p)).toFixed(3)
     if (railFill) railFill.style.transform = `scaleY(${p.toFixed(4)})`

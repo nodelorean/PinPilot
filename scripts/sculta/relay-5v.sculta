@@ -130,6 +130,28 @@ status_led_base = box(2.6, 1.4, 0.45, z0=1.95) | move(9.2, 7.6, 0.0)
 status_led = (box(1.5, 1.15, 0.75, z0=2.35) | move(9.2, 7.6, 0.0) | bevel("all", 0.20, 2))
   | mat("M_LedGreen", color=(0.20, 0.88, 0.42), metallic=0.02, roughness=0.16)
 
+# Optocoupleur SMD 4 broches (U1, type PC817) entre la barrette et la diode
+u1_body = (box(4.2, 3.6, 1.85, z0=2.05) | move(-5.2, -11.5, 0.0) | bevel("all", 0.14, 2))
+  | cut(cyl(0.45, 0.35, segs=16, at=(-6.4, -10.4, 3.85)))
+  | mat("M_DiodeBlack", color=(0.07, 0.08, 0.10), metallic=0.05, roughness=0.34)
+
+u1_leads = (box(0.65, 1.1, 0.42, z0=1.95) | move(-6.2, -9.4, 0.0))
+  | add(box(0.65, 1.1, 0.42, z0=1.95) | move(-4.2, -9.4, 0.0))
+  | add(box(0.65, 1.1, 0.42, z0=1.95) | move(-6.2, -13.6, 0.0))
+  | add(box(0.65, 1.1, 0.42, z0=1.95) | move(-4.2, -13.6, 0.0))
+  | mat("M_MetalSilver", color=(0.84, 0.87, 0.91), metallic=1.0, roughness=0.18)
+
+# Sérigraphies blanches sur le PCB noir (VCC / GND / IN, NO / COM / NC, ON)
+pcb_silkscreen = (
+  text3d("VCC", height=1.25, depth=0.12) | align("x", "center", -18.0) | align("y", "center", -8.5) | move(0.0, 0.0, 1.94)
+  | add(text3d("GND", height=1.25, depth=0.12) | align("x", "center", -14.0) | align("y", "center", -8.5) | move(0.0, 0.0, 1.94))
+  | add(text3d("IN",  height=1.25, depth=0.12) | align("x", "center", -10.0) | align("y", "center", -8.5) | move(0.0, 0.0, 1.94))
+  | add(text3d("NO",  height=1.35, depth=0.12) | align("x", "center",  11.0) | align("y", "center",  10.5) | move(0.0, 0.0, 1.94))
+  | add(text3d("COM", height=1.25, depth=0.12) | align("x", "center",  10.8) | align("y", "center",   0.0) | move(0.0, 0.0, 1.94))
+  | add(text3d("NC",  height=1.35, depth=0.12) | align("x", "center",  11.0) | align("y", "center", -10.5) | move(0.0, 0.0, 1.94))
+  | add(text3d("ON",  height=1.15, depth=0.12) | align("x", "center",   9.2) | align("y", "center",  10.0) | move(0.0, 0.0, 1.94))
+) | mat("M_SilkWhite", color=(0.88, 0.91, 0.96), metallic=0.08, roughness=0.36)
+
 # 5. Barrette 3 broches mâles (VCC / GND / IN) à x = [-18.0, -14.0, -10.0], y = -11.5, z_top = 8.5 mm (0.34 u)
 header_shroud = (box(10.8, 2.6, 2.5, z0=1.95) | move(-14.0, -11.5, 0.0) | bevel("all", 0.18, 2))
   | mat("M_DiodeBlack", color=(0.08, 0.09, 0.11), metallic=0.04, roughness=0.45)
