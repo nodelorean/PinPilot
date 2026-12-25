@@ -1,267 +1,139 @@
 # PinPilot
 
-**L'atelier de montage électronique sans soudure, guidé pas à pas.**
+**Don’t buy it, build it.**  
+L’atelier de montage électronique sans soudure, guidé en 3D étape par étape.
 
 **En ligne : [pinpilot.nonocars13.workers.dev](https://pinpilot.nonocars13.workers.dev/)**
 
-PinPilot est un site web interactif qui aide à monter des projets d'électronique avec les composants que tu possèdes déjà. Pas de soudure, pas de compte : tu choisis ton kit, tu coches ton matériel, tu décris une idée, puis tu suis un guide clair qui montre quel fil brancher où : les 14 montages du catalogue ont chacun leur guide 3D pas à pas animé et leur code Arduino commenté.
+PinPilot est une application web interactive et 100 % locale (aucun compte, aucune donnée envoyée) pour concevoir et assembler des projets Arduino sans soudure à partir des composants que tu possèdes déjà. Choisis ton kit, coche ton matériel, vérifie une idée en langage naturel, puis suis un guide 3D photoréaliste qui montre où poser chaque pièce, comment brancher chaque fil et comment alimenter le montage.
 
-Le projet de démonstration est prévu pour le kit **ELEGOO UNO R3 Super Starter Kit**.
+Conçu autour du kit **ELEGOO UNO R3 Super Starter Kit** (et compatible avec des kits plus simples comme *Découverte Minimal*).
 
-![Accueil de l'onglet Montages : héros compact, Vérifier une idée et début du catalogue](docs/screenshots/accueil.jpg)
+---
 
-## Ce que tu peux faire
+## Direction visuelle & Expérience
 
-Le site s'ouvre sur l'onglet **Montages** : les guides et la vérification d'idée sont visibles tout de suite, sans faire défiler l'inventaire, qui a son propre onglet. L'aide locale reste disponible sur les trois onglets.
+- **Identité Noir Pur & Liquid Glass** : fond noir `#000000`, typographie éditoriale blanche (**Space Grotesk** + **Plus Jakarta Sans**), accents **cyan `#22d3ee`** et **violet `#a855f7`** inspirés des yeux du robot. Verre dépoli sélectif (`backdrop-filter`) sur la navigation, la barre *« Vérifier une idée »* et les actions principales.
+- **Accueil scrollytelling vidéo (`public/scroll.mp4`)** : séquence d’assemblage du robot pilotée directement par le défilement (`video.currentTime` fluide via `blob:` + `requestAnimationFrame`, réversible sur desktop et mobile, sans WebGL sur l’accueil), fondue sur les quatre bords dans le fond noir et débouchant sur **« PinPilot — Don’t buy it, build it. »**.
+- **Micro-interactions** : pastilles décalées cyan → violet sur les onglets et actions principales, légère inclinaison 3D et reflet lumineux au survol des cartes, défilement fluide (Lenis sur desktop), respect complet de `prefers-reduced-motion` (le scrub vidéo au scroll reste actif).
 
-### Onglet 1 — Montages
+---
 
-- **Accueil compact** : un héros court (titre, accroche et bouton « Lancer » ou « Reprendre » le guide actif), la barre « Vérifier une idée », puis le catalogue « Montages compatibles » dès le premier écran.
-- **Vérifier une idée** : tu décris ton projet en une phrase. PinPilot cherche le projet le plus proche dans son catalogue local et indique les pièces nécessaires, celles que tu as et celles qui manquent.
-- **Inspire-moi** : un clic propose jusqu'à quatre projets réalisables uniquement avec les pièces cochées.
-- **Montages compatibles** : les 14 guides — station météo, feu tricolore, gyrophare, compteur binaire à 3 LED, radar de recul, boîte à musique, bras articulé au joystick, veilleuse automatique, thermomètre d'appoint, lampe d'ambiance télécommandée, compteur de passages, minuteur de cuisine, ventilateur thermo-contrôlé et mini console de réflexe. Le **guide actif** (la station météo au départ, ou le dernier guide sélectionné) s'affiche en grand en tête de grille avec un aperçu animé du montage : écran LCD, afficheur 7 segments, LED qui clignotent ou changent de couleur selon le projet, aiguille du servo, ventilateur… Les autres cartes montrent une **vignette 3D** du montage fini dans le coin bas droit, le niveau, la durée, les pièces nécessaires avec « Voir le matériel », un badge « Compatible » ou « Manque N pièce(s) » calculé en direct, un bouton « Aperçu » (fiche détaillée du projet) et un bouton « Ouvrir le guide 3D ». Un clic sur la vignette 3D (ou sur « Voir le montage en 3D » dans la carte vedette) ouvre une **visionneuse 3D** : le montage fini s'affiche en grand et tourne sous la souris ou au doigt, avec zoom, rotation automatique et recentrage. Un clic sur « Ouvrir le guide 3D » fait de ce montage le guide actif : la carte vedette change, l'onglet « Guide 3D » passe sur ce guide et le choix est conservé à la prochaine visite. Un filtre **Trier par** classe le catalogue : **Priorité** (station météo en premier, puis le catalogue), **Difficulté** (du plus simple au plus exigeant) ou **Durée** (les plus courts d'abord) ; le tri choisi est mémorisé. Trois idées simples (feu tricolore, gyrophare, compteur binaire) marchent aussi avec le kit Découverte Minimal.
+## Les 3 écrans principaux
 
-### Onglet 2 — Inventaire
+### 1. Montages (Catalogue)
+- **Vérifier une idée** : décris ton projet en une phrase ; PinPilot identifie le montage le plus proche, liste les pièces que tu possèdes et celles qui manquent.
+- **Inspire-moi** : propose instantanément des montages 100 % réalisables avec ton inventaire coché.
+- **15 montages guidés en 3D** :
+  - *Station météo murale déclenchée par présence* (projet vedette, 33 étapes)
+  - *Feu tricolore*, *Gyrophare*, *Compteur binaire*, *Radar de recul*, *Boîte à musique*, *Bras articulé au joystick*, *Veilleuse automatique*, *Thermomètre d’appoint*, *Lampe d’ambiance RGB*, *Compteur de passages*, *Minuteur de cuisine*, *Ventilateur thermo-contrôlé*, *Mini console LCD de réflexe* et *Bras robotisé programmable*.
+- **Grille éditoriale & Aperçu 3D** : un grand montage mis en avant + grille de cartes avec filtres (niveau, catégorie, tri), badges de compatibilité en direct, aperçus 3D WebP pré-rendus (`960×640`) et modale **Visionneuse 3D** plein cadre (`100dvh`, rotation, zoom, recentrage) pour inspecter le montage fini sous tous les angles.
 
-- **En-tête « Mon inventaire »** : un titre court, une phrase de rappel et un bouton « Voir les montages » pour revenir au catalogue.
-- **Kit de démarrage** : quatre kits pré-remplis (ELEGOO Super Starter, Découverte Minimal, Station Météo & Capteurs, Personnalisé) qui cochent automatiquement les pièces correspondantes.
-- **Inventaire sur le bureau** : les 27 pièces du kit sont présentées en cartes illustrées par une vignette 3D pré-rendue (WebP léger, repli SVG automatique), rangées par famille, avec leur quantité. Tu coches ou décoches chaque pièce, et tu peux ajouter un composant libre.
-- **Bibliothèque 3D — Bonus hors kit** : 11 pièces supplémentaires qui ne sont pas dans le kit ELEGOO (écran OLED I2C, capteur PIR HC-SR501, DHT22, encodeur rotatif, capteur d'humidité du sol, moteur pas-à-pas 28BYJ-48, module ULN2003, transistor 2N2222, condensateur, diode, carte type Raspberry Pi) pour découvrir d'autres composants et leur brochage. Elles ne comptent pas dans l'inventaire du kit ; un clic les ouvre en 3D.
-- **Fiche pièce** : un clic sur une carte affiche la pièce en grand dans une visionneuse 3D interactive (on la fait tourner en la faisant glisser), la description, la quantité dans le kit et la présence dans ton inventaire. La visionneuse n'est chargée qu'au premier clic pour ne pas ralentir l'inventaire.
-- **Compatibilité en direct** : chaque case cochée ou décochée met à jour les badges « Compatible » / « Manque N pièce(s) » du catalogue et les résultats de « Vérifier une idée » et « Inspire-moi ».
+### 2. Inventaire
+- **Kits de démarrage** : 4 profils prêts à l’emploi (*ELEGOO Super Starter*, *Découverte Minimal*, *Station Météo & Capteurs*, *Personnalisé*).
+- **Catalogue produit sombre** : les **27 pièces du kit** + **11 composants bonus hors kit** (OLED I2C, PIR HC-SR501, DHT22, encodeur rotatif, capteur d’humidité du sol, moteur pas-à-pas 28BYJ-48, ULN2003, 2N2222, condensateur, diode, carte type Raspberry Pi), chacun avec sa vignette 3D WebP (`320×320`), coche ronde et badge quantité.
+- **Visionneuse 3D interactive** : clic sur n’importe quelle pièce pour la manipuler en 3D sur l’établi et consulter son rôle. Possibilité d’ajouter des composants personnalisés.
 
-### Onglet 3 — Guide 3D
+### 3. Guide 3D pas à pas
+- **Rendu photoréaliste sur établi** :
+  - Pipeline Three.js calibré sans surexposition (`ACESFilmicToneMapping`, `SRGBColorSpace`, `toneMappingExposure = 0.88`, `OutputPass` + `FXAA`, `PCFSoftShadowMap`, HDRI studio).
+  - Plan d’établi / tapis antistatique anthracite mat avec `bumpMap` et `roughnessMap` recevant les ombres douces.
+  - Breadboard 830 points ABS mate (`2048×1024`) avec trous sombres et sérigraphies lisibles, broches métalliques calibrées (`metalness: 0.85, roughness: 0.25`), fils Dupont fins et mats (`CatmullRomCurve3` + connecteurs 1P réalistes).
+  - Modèles 3D **GLB** (Arduino Uno, breadboard, LCD 1602, LED) + **10 pièces Sculta étanches** (`public/models/sculta/` : SG90, relais 5 V, joystick KY-023, moteur DC, bouton, buzzers, LDR, IR VS1838B, DIP-16, DHT11, HC-SR04, potentiomètre).
+- **Pose guidée des composants & animations de câblage** :
+  - À l’ajout d’une pièce (LCD, capteur, LED, résistance…), le composant apparaît en vol au-dessus de ses trous exacts avec un **repère cible cyan** et un **faisceau d’alignement vertical**, puis descend verticalement jusqu’à s’enclencher.
+  - À chaque étape de câblage, les embouts Dupont s’enfichent dans l’axe de leur broche, le fil glisse avec une pointe lumineuse teintée à sa couleur et un anneau de confirmation s’ouvre sur le point d’arrivée.
+  - Bouton **Voir le branchement** / **Voir la pose** rejouable à volonté (gros plan sur les broches ou réinsertion du composant).
+- **Alimentation 3D intégrée (USB-B 5 V & autonome)** :
+  - À l’étape *Code & téléversement*, un **câble USB-B 3D réaliste** vient se brancher dans le port argenté de l’Arduino Uno et reste connecté pendant le test.
+  - Chaque guide explique clairement comment alimenter le montage : **USB 5 V** (PC pour téléverser, puis chargeur USB 5 V ou powerbank en autonome) ou **prise Jack DC noire (7–12 V / pile 9 V)**.
+- **Sons mécaniques discrets (Web Audio)** : clics d’enfichage Dupont, enclenchement des pièces et carillon doux de validation synthétisés localement (zéro fichier audio), avec bouton **Son** dans la barre d’outils.
+- **Navigation, Code & Partage** : caméras `3/4`, `Dessus`, `Côté`, `Iso`, mode `Filaire`, `Légendes`, code Arduino C++ commenté avec copie en 1 clic, partage d’étape par **QR code** (`?guide=…&etape=…`), et **Assistant d’aide local** hors ligne.
 
-- **Guide actif** : l'onglet affiche le guide sélectionné (la station météo par défaut, ou n'importe lequel des 13 autres montages). Un sélecteur « Changer de montage » dans l'en-tête permet de passer d'un montage à l'autre sans revenir au catalogue. Le bouton « Partager l'étape » ouvre un QR code et un lien direct (`?guide=…&etape=…`) vers l'adresse publique du site ; « Retour à l'inventaire » bascule sur l'onglet Inventaire. En-tête, progression, code Arduino et scène 3D suivent ce guide ; chaque guide garde sa propre progression (étape en cours et étapes validées) dans le navigateur.
-- **Progression** : barre de progression, pourcentage, stepper cliquable (avec un fondu sur le bord quand il reste des étapes hors champ) et badge dans l'onglet (33 étapes pour la station météo, 6 à 12 étapes pour les autres montages). Le bouton **Suivant →** est l'action principale : il passe à l'étape suivante et la caméra montre le nouveau câblage. Le bouton secondaire **Valider** (coche) marque l'étape comme faite et affiche « Validée » ; sur mobile, ces deux boutons sont dans la barre fixe en bas de l'écran.
-- **Vue 3D interactive** : l'Arduino Uno, la breadboard 830 points, l'écran LCD 1602 et les LED sont de vrais modèles 3D (GLB) intégrés au site et chargés automatiquement à l'ouverture du guide. Le potentiomètre, le DHT11, le HC-SR04, les résistances et les fils colorés de chaque étape sont modélisés par le code (les mêmes pièces servent aux vignettes de l'inventaire). Éclairage PBR avec HDRI studio (`public/env/studio.hdr` chargé par `RGBELoader` puis `PMREMGenerator`, reflets crédibles sur le métal, le verre et le PCB via `envMapIntensity`), ombres 2048 px, tapis de travail texturé et fils plus ronds. Les modèles GLB sont normalisés par `Box3` (centrage et mise à l'échelle automatiques), le décodeur Draco n'est chargé que si un modèle compressé est détecté, et les ressources GPU sont libérées au démontage. Le panneau 3D est opaque : le code et le texte qui défilent dessous ne le traversent plus. Fond et tapis suivent le thème sombre « atelier de nuit » permanent. Les pièces procédurales ont des matériaux réalistes : circuits imprimés dessinés (pistes, pastilles dorées, sérigraphie), plastiques vernis, métaux brossés, LED à collerette avec armature interne visible, composants traversants détaillés. Si un modèle ne charge pas, une version simplifiée prend le relais.
-  - Orbite au glisser, zoom à la molette ou avec les boutons + / −.
-  - Caméras **HERO**, **TOP**, **SIDE**, **ISO**, vue conseillée à chaque étape et bouton **Reset vue**.
-  - Mode **Filaire** (style CAO) et **Légendes** projetées sur les composants.
-  - Les fils de l'étape courante sont plus épais et colorés, entourés d'un halo lumineux, avec un embout de connecteur à chaque bout ; ceux des étapes précédentes restent visibles en transparence, les suivants sont masqués.
-  - À chaque changement d'étape, les nouveaux fils se branchent sous les yeux : le fil sort de son point de départ, avance jusqu'à la broche ou au trou d'arrivée avec une pointe lumineuse en tête, puis le connecteur d'arrivée se pose.
-  - Bouton **Voir le branchement** : la caméra zoome de très près sur la broche de départ, marquée par un anneau orange et une pointe lumineuse posés sur le point exact. Le fil se trace ensuite jusqu'à la broche ou le trou d'arrivée, la caméra suit la pointe, puis s'arrête en gros plan sur l'arrivée (anneau qui pulse, connecteur qui s'illumine) avant de revenir à la vue de l'étape. Rejouable à volonté (**Rejouer le branchement**).
-- **Scène 3D des 14 autres montages** : même expérience animée que la station météo — Arduino Uno et breadboard réels (GLB), pièces détaillées de `parts3d.js` (afficheur 7 segments, circuit 74HC595, relais, servomoteur, moteur, buzzer, DHT11, HC-SR04, joystick, récepteur infrarouge, LED RVB, bouton, photorésistance, résistances), montage progressif pièce par pièce, fils qui se tracent avec une pointe lumineuse, bouton **Voir le branchement** (zoom sur la broche de départ, tracé suivi par la caméra, arrivée en gros plan, retour à la vue d'ensemble), caméras HERO / TOP / SIDE / ISO, filaire, légendes, zoom et « Reset vue ». Les 264 fils des 14 guides sont résolus automatiquement vers les broches, rails et pattes des composants et **routés autour des pièces** : un routeur sur grille (A*, pas de 0,05) contourne les composants avec une marge de sécurité, réserve le passage des fils précédents (noyau dur autour de chaque trace) et dispose de **six hauteurs de croisière** (0,52 → 1,32) pour répartir les fils ; une pièce ne bloque une couche que si son sommet la dépasse, et un fil du LCD croise toujours au-dessus de sa barrette porteuse. Chaque fil sort et entre proprement au niveau de sa broche (raccord vertical au-dessus des barrettes, sortie droite devant les broches du LCD puis montée au ras du module), les ports de départ et d'arrivée sont posés un par un avec un écart minimal et un angle limité, puis le trajet est lissé en courbe Catmull-Rom centripète. Les broches de l'afficheur 4 chiffres, du 74HC595, du HC-SR04, du LCD, du potentiomètre, du servo, du moteur, du relais, du DHT11, du buzzer, du joystick, de l'infrarouge, de la LDR et des LED ont été recalées sur les modèles 3D, et les chevauchements de composants (résistances de LED, DHT11, LDR) corrigés. Mesures de l'audit `bun run audit:wires` : 0 collision et 0 fil non résolu sur les 13 guides historiques (195 fils) comme sur la console LCD (27 fils) ; le bras robotisé programmable (42 fils), très dense, garde 15 collisions (fils qui traversent le bouton, le buzzer et le LCD). Sur les montages les plus denses (afficheur 4 chiffres et 74HC595), des fils se croisent encore ou se superposent par endroits.
-- **Détail de l'étape** : instructions concrètes, tableau de câblage broche par broche avec la couleur de fil recommandée, pièces requises (signalées si elles manquent dans ton inventaire), points à vérifier, astuce et dépannage rapide.
-- **Code Arduino** : le code C++ complet et commenté du guide actif, les bibliothèques à installer quand il en faut (DHT sensor library, Adafruit Unified Sensor, Servo, LiquidCrystal) et un bouton pour copier le code. Les montages à afficheur 4 chiffres utilisent le circuit 74HC595 du kit ; les autres tiennent dans le cœur d'Arduino, sans bibliothèque.
+---
 
-### Fiches « Aperçu » des 13 autres montages
+## Qualité du câblage 3D
 
-- **Aperçu** : le bouton « Aperçu » d'une carte ouvre la fiche du projet : rendu 3D du montage fini, catégorie (Maison, Jeux, Apprentissage, Bureau, Cuisine, Sécurité, Science), « À quoi ça sert », « Ce que tu vas apprendre » (4 notions d'électronique), fiche (niveau, durée, nombre d'étapes, lignes de code), code Arduino complet et liste des pièces avec leur présence dans ton inventaire.
-- **Lecture pas à pas** : la fiche propose aussi un onglet « Montage pas à pas » (les 114 étapes des 13 projets : instructions, tableau de câblage broche par broche et couleur de fil, pièces requises, points à vérifier, astuce et dépannage rapide). Le bouton « Commencer le montage » sélectionne le guide et ouvre sa scène 3D animée.
+Les **264 fils** des 14 guides génériques sont routés automatiquement en 3D autour des composants (A* sur grille 6 couches + lissage Catmull-Rom centripète) et vérifiés par script :
 
-### Intro vidéo et design « Luxury Hardware · Liquid Glass PCB »
+```sh
+bun run audit:wires -- --check
+# TOTAL { wires: 264, coll: 0, touch: 0, over: 0, cross: 0, junc: 6, unres: 0 }
+```
 
-- **Intro plein écran** : à la première visite (ou après plus d'une minute sans visite), la vidéo `public/intro.mp4` (version ré-encodée et étalonnée de la vidéo du dossier `animation/`, `gemini_generated_video_d7884f46.mp4`, 1280 × 720, 24 i/s, 10 s, 2,97 Mo, sans piste audio) se lance en plein écran sur fond noir, en lecture automatique, muette, en ligne et sans boucle. Un bouton discret « Passer » reste en haut à droite ; vers la fin du plan, la dernière image se fige et un bouton compact « Entrer sur le site » (54 px de haut sur ordinateur, 50 px sur mobile) apparaît en bas au centre. La vidéo est cadrée en 16/9 sur fond noir pur : un voile de vignettage et un masque fondent les bords au noir, neutralisent les dérives verdâtres et effacent la pastille peinte dans la vidéo. Le fichier porte des métadonnées couleur BT.709 cohérentes (VUI H.264 + atome `colr nclx`, plage limitée) et un démarrage rapide (`moov` avant `mdat`) : l'ambiguïté qui causait la dérive sur certains navigateurs/GPU est supprimée, et le rendu a été vérifié identique sur Edge et Brave (écart nul sur la carte de fin). En portrait et sur écran étroit, la vidéo déborde légèrement sur les côtés pour garder le titre « BUILD IT, DON'T BUY IT » et le robot entiers. Le clic sur « Entrer sur le site » (ou « Passer », ou Échap) fait un fondu-flou doux qui dévoile le site, déjà rendu derrière. Pendant l'intro, le site est inerte (`inert`) et la page ne défile pas.
-- **Anti-répétition (1 minute)** : la dernière visite est stockée dans `localStorage` (`pinpilot_last_visit`). Si la page est rechargée moins de 60 000 ms après, l'intro est masquée dès le premier rendu (script inline dans `index.html`, aucun flash) et la vidéo n'est pas chargée.
-- **Direction artistique** : noir profond `#000000`, anthracite `#0A0A0C` / `#111114`, verre « Liquid Glass » légèrement verdâtre façon PCB (`linear-gradient(135deg, rgba(22,58,44,0.26), rgba(12,16,15,0.42))`, `backdrop-filter: blur(20px) saturate(180%)`, bordure `rgba(130,210,175,0.16)`, reflet spéculaire `inset 0 1px 0 rgba(255,255,255,0.25)`), accents orange chaud `#E87A3E` réservés aux points focaux et états actifs, gris sourds `#8E8E93` pour les textes secondaires. Le fond de page porte des traces de circuit imprimé très discrètes et trois halos doux.
-- **Typographie** : Plus Jakarta Sans pour les titres (graisse 600, interlettrage resserré, blanc `#F5F5F7`) et le texte ; JetBrains Mono en petites capitales aérées pour les labels techniques. Mouvements fluides en `cubic-bezier(0.22, 1, 0.36, 1)`.
-- **Thème unique sombre** : le bouton lune / soleil a été retiré au profit de ce thème « luxe sombre » permanent ; la scène 3D garde son éclairage nuit et son tapis texturé (fibres, quadrillage, croix cuivre).
-- **Matière et animations** : verre PCB sur l'en-tête, les onglets, la bannière, les panneaux, les cartes, le HUD 3D, la carte de progression, la barre d'action mobile, les modales et le panneau d'aide ; éclat qui balaie les boutons d'action au survol, anneau pulsé sur l'étape en cours, reflet sur la barre de progression.
-- **HUD 3D compact sur mobile** : sous 760 px, la carte d'étape superposée à la scène 3D se resserre (184 × 118 px à 390 px de large, 172 × 114 px sous 380 px, au lieu de 216 × 164 px) ; titre sur une ligne, sous-titre, numéro d'étape et légende resserrés, textes opérationnels toujours ≥ 10 px. Le rendu desktop reste inchangé (247 × 147 px).
-- Les animations ne portent que sur `transform` et `opacity` ; aucune n'anime `box-shadow` ou `filter`. Le mode « mouvement réduit » du système coupe les grands déplacements (défilement fluide, glissement des panneaux, caméra) mais garde les micro-animations discrètes (survols, reflets, halo, anneau de l'étape) : sur un ordinateur Windows où les « effets d'animation » sont désactivés, le site reste donc vivant sans mouvements brusques.
-- Sur mobile, la pastille d'aide s'efface quand on descend dans la page et revient quand on remonte ; les notifications passent en haut de l'écran pour ne pas masquer le contenu.
-- Au clavier, le focus reste sur le bouton « Suivant » (ou « Valider ») après chaque changement d'étape, et sur le sélecteur de montage après un changement de guide.
+---
 
-### Aide locale (chat)
+## Développement & Déploiement
 
-- Un bouton **Aide** en bas à droite ouvre l’assistant PinPilot, disponible sur les trois onglets.
-- Il répond sans connexion, à partir des données du guide actif : détail d’une étape (« Étape 12 »), câblage d’un composant ou d’une broche (« Où brancher la LED rouge ? », « Où va D4 ? »), dépannage, pièces, bibliothèques, utilité, apprentissages et progression (« Où en suis-je ? »).
-- Chaque réponse peut proposer des boutons pour ouvrir l’étape concernée, la carte du code Arduino ou l’inventaire.
-- Le moteur est local (`src/chat.js`) : aucun appel réseau. Il pourra être remplacé par une API plus tard.
-
-## Le projet de démonstration
-
-**Station météo murale déclenchée par présence** — durée estimée : environ 1 heure, niveau intermédiaire, 33 étapes.
-
-Un afficheur mural qui s'allume quand quelqu'un approche :
-
-- le **DHT11** mesure la température et l'humidité de la pièce ;
-- le **HC-SR04** détecte une présence à moins d'un mètre ;
-- le **LCD 1602** affiche les mesures et un message de diagnostic ;
-- trois **LED** donnent l'état en un coup d'œil : verte si tout va bien, jaune si la température sort de la plage de confort, rouge si le capteur ne répond pas ;
-- sans présence, l'écran reste sur « En veille ».
-
-Le guide de 33 étapes couvre le câblage complet (LCD en mode 4 bits avec potentiomètre de contraste, DHT11, HC-SR04, LED et résistances), les 3 bibliothèques à installer (LiquidCrystal, DHT sensor library, Adafruit Unified Sensor) et le code Arduino commenté. Les étapes se suivent dans cet ordre : préparation du poste (1), alimentation (2), écran LCD (15), DHT11 (3), HC-SR04 (4), les trois LED avec leurs résistances (6), puis installation des bibliothèques et test (2).
-
-## Comment ça marche
-
-- Tout se passe dans le navigateur : aucun compte, aucun serveur, aucune clé.
-- L'inventaire, les pièces ajoutées, la pièce sélectionnée, le guide actif, l'onglet ouvert (**Montages**, **Inventaire** ou **Guide 3D**), le tri du catalogue et la progression de chaque guide (étape en cours et étapes validées) sont enregistrés dans le `localStorage` (clé `pinpilot_v1`). Un rechargement de la page remet donc l'utilisateur exactement là où il en était. Les onglets sont enregistrés sous `tab` (`montages`, `inventaire` ou `guide`) avec un champ `tabV: 2` : une ancienne sauvegarde de l'ancien onglet unique « Inventaire » rouvre l'onglet « Montages » (les sauvegardes sans onglet aussi). Les anciennes sauvegardes de progression (étape et validations sans guide) sont reprises pour la station météo. La date de dernière visite est enregistrée à part (clé `pinpilot_last_visit`) pour l'anti-répétition de l'intro (60 s) ; un petit script dans `index.html` applique le thème sombre et le saut d'intro avant le premier affichage pour éviter tout clignotement.
-- L'interface est entièrement en français et s'adapte au PC, à la tablette et au mobile.
-- **Mode « sans accélération matérielle »** : au démarrage, un Web Worker (`src/gpu-warmup.js`, `OffscreenCanvas`) lit le nom du renderer WebGL sans bloquer la page. S'il s'agit d'un rendu logiciel (SwiftShader, llvmpipe, WARP, Basic Render Driver…) ou si WebGL est indisponible, la classe `low-power` est posée sur `<html>` (`src/low-power.js`) et tout le site s'allège automatiquement : flous d'arrière-plan (`backdrop-filter`) coupés, surfaces en verre remplacées par des fonds sombres opaques équivalents, ombres et filtres décoratifs retirés, animations décoratives neutralisées ; côté 3D, plus de MSAA ni d'ombres, résolution 1× fixe, pas de PMREM HDRI ni de préchauffage au repos (lumières directes renforcées à la place), matériaux PBR remplacés par des matériaux Lambert allégés, textures de breadboard à moitié résolution, fils et embouts moins segmentés, GLB attendus seulement après la première image ; la visionneuse de pièces et les vignettes suivent le même chemin. Le préchargement des scènes 3D et du HDRI au repos attend le résultat de la détection et n'a pas lieu en rendu logiciel ; en mode allégé, le contexte WebGL est créé directement et transmis à three.js (scènes et visionneuse de pièces), et sans WebGL (ou si les Web Workers manquent) l'illustration de secours s'affiche sans erreur dans la console, dans le guide comme dans la fiche pièce ; `data-render-mode` vaut alors `none` (et `software` en rendu logiciel). Aucun changement pour les utilisateurs avec GPU (aucune sonde jetable sur le fil principal, classe non posée).
-- La vue 3D ne se redessine que lorsqu'elle change (orbite, zoom, étape). Sa qualité est adaptative (`src/scene-quality.js`) : pleine netteté à l'arrêt (1,4 à 2× selon l'écran), baisse de la résolution pendant un mouvement seulement si les images s'allongent vraiment (coût de rendu et fréquence réelle de l'écran mesurés, donc un écran 30 Hz ou un navigateur bridé n'est pas pénalisé), puis retour automatique à la netteté maximale dès que la scène se pose. En rendu logiciel, la résolution reste verrouillée à 1×. Les embouts de fils sont fusionnés en un seul maillage partagé (`src/wire-geo.js`) et les segments des tubes sont ajustés, ce qui réduit les appels de rendu et les triangles sans changer l'aspect.
-- Les liens `?etape=…` ouvrent le guide actif directement à l'étape demandée ; `?guide=…` (avec ou sans `&etape=…`) ouvre directement un guide précis. Le bouton « Partager l'étape » du guide 3D est actif (`shareStepEnabled = true` dans `src/data.js`) : il affiche un QR code et un lien direct `?guide=…&etape=…` construit sur l'adresse publique du site (`https://pinpilot.nonocars13.workers.dev/` en ligne).
-- L'aide locale répond avec les données embarquées du guide actif (`src/chat.js`) : aucun appel réseau. Ses suggestions d'accueil et l'exemple du champ de saisie s'adaptent au guide actif.
-- Les 14 guides pas à pas du catalogue (étapes, câblage, code Arduino, catégorie, utilité, apprentissages) sont embarqués dans le site (`src/guides-*.js`) : ils s'affichent sans requête et sans WebGL.
-- Les aperçus 3D des 15 montages sont des images WebP pré-rendues (`public/previews/`, 630 Ko au total, 15 images dont celle du bras robotisé programmable) à partir des modèles 3D du site : ils s'affichent sur les cartes du catalogue et dans les fiches Aperçu, même sans WebGL, en chargement différé.
-- Les 14 scènes 3D des guides du catalogue sont produites par un moteur générique (`src/scene3d-generic.js`) piloté par les mises en page et le résolveur de fils de `src/guide-scenes.js`, chargé uniquement à l'ouverture d'un de ces guides. La scène de la station météo (`src/scene3d.js`) garde son propre code, avec le même mode allégé et le même préchauffage.
-- Les modèles 3D réels sont servis avec le site (dossier `public/models/`, 1 Mo au total) : rien à télécharger. Ils sont chargés à l'ouverture du guide ou au premier clic dans l'inventaire, gardés dans le cache du navigateur (Cache Storage `pinpilot-models-v1` et cache HTTP), puis réutilisés hors ligne.
-- Les vignettes 3D de l'inventaire sont des images WebP pré-rendues (`public/thumbs/`, 604 Ko pour les 38 pièces : 27 du kit + 11 bonus) : l'inventaire reste immédiat à afficher, même sans WebGL.
-- Si WebGL est bloqué ou si la première image n'arrive pas, la vue 3D bascule sur une illustration de secours et le tableau de câblage reste complet.
-
-## Lancer le site
+### Lancer en local
 
 ```sh
 bun install
 bun run dev
 ```
 
-Ouvre ensuite l'adresse affichée par Vite.
-
-Pour créer la version de production :
+### Build de production & vérifications
 
 ```sh
+bun run audit:wires -- --check
+bun install --frozen-lockfile
 bun run build
 bun run preview
 ```
 
-Pour contrôler le câblage 3D de tous les guides (collisions fil / pièce, contacts et superpositions entre fils, croisements à la même hauteur, extrémités non résolues) :
+### Déploiement Cloudflare Workers
+
+Le site est déployé sur **[pinpilot.nonocars13.workers.dev](https://pinpilot.nonocars13.workers.dev/)** via `wrangler.jsonc` (assets statiques servis depuis `dist/`).
 
 ```sh
-bun run audit:wires
+bun run build
+npx wrangler deploy
 ```
 
-Le détail d'un guide s'affiche avec `bun run audit:wires -- --guide=console-lcd`, le résultat complet en JSON avec `--json`, et `--check` renvoie un code de sortie 1 s'il reste une collision, une superposition ou un fil non résolu.
+---
 
-## Mettre en ligne avec Cloudflare
+## Architecture du projet
 
-Le site est **en ligne sur [https://pinpilot.nonocars13.workers.dev/](https://pinpilot.nonocars13.workers.dev/)**, servi par un Worker Cloudflare nommé `pinpilot`. Le fichier `wrangler.jsonc` à la racine est prêt : le Worker publie les assets statiques construits dans `dist/`.
+```text
+index.html                     Point d’entrée, navigation Liquid Glass, modales & aide
+public/
+  scroll.mp4                   Vidéo scrollytelling de l’accueil (scrub au scroll)
+  env/studio.hdr               HDRI studio pour les reflets PBR
+  models/                      Modèles GLB réels + modèles Sculta (public/models/sculta/)
+  previews/                    15 aperçus 3D WebP (960×640) des montages finis
+  thumbs/                      38 vignettes 3D WebP (320×320) de l’inventaire
+scripts/
+  audit-wires.mjs              Audit automatisé des 264 fils 3D (0 collision)
+  build-sculta-models.mjs      Compilation des sources .sculta vers GLB
+src/
+  main.js                      État, localStorage, onglets, modales, chat & événements
+  intro.js                     Scrollytelling vidéo (blob: + rAF, desktop & mobile)
+  ui-motion.js                 Lenis (desktop), tilt 3D cartes, View Transitions
+  templates.js                 Gabarits HTML (Montages, Inventaire, Guide 3D, modales)
+  data.js                      Kit, pièces bonus, catalogue et projet Station Météo
+  guides*.js                   14 guides pas à pas (bases, capteurs, intermédiaire)
+  guide-scenes.js              Mises en page 3D et routeur A* sans collision
+  scene3d.js                   Scène 3D de la station météo (33 étapes)
+  scene3d-generic.js           Moteur 3D générique des 14 autres guides
+  partviewer.js                Visionneuse 3D des pièces (Inventaire)
+  postfx.js                    Pipeline OutputPass (ACES + sRGB) + FXAA
+  env-hdri.js                  Environnement studio PBR + intensités calibrées
+  table-texture.js             Établi / tapis antistatique mat (couleur + bump/roughness)
+  wire-geo.js                  Connecteurs Dupont 1P et câble d’alimentation USB-B 3D
+  anim-fx.js                   Anneaux d’insertion et faisceaux d’alignement vertical
+  sound-fx.js                  Synthèse Web Audio mécanique discrète (local)
+  scene-demo.js                Démonstrations animées de fin de montage
+  parts3d*.js                  Modèles procéduraux PBR et socle commun
+  styles/                      CSS modulaire par composant (tokens, base, header,
+                               hero-video, montages, inventaire, guide, modals-chat)
+```
 
-### Déploiement
+---
 
-1. Construire le site : `npm run build` (ou `bun run build`).
-2. Publier : `npx wrangler deploy` (après `npx wrangler login` la première fois).
+## Crédits & Licences
 
-Le site est reconstruit à chaque déploiement. Une connexion Git (Cloudflare Workers Builds) peut aussi enchaîner automatiquement `npm run build` puis `npx wrangler deploy` à chaque envoi sur `main`. Node.js 22 (version par défaut de Cloudflare) convient à Vite 8 ; aucune variable d'environnement n'est nécessaire.
-
-Le partage par QR code est activé : `shareStepEnabled = true` dans `src/data.js`, et les liens partagés pointent vers l'adresse publique du site.
-
-## Technique
-
-- Site statique en HTML, CSS et JavaScript, servi par Vite.
-- Three.js `0.187` pour la scène 3D (chargée à la demande quand on ouvre le guide).
-- Polices auto-hébergées : Plus Jakarta Sans (titres et interface) et JetBrains Mono (libellés techniques, broches, code). Bricolage Grotesque n'est plus embarquée depuis la v7.
-- Aucune dépendance à un service externe.
-- Structure du projet :
-  - `index.html` — en-tête, intro vidéo plein écran (« Passer » + « Entrer sur le site »), script sans clignotement (thème sombre + cooldown d'intro de 60 s), onglets coulissants (trois onglets : Montages, Inventaire, Guide 3D) et trois vues, métadonnées du site en ligne (`canonical`, `og:url`), pied de page.
-  - `src/luxury.css` — refonte v7 « Luxury Hardware · Liquid Glass PCB » : jetons de couleur sombres, fond noir à traces PCB, intro vidéo, verre vert PCB, boutons et états orange chaud, typographie, modales, chat et animations (chargée après `style.css`) ; v8.3 : navigation à trois onglets (onglets resserrés sur mobile), héros compact de l'onglet Montages, barre « Vérifier une idée », page Inventaire avec en-tête compact.
-  - `src/intro.js` — logique de l'intro : chargement de la vidéo uniquement quand l'intro s'affiche (aucun octet de `intro.mp4` téléchargé au rechargement sous 60 s), lecture, « Passer »/Échap, fondu de sortie, verrouillage `inert` du site et gestion de l'autoplay refusé.
-  - `public/intro.mp4` — vidéo d'intro ré-encodée depuis `animation/gemini_generated_video_d7884f46.mp4` (H.264 High, yuv420p, 1280 × 720, 24 i/s, 10 s, 2,97 Mo, sans audio, tags BT.709 dans le VUI et `colr nclx`, `faststart`).
-  - `src/style.css` — design system « banc d'atelier » (papier clair tramé, encre sapin, cuivre, jaune signal), composants, HUD 3D, adaptatif et animations ; couche de finitions v4 (en-tête, héros, console de tri, carte vedette « poste de travail », cartes, boîtier 3D, modale, aide, pied de page), finitions v4.1 « écran d'atelier en verre liquide », v4.2 (visionneuse 3D des montages), refontes v4.3 à v4.5 (écran d'atelier clair, HUD d'étape compact, câblage en fiches de connexion, platine sous la vitre, barre d'action mobile fixe), puis refonte v5.0 « Atelier » (nouvelle grille éditoriale, typographie et cartes, mode sombre « Atelier de nuit »), finitions v5.1 (panneau 3D opaque, sélecteur de montage, fondu du stepper, toast mobile en haut, aide discrète au défilement, scène 3D nocturne plus profonde, cadre 3D mobile recadré) et refonte v6 « Atelier vivant » (grain de papier, verre dépoli sur les surfaces clés, panneaux en papier glacé, micro-animations, tapis 3D texturé clair et nuit, éclairage par thème).
-  - `src/main.js` — état (guide actif et progression par guide), sauvegarde locale, navigation à trois onglets (Montages, Inventaire, Guide 3D) avec migration des anciennes sauvegardes, inventaire, analyseur d'idées, sélection du guide, branchement de la scène 3D (station ou générique), partage QR et interface du chat.
-  - `src/chat.js` — moteur de l'aide locale : recherche dans les étapes, broches, pièces et pannes du guide actif.
-  - `src/qr.js` — génération des QR codes de partage en SVG (`qrcode-generator`, MIT) ; utilisé par le bouton « Partager l'étape » du guide 3D.
-  - `src/templates.js` — gabarits HTML des trois onglets (Montages, Inventaire et Guide 3D), de la fenêtre de guide pas à pas, de la visionneuse 3D des montages et coloration du code Arduino.
-  - `src/data.js` — pièces du kit et pièces bonus hors kit, kits, catalogue de projets (avec leur catégorie), analyse de texte, projet de démonstration et option `shareStepEnabled = true` (partage QR actif).
-  - `src/guides.js` — assemble les 14 guides pas à pas des projets du catalogue à partir de `src/guides-bases.js` (feu, gyrophare, compteur binaire, boîte à musique), `src/guides-capteurs.js` (radar, servo-joystick, veilleuse, thermo-appoint, lampe RGB) et `src/guides-intermediaire.js` (compteur, minuteur, ventilateur, console LCD, bras robotisé programmable), et expose `getGuide(id)` / `catalogGuides` : un objet guide unifié pour la station météo et les 13 autres montages. Chaque guide contient son utilité, ses apprentissages, ses étapes et son code Arduino ; la catégorie est portée par le projet dans `src/data.js`.
-  - `src/guide-scenes.js` — mises en page 3D des 14 montages du catalogue, tables d'obstacles 3D par pièce et résolveur + routeur des libellés de fils (264 fils) en trajectoires 3D : broches Arduino, rails et colonnes de la breadboard, pattes des composants recalées sur les modèles, pièces nommées (deux servos, deux boutons, résistances appariées à leur LED) ; A* sur grille 2D (pas de 0,05) sur six couches de croisière (0,52 à 1,32) avec chaleur par couche, noyau dur autour des traces précédentes, pièce bloquante selon la hauteur de son sommet, ports posés un par un (écart minimal, angle limité, sortie droite devant les broches du LCD), quais et tronçons de sortie réservés devant chaque porte, raccords verticaux/latéraux par type de broche, lissage puis densification pour les courbes Catmull-Rom centripètes (résultat mis en cache par guide).
-  - `src/scene3d-generic.js` — scène Three.js générique des 14 guides : mêmes pièces réelles (Arduino, breadboard, LCD 1602 sur sa barrette porteuse noire), pièces de `parts3d.js`, fils par étape (courbes Catmull-Rom centripètes), montage progressif, animation de branchement, caméras, filaire, légendes et rendu à la demande. Même API que `src/scene3d.js`.
-  - `public/previews/` — aperçus 3D WebP 960 × 640 des 15 montages (un par projet, dont `station-meteo.webp` et `bras-programmable.webp`, 36 à 49 Ko chacun).
-  - `scripts/audit-wires.mjs` — agent de vérification du câblage 3D (`bun run audit:wires`) : rejoue le routage de chaque guide, échantillonne chaque fil le long de sa courbe réelle et compte collisions fil / pièce, contacts et superpositions entre fils, croisements à la même hauteur, jonctions et extrémités non résolues ; `--guide=<id>` détaille les fils en défaut, `--json` exporte tout, `--check` échoue s'il reste une collision, une superposition ou un fil non résolu.
-  - `src/art.js` — illustrations SVG des pièces (repli des vignettes 3D).
-  - `src/ui-art.js` — logo, icônes et illustration de secours de la vue 3D.
-  - `src/table-texture.js` — tapis de travail 3D partagé par les deux scènes : papier texturé, quadrillage 1 cm / 2 cm, croix cuivre, palettes jour et nuit.
-  - `src/wire-geo.js` — embout de fil unique (pastille + manchon soudés) partagé par les deux scènes : un seul maillage par extrémité.
-  - `src/scene-quality.js` — qualité adaptative commune aux deux scènes 3D : pleine netteté à l'arrêt, baisse par paliers pendant les mouvements lents, retour automatique, seuil calé sur la fréquence réelle de l'écran et le coût de rendu ; résolution verrouillée à 1× en rendu logiciel.
-  - `src/low-power.js` — état et helpers du mode « sans accélération matérielle » : détection du renderer logiciel, classe `low-power` sur `<html>`, pixel ratio 1×, désactivation des ombres, simplification des matériaux PBR en Lambert (sans copier `defines`, en conservant cartes de couleur/émissif/transparence). Module sans import de Three.js pour rester hors du bundle initial.
-  - `src/scene3d.js` — scène Three.js du guide : pièces réelles (Arduino, breadboard, LCD, LED) et pièces de `parts3d.js`, fils par étape, textures dessinées, éclairage et ombres, caméras, filaire, légendes, rendu à la demande et mode allégé.
-  - `src/parts3d-common.js` — socle commun des modèles procéduraux : matériaux (plastiques vernis, métaux brossés, céramique), textures dessinées (circuits imprimés, grain, métal brossé), formes utiles (tours, extrudés, barrettes, composants miniatures).
-  - `src/parts3d.js` — pièces 3D détaillées générées par le code (DHT11, HC-SR04, potentiomètre, résistances, bouton, buzzer, servomoteur, relais, moteur, LED, etc.), avec barrettes, étiquettes de broches et repères de câblage, et replis procéduraux des cartes.
-  - `src/parts3d-bonus.js` — pièces 3D des 11 composants bonus hors kit (OLED, PIR, DHT22, encodeur, capteur de sol, pas-à-pas, ULN2003, transistor, condensateur, diode, repli de la carte type Raspberry Pi).
-  - `src/modelcache.js` — chargement et cache partagé des modèles GLB (Cache Storage `pinpilot-models-v1`), décodeur Draco à la demande (import dynamique de `DRACOLoader`, décodeurs WASM fournis par Three.js) si un modèle compressé est détecté, et normalisation automatique par `Box3` (`normalizeModel` : échelle uniforme ou par axe, centrage, pose au sol) utilisée pour tous les GLB (Arduino, breadboard, LCD).
-  - `src/env-hdri.js` — environnement PBR : HDRI studio chargé par `RGBELoader` puis préfiltré par `PMREMGenerator` (repli `RoomEnvironment` uniquement si le HDR manque, préchargement et préchauffage PMREM sur le renderer préparé pendant un temps calme, intensité par thème, libération au démontage).
-  - `src/gpu-warmup.js` — amorçage du processus GPU dans un Web Worker (`OffscreenCanvas`, hors fil principal) et détection du rendu logiciel : le Worker renvoie le nom du renderer, ce qui pose `low-power` immédiatement ; confirmation sur le contexte du vrai renderer (aucun contexte WebGL jetable pour les utilisateurs GPU, sonde unique sur la page si le Worker manque ou n'obtient pas de contexte).
-  - `src/warm-renderer.js` — création des renderers WebGL (scènes et visionneuse de pièces, via `createViewRenderer`) et renderer préparé pendant un temps calme (capacités GPU lues une fois, renderer de secours recréé après usage), suivi de l'activité utilisateur pour ne jamais préchauffer pendant un défilement ou une interaction ; en mode low-power, pas de renderer d'avance, pas de PMREM, contexte créé directement et transmis à three.js (sans MSAA, silencieux si WebGL est refusé).
-  - `src/scene-precompile.js` — précompilation des shaders de la scène avant la première image (`renderer.compileAsync` / `KHR_parallel_shader_compile`, variantes d'ombres, réflexion des uniformes étalée par petites tâches).
-  - `src/paint-wait.js` — laisse la nouvelle vue finir sa première peinture avant de dimensionner et d'insérer le canvas WebGL, pour que le premier appel GL n'attende pas le processus GPU.
-  - `src/partviewer.js` — visionneuse 3D interactive de la fiche pièce, chargée à la demande (renderer créé par `warm-renderer.js`) ; si WebGL manque, elle n'est pas montée et la fiche garde l'illustration de la pièce ; libère la pièce précédente à chaque changement de pièce (et toute pièce devenue obsolète pendant un chargement rapide) ; `dispose()` libère la pièce courante, l'environnement et le contexte WebGL.
-  - `public/models/` — modèles 3D réels au format GLB (113 à 305 Ko chacun) et leurs crédits.
-  - `public/env/studio.hdr` — HDRI studio équirectangulaire 512 × 256 (512 Ko, généré pour PinPilot) : grande boîte à lumière chaude, bande zénithale, appoint froid, rim light orange et éclats spéculaires.
-  - `public/thumbs/` — vignettes WebP 320 px des 38 pièces de l'inventaire (27 du kit + 11 bonus).
-  - `wrangler.jsonc` — configuration Cloudflare Workers du site en ligne : Worker `pinpilot`, assets statiques servis depuis `dist/`.
-  - `docs/PLAN-AMELIORATION.md` — plan d'amélioration continu : fonctionnalités vérifiées, anomalies relevées par le test « comme un utilisateur », idées classées par priorité et feuille de route (guide d'accueil pro, robot à IA locale, suggestions d'idées).
-
-## Modèles 3D et crédits
-
-Les modèles suivants sont l'œuvre de **vinish.dev** (https://vinish.dev/free-3d-models/), publiés sous licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) et modifiés pour la scène :
-
-- **Microcontroller Dev Board** — Arduino Uno (mise à l'échelle et positionnement).
-- **LCD Display Module** — écran LCD 1602 (rotation, mise à l'échelle, écran dynamique ajouté par-dessus la vitre).
-- **Breadboard With Jumper Wires** — breadboard 830 points (seule la plaque nue est gardée, texture remplacée pour aligner les trous sur le câblage, mise à l'échelle).
-- **Through Hole LEDs** — LED 5 mm du guide (lentille de chaque couleur recentrée, pattes en étain ajoutées, mise à l'échelle).
-- **Single Board Computer** — pièce bonus « Carte type Raspberry Pi » de la visionneuse 3D (mise à l'échelle).
-
-Les résistances, fils, potentiomètre, DHT11, HC-SR04, les autres pièces de l'inventaire et les pièces bonus sont modélisés par le code de PinPilot (`src/parts3d.js` et `src/parts3d-bonus.js`). Les crédits complets sont aussi dans [`public/models/CREDITS.md`](public/models/CREDITS.md).
-
-L'HDRI `public/env/studio.hdr` est généré pour PinPilot (aucune licence tierce). Le décodeur Draco est celui fourni par Three.js (Apache 2.0) ; il n'est téléchargé que si un GLB compressé est détecté.
-
-## Avancement
-
-- [x] Base visuelle v1 : thème beige clair, animations en fondu, les deux onglets avec les données de démonstration.
-- [x] Refonte v2 : palette lin / terre cuite / sauge, typographies, onglets à pastille coulissante, sections numérotées.
-- [x] Inventaire : kits de démarrage, ajout libre, fiche pièce, sauvegarde dans le navigateur.
-- [x] Projets : « Vérifier une idée », « Inspire-moi », compatibilité en direct, lancement du guide.
-- [x] Catalogue de projets élargi : 13 idées de montages hors projet vedette (maison, bureau, jeux, apprentissage) avec matériel détaillé, compatibilité en direct et trois idées compatibles avec le kit Découverte Minimal ; « Inspire-moi » propose jusqu'à quatre idées.
-- [x] Guide 33 étapes : progression sauvegardée, contenu complet, code Arduino et copie.
-- [x] Vue 3D : scène Three.js, pièces, fils par étape, caméras, filaire, légendes.
-- [x] Modèles 3D réels : Arduino, breadboard et LCD (CC BY 4.0), chargés automatiquement et mis en cache.
-- [x] Inventaire 3D : vignettes WebP des 38 pièces (27 du kit + 11 bonus), visionneuse interactive, LED et capteurs détaillés dans le guide, éclairage, ombres et textures améliorés.
-- [x] Bibliothèque 3D enrichie : pièces du kit plus réalistes (barrettes, broches dorées, étiquettes VCC/DATA/GND, vis, ouïes, marquages) et 11 pièces bonus hors kit dont une carte type Raspberry Pi en GLB réel.
-- [x] Réalisme 3D : circuits imprimés dessinés (pistes, pastilles dorées, sérigraphie), plastiques vernis, métaux brossés, LED à collerette et armature visible, composants traversants détaillés, tapis de travail quadrillé et ombres de contact.
-- [x] Guides pas à pas des 13 montages du catalogue : 114 étapes avec câblage broche à broche, points à vérifier, dépannage et 13 codes Arduino complets, ouverts depuis les cartes, « Vérifier une idée » et « Inspire-moi ».
-- [x] Aperçu de chaque guide : rendu 3D du montage fini, catégorie (Maison, Jeux, Apprentissage, Bureau, Cuisine, Sécurité, Science), « À quoi ça sert », « Ce que tu vas apprendre » et fiche du projet.
-- [x] Aide locale : chat hors ligne branché sur les données du guide actif.
-- [x] Guides 3D pas à pas des 13 montages du catalogue : scène générique animée (montage progressif, fils tracés, « Voir le branchement », caméras, filaire, légendes), 222 fils résolus vers les broches et les composants.
-- [x] Guide actif : sélection depuis les cartes, « Vérifier une idée », « Inspire-moi » ou « Commencer le montage » ; carte vedette avec aperçu animé (écran, afficheur 7 segments, LED, servo, ventilateur), aperçus 3D sur toutes les cartes, progression conservée par guide et onglet Guide 3D basculé sur le guide choisi.
-- [x] Tri du catalogue (Priorité avec la station météo en premier, Difficulté, Durée) et reprise exacte au rechargement : guide actif, onglet ouvert, étape, validations et tri.
-- [x] Refonte visuelle v4 « poste de travail » : en-tête et héros retravaillés, console de tri, carte vedette en encre avec écran de contrôle encadré, cartes à cadre papier, boîtier 3D, modale et aide harmonisées, tablettes et mobiles vérifiés.
-- [x] Refonte visuelle v4.1 « écran d'atelier en verre liquide » : HUD, boutons d'action, indice, platine de commandes et visionneuse 3D en verre clair dépoli (flou d'arrière-plan, reflets spéculaires, liserés blancs, texte encre, accents cuivre et puces signal brillantes), bouton désactivé en verre neutre, platine sous la vitre jusqu'à 1080 px sans recouvrir le titre de l'étape, aperçu 3D en vignette au coin bas droit des cartes, pastille d'onglet calée au sous-pixel sur l'onglet actif (redimensionnement et chargement de police compris).
-- [x] Visionneuse 3D des montages : vignettes 3D agrandies dans les cartes (154 px sur ordinateur, 112 px sur mobile) avec un bouton « Voir en 3D » au survol (toujours visible au doigt) ; un clic ouvre une modale en verre clair dépoli qui affiche le montage fini en grand dans la scène 3D du projet (station météo ou scène générique), avec rotation au glisser, molette ou pince pour le zoom, rotation automatique, boutons zoom et recentrage, repli sur l'image WebP si WebGL manque, et accès direct au guide 3D.
-- [x] Test complet « comme un utilisateur » et plan d'amélioration continu (`docs/PLAN-AMELIORATION.md`) : 93 vérifications, quick wins corrigés (lien `?guide=` seul, aide contextuelle, fiche Aperçu fidèle à la progression, apprentissages de la station, textes).
-- [x] Refonte visuelle v3 « banc d'atelier » : héros sombre avec schéma de câblage, titres Bricolage Grotesque, palette encre sapin / cuivre / signal, HUD 3D et panneau de code revisités, lien d'évitement clavier.
-- [x] Fils plus visibles (plus épais, halo lumineux, embouts de connecteur), branchement animé automatiquement à chaque changement d'étape et animation « Voir le branchement » rejouable avec zooms sur les broches.
-- [x] Fils qui contournent les composants : potentiomètre planté par la rangée f (colonnes 1, 2 et 3), DHT11 contourné par l'avant de la carte, LED contournées par le dessous de la lentille ; les fils d'alimentation 5 V et GND sortent par l'avant de l'Arduino, contournent son bord droit puis longent la marge gauche de la breadboard jusqu'aux rails, sans toucher la carte ni le potentiomètre ; aucun fil ne traverse une pièce.
-- [x] Refonte visuelle v4.4 « Guide 3D pas à pas » : HUD d'étape compact (étape en grand, légende du fil), étiquettes de scène en pastilles de verre clair, platine de commandes en français (3/4, Dessus, Côté, Iso, Recentrer), câblage broche à broche en fiches de connexion (flèche, pastille de couleur, compteur de fils), progression à trois états (validée, en cours, à venir) et panneau d'étape en verre clair.
-- [x] Refonte visuelle v4.5 « Cap sur la scène 3D » : en-tête de guide compact, stepper sur une seule rangée défilante, platine de commandes en barre fine sous la vitre (la scène n'est plus masquée), bouton d'aide réduit à une pastille discrète, boutons Précédent / Valider / Suivant en fin de panneau et barre d'action fixe en bas sur mobile, lecture du branchement qui fait défiler la vue 3D à l'écran, textes du câblage agrandis ; la 3D est visible dès le premier écran sur ordinateur et sur mobile.
-- [x] Optimisation des performances : chargement différé de Three.js et des scènes 3D, du chat et du QR code (morceaux séparés par Vite, three.js isolé pour le cache navigateur, préchargement intelligent au survol ou pendant un temps mort), cache des textures dessinées partagé entre scènes, ombres recalculées une seule fois par étape, libération forcée du contexte WebGL à la fermeture et préchargement des modèles GLB.
-- [x] Visionneuse 3D : tous les fils du montage fini sont affichés en couleur pleine (avant, seuls ceux de la dernière étape étaient vifs, les autres étaient délavés) ; animation « Voir le branchement » raccourcie et retour à la vue d'ensemble automatique.
-- [x] Boutons du guide : **Suivant →** devient l'action principale (vert sur mobile, encre sur ordinateur) pour passer à l'étape suivante ; **Valider** devient un bouton secondaire (coche, état « Validée ») qui marque l'étape comme faite.
-- [x] Refonte visuelle v5.0 « Atelier » : grille éditoriale plus aérée, titre et légendes plus lisibles, cartes et boutons retravaillés, barre d'action mobile claire, et **mode sombre « Atelier de nuit »** (bouton lune / soleil dans l'en-tête, choix gardé, thème du système par défaut, scène 3D qui s'assombrit sans reconstruire ses textures).
-- [x] Optimisation du nouveau visuel : les flous d'arrière-plan coûteux sont supprimés ou remplacés par des fonds opaques, les transitions sont coupées quand le système demande « mouvement réduit », le changement de thème ne recharge pas la scène 3D, les animations de branchement sont plus courtes.
-- [x] Finitions v5.1 (retour d'un test « comme un utilisateur ») : panneau 3D opaque (le code qui défile dessous ne le traverse plus), sélecteur « Changer de montage » dans l'en-tête du guide, fondu du stepper quand il reste des étapes hors champ, notifications en haut sur mobile, pastille d'aide qui s'efface au défilement, accroche du héros raccourcie, étiquettes d'info agrandies, cadre 3D mobile moins haut, vue sombre de la scène 3D plus profonde et plan d'ouverture plus large.
-- [x] Refonte v6 « Atelier vivant » : la beauté passe avant la vitesse. Grain de papier sur la page, verre dépoli restauré sur les surfaces clés (HUD 3D, carte de progression, barre d'action mobile, en-tête, pastille Aide, modale 3D), panneaux et cartes en papier glacé avec accents cuivre au survol, micro-animations sur `transform` / `opacity` (éclat des boutons, anneau de l'étape en cours, reflet de la barre de progression, icône de thème), tapis de travail 3D texturé (fibres, quadrillage 1 cm / 2 cm, croix cuivre) avec variante nuit et éclairage adapté au thème. Flous allégés (14 px au lieu de 28 px, 5 surfaces floutées sur le guide au lieu de 62 avant optimisation), zéro animation de `box-shadow` ou `filter`. Le mode « mouvement réduit » coupe les grands déplacements mais laisse les micro-animations douces. Tapis 3D sorti dans `src/table-texture.js` pour être partagé par les deux scènes.
-- [x] Corrections d'audit : le focus clavier reste sur le bouton Suivant, Valider ou le sélecteur de montage après un changement d'étape ou de guide ; « Dernière étape » s'affiche partout à la fin ; la barre décorative de faux éditeur a été retirée de la carte de code ; noms d'accessibilité distincts pour les deux barres d'action.
-- [x] Corrections v6.1 : la scène 3D collante reste dans sa colonne et s'arrête 20 px au-dessus de la carte de code (elle ne passe plus par-dessus en défilant) ; les quatre statistiques de la carte vedette (niveau, durée, étapes, avancement) sont réparties en quatre colonnes égales et centrées ; performance 3D : qualité adaptative (pleine netteté à l'arrêt, résolution réduite par paliers pendant les mouvements lents, retour automatique à l'arrêt), embouts de fils fusionnés en un maillage partagé, tubes et pastilles allégés (appels de rendu et triangles en baisse d'environ 18 % au dernier étage, pixels de rendu en baisse d'environ 25 % sur un écran 1,25× : 1,29 M → 0,97 M, ratios 1,875 → 1,625, soit −13 % par côté), rendu logiciel à 1,5× au repos et 1× pendant les mouvements ; logique de qualité et géométrie d'embout sorties dans `src/scene-quality.js` et `src/wire-geo.js` ; capture du catalogue mise à jour.
-- [x] Refonte v7 « Luxury Hardware · Liquid Glass PCB » + intro vidéo : intro plein écran (`public/intro.mp4`, lecture auto muette sans boucle, « Passer » discret en verre, dernier plan figé avec un vrai bouton « Entrer sur le site » superposé à la pastille de la vidéo, fondu-flou de sortie et site rendu derrière), anti-répétition de 60 000 ms au rafraîchissement (`pinpilot_last_visit`, saut immédiat sans flash, vidéo non chargée), refonte complète du design en couche `src/luxury.css` : noir profond et anthracite, verre « Liquid Glass » vert PCB (dégradé, flou 20 px saturé, bordure `rgba(130,210,175,0.16)`, reflet haut), orange chaud `#E87A3E` pour les points focaux, gris sourds `#8E8E93`, titres Plus Jakarta Sans serrés, labels mono aérés, fond à traces PCB, boutons pilules, nouveaux visuels pour le HUD 3D, le tableau de câblage, l'éditeur de code, l'aide et les modales ; thème sombre permanent (bouton lune/soleil retiré) ; capture d'écran et README mis à jour.
-- [x] Refonte v8 « Modèles réels et HDRI » : éclairage PBR par HDRI studio (`RGBELoader` + `PMREMGenerator`, `public/env/studio.hdr`) avec `envMapIntensity` sur les matériaux GLB, repli `RoomEnvironment` et préchargement ; normalisation automatique par `Box3` de tous les modèles GLB des scènes (Arduino, breadboard, LCD, LED, carte Pi) ; support Draco à la demande (import dynamique, décodeurs fournis par Three.js) ; libération de la pièce précédente à chaque changement dans la visionneuse (y compris pièce obsolète en cas de double-clic) et des environnements/scènes via `dispose()` ; repli procédural discret conservé si un GLB manque.
-- [x] Intro v8 : bouton « Entrer sur le site » compact (186 × 54 px sur ordinateur, 174 × 50 px sur mobile, au lieu de 551 × 156 px), cadrage 16/9 sur fond noir pur avec vignettage et masque qui effacent la pastille peinte et les dérives verdâtres, titre et robot entiers en portrait et en 21/9, chargement de la vidéo seulement à l'affichage de l'intro.
-- [x] Optimisations v8 : `intro.mp4` (2,97 Mo depuis le ré-encodage v8.1) n'est plus téléchargé au rechargement sous 60 s (chargement du build initial mesuré : 2,09 Mo, 0 requête vidéo, 0 requête Draco) ; décodeur Draco sorti du chargement initial (import dynamique) et doublon de décodeurs supprimé (0,75 Mo de moins dans `dist`) ; dépendance npm `@fontsource-variable/bricolage-grotesque` (déjà retirée de l'import en v7) supprimée de `package.json` et `bun.lock` ; CSS mort du bouton de thème et icônes lune/soleil supprimés ; HDRI préchargé pendant les temps morts (guide instantané).
-- [x] Intro v8.1 — couleur identique sur tous les navigateurs (dont Brave) : la vidéo d'origine déclarait des métadonnées incohérentes (primaires BT.709, transfert sRGB, matrice BT.601, aucun atome `colr`) ; ré-encodage sans conversion RVB avec tags BT.709 cohérents dans le VUI et `colr nclx` (1/1/1, plage limitée), suppression de la piste audio inutile (vidéo toujours muette), de l'espace libre et du manifeste C2PA, `faststart` : 3 717 788 → 2 968 615 octets (−20 %), 240 images conservées, captures Edge/Brave identiques (fin de plan : écart 0).
-- [x] Réactivité v8.1 — plus de gel de ~2 s au clic sur le guide 3D (mesures Edge headless, 1440 × 1000, build de production) : clic tardif → une seule tâche longue de ~65–75 ms au lieu de 913–1605 ms + 438–481 ms ; clic précoce → ~220 ms au maximum au lieu de ~1,1–1,6 s + 0,43 s ; canvas 3D inséré vers 1,2 s et interface réactive pendant la construction. Préchargement des GLB des deux scènes, amorçage GPU dans un Web Worker, renderer et PMREM HDRI préparés pendant un temps calme (jamais pendant un défilement), construction progressive de la scène par étapes avec annulation propre, compilation des shaders en parallèle (`compileAsync`), vérification des journaux de shaders désactivée, sonde WebGL jetable supprimée, environnements et scènes annulées libérés.
-- [x] HUD mobile v8.1 : carte d'étape 3D compacte sur mobile (390 px : 216 × 164 → 184 × 118 px ; 320 px : 172 × 114 px ; desktop 1440 px inchangé à 247 × 147 px), titre sur une ligne, sous-titre et légende conservés, textes ≥ 10 px ; capture `docs/screenshots/mobile.jpg` mise à jour.
-- [x] Câblage 3D des 13 guides génériques (v8.2) : les fils ne traversent plus les composants. Routeur dans `src/guide-scenes.js` (obstacles 3D par pièce, A* sur grille pas de 0,05, noyau dur autour des traces précédentes, deux hauteurs de croisière 0,52 et 0,69 avec chaleur par couche, ports posés un par un avec écart minimal et angle limité, sortie droite devant les broches du LCD, raccords par type de broche, courbes lissées) ; broches recalées (afficheur 4 chiffres, 74HC595, HC-SR04, LCD, potentiomètre, servo, moteur, relais, DHT11, buzzer, joystick, infrarouge, LDR, LED RVB) et chevauchements de composants corrigés (résistances de LED, DHT11, LDR) ; rayon des fils 0,044 → 0,055 pour la lisibilité. Vérification numérique sur les 13 guides : 0 collision, 0 fil non résolu, 66 superpositions longues (plus de 25 cm) sur 2 152 paires contre 184 à 267 avant, 411 paires proches (moins de 11 cm) contre environ 750 avant ; 13 captures finales regardées en rendu GPU et en rendu logiciel (0 erreur console). Limite : sur les guides denses (afficheur 4 chiffres et 74HC595 : thermo-appoint, compteur, minuteur, console LCD), des fils se croisent encore ou se superposent par endroits.
-- [x] Mode « sans accélération matérielle » (v8.2) : détection hors fil principal du renderer logiciel (Worker `OffscreenCanvas` + `WEBGL_debug_renderer_info`, sonde unique si WebGL absent), classe `low-power` sur `<html>` posée en ~0,4 s, CSS allégé (plus de `backdrop-filter`, surfaces opaques, ombres/filtres/animations décoratives neutralisés) et 3D allégée pour les deux scènes, la visionneuse et les vignettes (sans MSAA, ni ombres, ni PMREM HDRI, 1× fixe, matériaux Lambert, textures réduites, pas de préchauffage au repos, GLB attendus après la première image). Mesures Edge headless 1440 × 1000, build de production, rendu SwiftShader (`--disable-gpu --enable-unsafe-swiftshader`) : inventaire au repos et au défilement ~17 ms/image avec 0 longue tâche (avant : 27–40 ms de moyenne, jusqu'à 70 ms, 6 à 9 trous > 50 ms) ; clic sur le guide 3D : canvas à ~400–530 ms (avant ~1,36 s), longues tâches 188 ms puis 61 + 297 ms en lien direct (avant 557 + 795 ms) ; orbite 3D : ~17 ms de moyenne, max 21 ms, 0 longue tâche (avant : 65 ms de moyenne, 40 trous > 50 ms) ; lien direct station météo : canvas ~820 ms, orbite ~19 ms de moyenne malgré une tâche de 563 ms au chargement de la dernière étape ; intro en low-power : lecture auto, CTA 186 × 54 px à 6,3 s, 0 erreur. GPU normal (Edge D3D11) : classe absente, aucune régression (canvas ~1,1 s, orbite ~7 ms, 0 erreur console). WebGL totalement absent (guide et fiche pièce ouverts) : illustration de secours affichée, 0 erreur console, `data-render-mode` = `none` (la raison passe de `software` à `none` dès que la page refuse le contexte) ; la visionneuse de pièces partage la création de renderer des scènes (`createViewRenderer`). Non testé dans le vrai navigateur Comet (simulation par Edge avec WebGL et composition logiciels SwiftShader) ni sur téléphone réel.
-- [x] Site en ligne (v8.3) : publié sur [pinpilot.nonocars13.workers.dev](https://pinpilot.nonocars13.workers.dev/) — Worker Cloudflare `pinpilot` (`wrangler.jsonc`), assets statiques servis depuis `dist/`.
-- [x] Navigation à 3 onglets (v8.3) : « Montages » (onglet par défaut au lancement : héros compact, barre « Vérifier une idée » et catalogue « Montages compatibles » dès le premier écran), « Inventaire » (en-tête « Mon inventaire », kits de démarrage, inventaire sur le bureau, fiche pièce 3D, bonus hors kit) et « Guide 3D » (guide actif, progression, scène 3D, code Arduino, « Retour à l'inventaire »). Onglet mémorisé (`tab` + `tabV: 2`, une ancienne sauvegarde « inventaire » rouvre « Montages ») ; flèches clavier sur les trois onglets ; aide locale disponible partout ; captures d'écran et README mis à jour.
-- [x] Partage en ligne (v8.3) : bouton « Partager l'étape » activé (`shareStepEnabled = true` dans `src/data.js`) — QR code et lien direct `?guide=…&etape=…` vers l'adresse publique du site.
-- [x] Idées et bras robotisé (v8.4) : puces « Idées pour toi » sous la barre « Vérifier une idée » (montages réalisables avec l'inventaire, idées originales à monter), commande « Des idées ? » dans l'aide locale, nouveau guide pas à pas « Bras robotisé programmable » (12 étapes, 42 fils, 13 pièces) avec sa mise en page 3D, onglets en verre liquide.
-- [x] Câblage 3D lisible et écran LCD posé (v8.4) : routeur à six couches de croisière (0,52 → 1,32) dans `src/guide-scenes.js`, pièces bloquantes selon la hauteur de leur sommet, quais et tronçons de sortie réservés devant chaque porte, raccords en « post » pour le LCD (un fil du LCD croise toujours au-dessus de la barrette porteuse), courbes Catmull-Rom centripètes (plus de ventre dans les virages) ; le LCD de la console, du bras et de la station météo est le module réel `lcd-display-module.glb` posé sur une barrette porteuse noire à 16 douilles (l'écran ne flotte plus au-dessus de la breadboard). Audit `bun run audit:wires` sur les 14 guides génériques (264 fils) : 0 collision et 0 fil non résolu sur les 13 guides historiques (195 fils : 67 contacts, 37 superpositions, 16 croisements) et sur la console LCD (27 fils : 18 contacts, 6 superpositions, 4 croisements) ; avant le lot (13 guides, 222 fils, ancienne boîte LCD sans barrette) : 317 collisions, 394 contacts, 308 superpositions, 226 croisements. Limite : le bras robotisé programmable (42 fils), très dense, garde 15 collisions (9 dans le bouton, 4 dans le buzzer, 2 dans le LCD), 74 contacts et 49 superpositions ; dans la scène dédiée de la station météo (hors audit), les fils du LCD descendent encore sous le module à travers la barrette porteuse. L'aperçu `public/previews/bras-programmable.webp` complète les 15 aperçus du catalogue.
-- [ ] Finitions : contrôle tablette, textes.
-
-## Captures d'écran
-
-| Écran | Capture |
-| --- | --- |
-| Accueil — onglet « Montages » au lancement (héros compact, « Vérifier une idée », début du catalogue) | ![Accueil](docs/screenshots/accueil.jpg) |
-| Inventaire — onglet « Inventaire » (kits de démarrage et inventaire sur le bureau) | ![Inventaire](docs/screenshots/inventaire.jpg) |
-| Catalogue de montages (guide actif en carte vedette et 13 aperçus 3D) | ![Catalogue de montages](docs/screenshots/projets.jpg) |
-| Visionneuse 3D d'un montage (rotation, zoom, rotation auto) | ![Visionneuse 3D](docs/screenshots/apercu-3d.jpg) |
-| Guide 3D — station météo, étape 6, fil et tableau de câblage | ![Guide 3D](docs/screenshots/guide-3d.jpg) |
-| Aide locale (chat) par-dessus le guide | ![Aide](docs/screenshots/aide.jpg) |
-| Guide pas à pas — aperçu (feu tricolore) | ![Aperçu du guide](docs/screenshots/guide-ecrit.jpg) |
-| Guide pas à pas — code Arduino | ![Code Arduino](docs/screenshots/guide-code.jpg) |
-| Intro vidéo — fin de plan et bouton « Entrer sur le site » | ![Intro](docs/screenshots/intro.jpg) |
-| Version mobile — accueil « Montages » | ![Mobile accueil](docs/screenshots/mobile-accueil.jpg) |
-| Version mobile — onglet « Inventaire » | ![Mobile inventaire](docs/screenshots/mobile-inventaire.jpg) |
-| Version mobile — guide 3D | ![Mobile](docs/screenshots/mobile.jpg) |
+- **Modèles GLB** (Arduino Uno, LCD 1602, breadboard 830, LED 5 mm, carte type Raspberry Pi) : **vinish.dev** sous licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), adaptés pour PinPilot. Détails complets dans [`public/models/CREDITS.md`](public/models/CREDITS.md).
+- **Modèles Sculta** (`public/models/sculta/`) et **pièces procédurales** (`src/parts3d*.js`) : créés pour PinPilot.
+- **Polices auto-hébergées** : Space Grotesk & Plus Jakarta Sans (`@fontsource-variable`).
+- **QR Code** : `qrcode-generator` (MIT).
+- **Décodeur Draco** : Three.js (Apache 2.0), chargé uniquement si nécessaire.

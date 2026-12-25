@@ -939,6 +939,12 @@ export function stepPanelTemplate({ guide, stepIndex, owned, partsMap, validated
         <ul class="checks">${checksHtml}</ul>
       </section>
 
+      ${
+        step.id === 'code'
+          ? `<p class="tip">${icons.bolt}<span><strong>Alimentation du montage :</strong> branche le câble USB-B sur le port argenté de l’Arduino Uno (5 V via PC pour téléverser). Une fois le code envoyé, il reste en mémoire : tu peux aussi l’alimenter sans PC via un chargeur USB 5 V, une powerbank ou la prise Jack DC noire (7–12 V, pile 9 V du kit).</span></p>`
+          : ''
+      }
+
       ${step.tip ? `<p class="tip">${icons.bulb}<span>${escapeHtml(step.tip)}</span></p>` : ''}
 
       <section class="trouble-box">

@@ -15,7 +15,7 @@ import { rng, grainRough, sharedTex, disposeLocal } from './parts3d-common.js'
 import { createOrbitZoom } from './orbit-zoom.js'
 import { PAPER } from './iso-style.js'
 import { tableTexture, tableTextureDark, tableBumpTexture } from './table-texture.js'
-import { createDupontEnd } from './wire-geo.js'
+import { createDupontEnd, buildUsbPowerCable } from './wire-geo.js'
 import { createSceneQuality } from './scene-quality.js'
 import { buildProjectScene, ARDUINO, LCD_CENTER, LCD_STAND } from './guide-scenes.js'
 import { createDemo, drawGenericLcd, DEMO_FRAME_MS, DEMO_MIN_DT } from './scene-demo.js'
@@ -433,7 +433,7 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
   /* ---------- Pièces et montage progressif ---------- */
 
   const install = []
-  function addInstall(id, obj, step, lift) {
+  function addInstall(id, obj, step, lift, slideX = 0) {
     const guidedLift = lift > 0 ? Math.max(0.68, lift * 1.25) : 0
     install.push({
       id,
@@ -442,6 +442,7 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
       pivot: obj.position.clone(),
       base: obj.position.clone(),
       lift: guidedLift,
+      slideX,
       shown: false,
       active: false,
       seated: false,
@@ -457,6 +458,13 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
   if (unoFallback) arduinoGroup.add(unoFallback)
   scene.add(arduinoGroup)
   addInstall('arduino', arduinoGroup, plan.arduinoStep, 0)
+
+  // Câble d'alimentation USB-B 5 V : se branche à l'étape Code / Téléversement et reste alimenté au test.
+  const usbCable = buildUsbPowerCable(ARDUINO.x, ARDUINO.z)
+  scene.add(usbCable)
+  const codeStepIdx = steps.findIndex((s) => s.id === 'code')
+  const usbStep = codeStepIdx >= 0 ? codeStepIdx : Math.max(0, steps.length - 2)
+  addInstall('usbCable', usbCable, usbStep, 0.95, -1.15)
 
   const breadboardGroup = new THREE.Group()
   breadboardGroup.position.set(BB.x, 0, BB.z)
@@ -783,7 +791,15 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
 
   // Pose guidée en 3 temps : présentation en vol au-dessus des trous (0→0.26), descente verticale
   // précise le long du faisceau cyan (0.26→0.84), puis enclenchement tactile avec anneau + son (0.84→1).
+  // Pour le câble USB-B (slideX), l'insertion se fait horizontalement dans le port argenté de l'Arduino.
   function applyPop(it, k) {
+    if (it.slideX) {
+      const p = easeInOut(Math.min(1, k / 0.84))
+      const dx = it.slideX * (1 - p)
+      it.obj.scale.setScalar(1)
+      it.obj.position.set(it.base.x + dx, it.base.y, it.base.z)
+      return
+    }
     let s = 1
     let curLift = it.lift
     let guideOpacity = 1
@@ -858,10 +874,15 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
       changed = true
       if (!it.seated && k >= 0.84) {
         it.seated = true
-        const groundY = it.base.y > 0.18 ? 0.228 : 0.016
-        const radius = it.id === 'lcd' ? 0.72 : it.lift >= 0.9 ? 0.46 : 0.28
-        animFx.spawnRing([it.pivot.x, groundY, it.pivot.z], { color: 0x22d3ee, radius, dur: 0.52 })
-        playPartSeat()
+        if (it.id === 'usbCable') {
+          animFx.spawnRing([it.base.x + 0.08, 0.34, it.base.z], { color: 0x22d3ee, radius: 0.42, dur: 0.55 })
+          playPlug()
+        } else {
+          const groundY = it.base.y > 0.18 ? 0.228 : 0.016
+          const radius = it.id === 'lcd' ? 0.72 : it.lift >= 0.9 ? 0.46 : 0.28
+          animFx.spawnRing([it.pivot.x, groundY, it.pivot.z], { color: 0x22d3ee, radius, dur: 0.52 })
+          playPartSeat()
+        }
       }
       if (k >= 1) {
         it.active = false

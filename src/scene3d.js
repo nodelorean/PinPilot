@@ -14,7 +14,7 @@ import { buildDht, buildHcsr, buildLed, buildPot, resistorLayers } from './parts
 import { rng, grainRough, brushedRough, sharedGeo, sharedMat, sharedTex, disposeLocal, xform, instanced, mergeGeo } from './parts3d-common.js'
 import { createOrbitZoom } from './orbit-zoom.js'
 import { tableTexture, tableTextureDark, tableBumpTexture } from './table-texture.js'
-import { createDupontEnd } from './wire-geo.js'
+import { createDupontEnd, buildUsbPowerCable } from './wire-geo.js'
 import { createSceneQuality } from './scene-quality.js'
 import { isLowPower } from './low-power.js'
 import { ISO_BASE_ASPECT, PAPER } from './iso-style.js'
@@ -1194,7 +1194,7 @@ const CALLOUTS = [
   ['led-verte', 'LED verte · D5', [0.3, 0.9, 0.82]],
   ['led-jaune', 'LED jaune · D6', [1.05, 0.9, 0.82]],
   ['led-rouge', 'LED rouge · D13', [2.05, 0.9, 0.82]],
-  ['code', 'USB → PC', [-5.75, 1.0, -0.5]],
+  ['code', 'Alimentation USB 5 V → PC / Chargeur', [-6.45, 0.95, -0.4]],
   ['code', 'Code téléversé', [-4.55, 0.95, 0.2]],
   ['test', 'Écran LCD', [LCD_CENTER.x, 2.3, LCD_CENTER.z]],
   ['test', 'HC-SR04', [4.175, 1.9, 0.34]],
@@ -1556,6 +1556,11 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
 
   const animFx = createAnimFx(scene)
 
+  const usbCable = buildUsbPowerCable(ARDUINO.x, ARDUINO.z)
+  scene.add(usbCable)
+  const codeStepIdx = steps.findIndex((s) => s.id === 'code')
+  const usbStep = codeStepIdx >= 0 ? codeStepIdx : Math.max(0, steps.length - 2)
+
   // Montage progressif : chaque pièce n'apparaît qu'à partir de l'étape où elle est nécessaire.
   // Les étapes viennent de data.js (step.parts) : si l'ordre change, l'apparition suit.
   const stepOf = (...ids) => {
@@ -1582,12 +1587,14 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     ['hcsr', hcsr, hcsrStep, [4.175, 0.22, 0.34], 1.05],
     ...leds.children.map((led, i) => [`led${i}`, led, ledSteps[i], [led.position.x, 0.42, 0.82], 0.72]),
     ...ledSteps.map((st, i) => [`r${i}`, resistorProxy(i), st, [RESISTOR_SLOTS[i].x, 0.3, 0.5], 0.65]),
+    ['usbCable', usbCable, usbStep, [usbCable.position.x, usbCable.position.y, usbCable.position.z], 0.95],
   ].map(([id, obj, step, pivot, lift]) => ({
     id,
     obj,
     step,
     pivot: new THREE.Vector3(...pivot),
     lift,
+    slideX: id === 'usbCable' ? -1.15 : 0,
     base: obj.position.clone(),
     shown: true,
     active: false,
@@ -1600,7 +1607,15 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
 
   // Pose guidée en 3 temps : présentation en vol au-dessus des trous (0→0.26), descente verticale
   // précise le long du faisceau cyan (0.26→0.84), puis enclenchement tactile avec anneau + son (0.84→1).
+  // Pour le câble USB-B (slideX), l'insertion se fait horizontalement dans le port argenté de l'Arduino.
   function applyPop(it, k) {
+    if (it.slideX) {
+      const p = easeInOut(Math.min(1, k / 0.84))
+      const dx = it.slideX * (1 - p)
+      it.obj.scale.setScalar(1)
+      it.obj.position.set(it.base.x + dx, it.base.y, it.base.z)
+      return
+    }
     let s = 1
     let curLift = it.lift
     let guideOpacity = 1
@@ -1680,7 +1695,10 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
       changed = true
       if (!it.seated && k >= 0.84) {
         it.seated = true
-        if (it.id !== 'lcdScreen' && it.id !== 'lcdGlass') {
+        if (it.id === 'usbCable') {
+          animFx.spawnRing([it.base.x + 0.08, 0.34, it.base.z], { color: 0x22d3ee, radius: 0.42, dur: 0.55 })
+          playPlug()
+        } else if (it.id !== 'lcdScreen' && it.id !== 'lcdGlass') {
           const radius = it.id === 'lcd' ? 0.72 : it.id === 'hcsr' ? 0.56 : it.id === 'dht' || it.id === 'pot' ? 0.4 : 0.26
           animFx.spawnRing([it.pivot.x, BB_TOP + 0.008, it.pivot.z], { color: 0x22d3ee, radius, dur: 0.52 })
           playPartSeat()
@@ -2646,7 +2664,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     // pointes et anneaux d'animation, tapis) ; les ressources marquées `userData.shared` sont
     // conservées pour les scènes suivantes.
     for (const p of Object.values(parts)) disposeLocal(p)
-    for (const o of [lcdScreen, lcdGlass, pot, dht, hcsr, resistorBank, ...wires, tip, spot]) disposeLocal(o)
+    for (const o of [lcdScreen, lcdGlass, pot, dht, hcsr, resistorBank, usbCable, ...wires, tip, spot]) disposeLocal(o)
     disposeLocal(table)
     for (const c of callouts) c.el.remove()
     try {

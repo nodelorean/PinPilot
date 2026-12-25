@@ -1206,18 +1206,18 @@ export const project = {
     },
     {
       id: 'code',
-      hud: 'Code & téléversement',
-      title: 'Installer les bibliothèques et téléverser le code',
+      hud: 'Alimentation USB & code',
+      title: 'Alimenter en USB, installer les bibliothèques et téléverser',
       intro:
-        "Le code utilise deux bibliothèques : LiquidCrystal, déjà incluse dans l'IDE Arduino, et la bibliothèque DHT d'Adafruit pour le capteur. Installe-les, branche l'Arduino en USB avec le câble fourni, puis téléverse le programme.",
+        "Branche le câble USB-B sur le port argenté de l'Arduino Uno : il alimente toute la station en 5 V (carte, écran LCD, capteurs et LED) et permet de téléverser le programme. Le code utilise LiquidCrystal (déjà incluse) et la bibliothèque DHT d'Adafruit.",
       parts: [{ id: 'uno', qty: 1 }],
       wires: [],
       checks: [
+        'Le câble USB-B est branché sur l’Arduino Uno : sa LED verte « ON » et le rétroéclairage du LCD s’allument.',
         'La bibliothèque « DHT sensor library » d’Adafruit est installée, avec sa dépendance Adafruit Unified Sensor.',
-        'Dans l’IDE Arduino, la carte Arduino Uno et le bon port sont sélectionnés.',
-        'Le téléversement se termine sans erreur.',
+        'Dans l’IDE Arduino, la carte Arduino Uno et le bon port sont sélectionnés, puis le téléversement réussit.',
       ],
-      tip: 'Pour installer une bibliothèque : menu Croquis → Inclure une bibliothèque → Gérer les bibliothèques, puis cherche « DHT sensor library » et clique sur Installer.',
+      tip: 'Une fois le code téléversé, il reste en mémoire dans l’Arduino : tu peux débrancher le PC et alimenter la station en autonome avec un chargeur USB 5 V, une batterie externe (powerbank) ou la pile 9 V du kit sur la prise Jack DC noire (7–12 V).',
       troubles: [
         {
           q: 'Le téléversement échoue',
@@ -1231,10 +1231,10 @@ export const project = {
     },
     {
       id: 'test',
-      hud: 'Test & réglages',
-      title: 'Tester et régler la station',
+      hud: 'Test & alimentation autonome',
+      title: 'Tester et utiliser la station en autonome',
       intro:
-        "Débranche puis rebranche l'USB pour redémarrer la station. Éloigne-toi : l'écran affiche « Station meteo » puis « En veille ». Passe ta main devant le HC-SR04 : les mesures apparaissent et une LED s'allume.",
+        "Laisse le câble USB branché (PC, chargeur secteur 5 V ou powerbank) ou passe sur la prise Jack DC 7–12 V (pile 9 V du kit). Éloigne-toi : l'écran affiche « Station meteo » puis « En veille ». Passe ta main devant le HC-SR04 : les mesures apparaissent et une LED s'allume.",
       parts: [
         { id: 'lcd', qty: 1 },
         { id: 'dht', qty: 1 },
@@ -1245,12 +1245,13 @@ export const project = {
       ],
       wires: [],
       checks: [
+        'La station est alimentée (USB 5 V ou prise Jack DC 7–12 V) et la LED « ON » de l’Arduino est allumée.',
         'Sans présence, l’écran affiche « Station meteo » puis « En veille ».',
         "À moins d'un mètre, l'écran affiche la température et l'humidité.",
         'LED verte entre 18 et 27 °C, LED jaune hors de cette plage, LED rouge si le DHT11 ne répond pas.',
         "Après ton départ, l'écran revient sur « En veille » au bout de 5 secondes.",
       ],
-      tip: "Pour tester la LED rouge, débranche un instant le fil DATA du DHT11 : l'écran affiche « Erreur DHT11 » et la LED rouge s'allume.",
+      tip: "En usage mural quotidien, un simple chargeur USB 5 V (type téléphone) sur le port USB-B est la solution la plus économique et durable. Ne branche jamais deux alimentations 5 V en même temps sur les rails de la breadboard.",
       troubles: [
         {
           q: "L'écran reste sur « En veille » quand j'approche la main",
