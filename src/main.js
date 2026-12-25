@@ -21,6 +21,7 @@ import {
 } from './data.js'
 import { icons, logoMark } from './ui-art.js'
 import { getGuide } from './guides.js'
+import { isSoundEnabled, toggleSound, playValidate, playStep } from './sound-fx.js'
 import {
   catalogTemplate,
   suggestIdeasTemplate,
@@ -773,20 +774,32 @@ function updateHud() {
 }
 
 function updateWiringButton() {
+  const soundBtn = $('[data-action="toggle-sound"]')
+  if (soundBtn) {
+    const on = isSoundEnabled()
+    soundBtn.classList.toggle('is-active', on)
+    soundBtn.setAttribute('aria-pressed', String(on))
+  }
   const btn = $('.viewport__play')
   if (!btn) return
   const panel = $('.viewport-panel')
   const fallback = Boolean(panel && panel.classList.contains('is-fallback'))
   const can = Boolean(scene && scene.canPlayWiring && scene.canPlayWiring() && !fallback)
+  const baseLabel = (scene && scene.getPlayLabel && scene.getPlayLabel()) || 'Voir le branchement'
+  const isPartOnly = baseLabel === 'Voir la pose'
   btn.disabled = !can
   btn.classList.toggle('is-playing', wiringPlaying)
   btn.title = wiringPlaying
-    ? 'Animation de branchement en cours'
+    ? 'Animation en cours'
     : can
-      ? 'Animer le branchement de cette étape, broche par broche'
-      : 'Aucun fil à brancher dans cette étape'
+      ? isPartOnly
+        ? 'Revoir la pose guidée du composant sur la plaque'
+        : 'Animer le branchement de cette étape, broche par broche'
+      : 'Aucune animation dans cette étape'
   const label = btn.querySelector('span')
-  if (label) label.textContent = wiringPlaying ? 'Lecture…' : wiringPlayed && can ? 'Rejouer le branchement' : 'Voir le branchement'
+  if (label) {
+    label.textContent = wiringPlaying ? 'Lecture…' : wiringPlayed && can && !isPartOnly ? 'Rejouer le branchement' : baseLabel
+  }
 }
 
 function disposeScene() {
@@ -963,8 +976,10 @@ function toggleValidated() {
   if (!step) return
   if (state.validated.has(step.id)) {
     state.validated.delete(step.id)
+    playStep()
   } else {
     state.validated.add(step.id)
+    playValidate()
     showToast(`Étape ${state.stepIndex + 1} validée !`, 'sage')
   }
   saveState()
@@ -1683,6 +1698,11 @@ document.addEventListener('click', (event) => {
     } else if (action === 'toggle-callouts') {
       const on = scene && scene.toggleCallouts ? scene.toggleCallouts() : false
       actionEl.classList.toggle('is-active', Boolean(on))
+    } else if (action === 'toggle-sound') {
+      const on = toggleSound()
+      actionEl.classList.toggle('is-active', on)
+      actionEl.setAttribute('aria-pressed', String(on))
+      showToast(on ? 'Sons discrets activés' : 'Sons coupés', 'sage')
     } else if (action === 'play-wiring') {
       $$('[data-action="cam"]').forEach((b) => b.classList.remove('is-active'))
       const panel = $('.viewport-panel')

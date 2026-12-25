@@ -20,6 +20,8 @@ import { isLowPower } from './low-power.js'
 import { ISO_BASE_ASPECT, PAPER } from './iso-style.js'
 import { createDemo, drawStationLcd, DEMO_FRAME_MS, DEMO_MIN_DT } from './scene-demo.js'
 import { createPostFx } from './postfx.js'
+import { createAnimFx } from './anim-fx.js'
+import { playPlug, playPartSeat } from './sound-fx.js'
 
 const BB = { x: 1.4, z: 0.2 }
 const BB_TOP = 0.22 // surface haute de la breadboard (épaisseur 0,22)
@@ -962,6 +964,8 @@ function buildWire(colorHex, points, stepIndex) {
     const dir = curve.getTangentAt(atStart ? 0 : 1).normalize()
     if (!atStart) dir.negate()
     const conn = createDupontEnd(p, dir, true)
+    conn.userData.restPos = conn.position.clone()
+    conn.userData.slideDir = dir.clone()
     group.add(conn)
     return [conn]
   }
@@ -1550,6 +1554,8 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   let lastTime = performance.now()
   let canRender = false
 
+  const animFx = createAnimFx(scene)
+
   // Montage progressif : chaque pièce n'apparaît qu'à partir de l'étape où elle est nécessaire.
   // Les étapes viennent de data.js (step.parts) : si l'ordre change, l'apparition suit.
   const stepOf = (...ids) => {
@@ -1567,15 +1573,15 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   const install = [
     ['arduino', parts.arduino, stepOf('uno'), [ARDUINO.x, 0, ARDUINO.z], 0],
     ['breadboard', parts.breadboard, stepOf('breadboard'), [BB.x, 0, BB.z], 0],
-    ['lcd', parts.lcd, lcdStep, [LCD_CENTER.x, LCD_CENTER.y, LCD_CENTER.z], 0.9],
-    ['lcdScreen', lcdScreen, lcdStep, [LCD_CENTER.x, LCD_CENTER.y, LCD_SCREEN_Z], 0.9],
-    ['lcdGlass', lcdGlass, lcdStep, [LCD_CENTER.x, LCD_CENTER.y, LCD_SCREEN_Z + 0.006], 0.9],
-    ['pot', pot, potStep, [-1.95, 0.12, 0.74], 0.7],
-    ['rLcd', resistorProxy(3), resStep, [1.55, 0.3, -0.25], 0.5],
-    ['dht', dht, dhtStep, [2.55, 0.18, -0.35], 0.8],
-    ['hcsr', hcsr, hcsrStep, [4.175, 0.22, 0.34], 0.8],
-    ...leds.children.map((led, i) => [`led${i}`, led, ledSteps[i], [led.position.x, 0.42, 0.82], 0.45]),
-    ...ledSteps.map((st, i) => [`r${i}`, resistorProxy(i), st, [RESISTOR_SLOTS[i].x, 0.3, 0.5], 0.4]),
+    ['lcd', parts.lcd, lcdStep, [LCD_CENTER.x, LCD_CENTER.y, LCD_CENTER.z], 1.15],
+    ['lcdScreen', lcdScreen, lcdStep, [LCD_CENTER.x, LCD_CENTER.y, LCD_SCREEN_Z], 1.15],
+    ['lcdGlass', lcdGlass, lcdStep, [LCD_CENTER.x, LCD_CENTER.y, LCD_SCREEN_Z + 0.006], 1.15],
+    ['pot', pot, potStep, [-1.95, 0.12, 0.74], 0.95],
+    ['rLcd', resistorProxy(3), resStep, [1.55, 0.3, -0.25], 0.72],
+    ['dht', dht, dhtStep, [2.55, 0.18, -0.35], 1.05],
+    ['hcsr', hcsr, hcsrStep, [4.175, 0.22, 0.34], 1.05],
+    ...leds.children.map((led, i) => [`led${i}`, led, ledSteps[i], [led.position.x, 0.42, 0.82], 0.72]),
+    ...ledSteps.map((st, i) => [`r${i}`, resistorProxy(i), st, [RESISTOR_SLOTS[i].x, 0.3, 0.5], 0.65]),
   ].map(([id, obj, step, pivot, lift]) => ({
     id,
     obj,
@@ -1585,24 +1591,47 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     base: obj.position.clone(),
     shown: true,
     active: false,
+    seated: false,
     t: 0,
-    dur: 0.5,
+    dur: lift >= 0.9 ? 1.05 : 0.86,
   }))
   // État initial du banc de résistances (instances visibles à leur place avant le premier setStep).
   for (const it of install) it.obj.sync?.()
 
-  // Pose une pièce en cours d'apparition : elle descend du dessus et grossit jusqu'à sa place (k = 0 → 1).
+  // Pose guidée en 3 temps : présentation en vol au-dessus des trous (0→0.26), descente verticale
+  // précise le long du faisceau cyan (0.26→0.84), puis enclenchement tactile avec anneau + son (0.84→1).
   function applyPop(it, k) {
-    const s = 0.001 + 0.999 * easeOutBack(k)
-    const lift = it.lift * (1 - easeOutCubic(k))
+    let s = 1
+    let curLift = it.lift
+    let guideOpacity = 1
+    if (k < 0.26) {
+      const p = easeOutCubic(k / 0.26)
+      s = 0.82 + 0.18 * p
+      curLift = it.lift * (1.12 - 0.12 * p)
+      guideOpacity = p
+    } else if (k < 0.84) {
+      const p = easeInOut((k - 0.26) / 0.58)
+      curLift = it.lift * (1 - p)
+      guideOpacity = 1 - p * 0.7
+    } else {
+      const p = (k - 0.84) / 0.16
+      curLift = Math.sin(p * Math.PI) * 0.028
+      guideOpacity = (1 - p) * 0.3
+    }
     const { base, pivot, obj } = it
     obj.scale.setScalar(s)
-    obj.position.set(pivot.x + (base.x - pivot.x) * s, pivot.y + (base.y - pivot.y) * s + lift, pivot.z + (base.z - pivot.z) * s)
+    obj.position.set(pivot.x + (base.x - pivot.x) * s, pivot.y + (base.y - pivot.y) * s + curLift, pivot.z + (base.z - pivot.z) * s)
     obj.sync?.()
+    if (it.id !== 'lcdScreen' && it.id !== 'lcdGlass') {
+      const groundPos = { x: pivot.x, y: BB_TOP + 0.006, z: pivot.z }
+      const radius = it.id === 'lcd' ? 0.62 : it.id === 'hcsr' ? 0.5 : it.id === 'dht' || it.id === 'pot' ? 0.36 : 0.22
+      animFx.setPartGuide(it.id, groundPos, curLift, { radius, opacity: guideOpacity })
+    }
   }
 
-  function setInstalled(step, animateFrom = -1) {
+  function setInstalled(step, animateFrom = -1, forceReplayStep = false) {
     let order = 0
+    animFx.clearGuides()
     for (const it of install) {
       const show = it.step <= step
       const animatable = it.lift > 0
@@ -1614,19 +1643,21 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
         it.obj.visible = false
         it.obj.sync?.()
         it.active = false
+        it.seated = false
         it.shown = false
         continue
       }
+      const shouldAnim = animatable && ((forceReplayStep && it.step === step) || (!it.shown && animateFrom >= 0 && it.step > animateFrom))
       if (!it.shown) {
         it.obj.visible = true
         it.obj.sync?.()
-        if (animateFrom >= 0 && it.step > animateFrom && animatable) {
-          it.active = true
-          // Léger décalage entre les pièces d'une même étape (0,3 s maximum pour finir avant la caméra).
-          it.t = -Math.min(0.3, order * 0.06)
-          order++
-          applyPop(it, 0)
-        }
+      }
+      if (shouldAnim) {
+        it.active = true
+        it.seated = false
+        it.t = -Math.min(0.28, order * 0.08)
+        order++
+        applyPop(it, 0)
       }
       it.shown = true
     }
@@ -1647,11 +1678,20 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
       const k = Math.min(1, it.t / it.dur)
       applyPop(it, k)
       changed = true
+      if (!it.seated && k >= 0.84) {
+        it.seated = true
+        if (it.id !== 'lcdScreen' && it.id !== 'lcdGlass') {
+          const radius = it.id === 'lcd' ? 0.72 : it.id === 'hcsr' ? 0.56 : it.id === 'dht' || it.id === 'pot' ? 0.4 : 0.26
+          animFx.spawnRing([it.pivot.x, BB_TOP + 0.008, it.pivot.z], { color: 0x22d3ee, radius, dur: 0.52 })
+          playPartSeat()
+        }
+      }
       if (k >= 1) {
         it.active = false
         it.obj.scale.setScalar(1)
         it.obj.position.copy(it.base)
         it.obj.sync?.()
+        animFx.removePartGuide(it.id)
       } else active = true
     }
     return { active, changed }
@@ -1901,16 +1941,30 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     ud.glowMat.opacity = active ? 0.07 + boost * 0.32 : 0
   }
 
+  function setConnectorOffset(list, offset) {
+    for (const m of list) {
+      if (m.userData.restPos && m.userData.slideDir) {
+        m.position.copy(m.userData.restPos).addScaledVector(m.userData.slideDir, offset)
+      }
+    }
+  }
+
+  function tintTip(color) {
+    if (tipHalo && tipHalo.material) tipHalo.material.color.copy(color).lerp(new THREE.Color(0xffffff), 0.3)
+  }
+
   function resetWireAnimState(w) {
     const ud = w.userData
     for (const geo of ud.tubes) geo.setDrawRange(0, Infinity)
     for (const m of ud.startParts) {
       m.visible = true
       m.scale.setScalar(1)
+      if (m.userData.restPos) m.position.copy(m.userData.restPos)
     }
     for (const m of ud.endParts) {
       m.visible = true
       m.scale.setScalar(1)
+      if (m.userData.restPos) m.position.copy(m.userData.restPos)
     }
   }
 
@@ -1925,15 +1979,23 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     if (onWiringState) onWiringState(playing, completed)
   }
 
-  function canPlayWiring() {
-    return wires.some((w) => w.userData.step === currentStep)
+  function hasStepParts() {
+    return install.some((it) => it.step === currentStep && it.lift > 0)
   }
 
-  /* ---------- Arrivée des fils de l'étape : le fil sort du départ puis vient se brancher ---------- */
-  const WIRE_IN = { lead: 0.16, stagger: 0.26, pop: 0.32 }
+  function canPlayWiring() {
+    return wires.some((w) => w.userData.step === currentStep) || hasStepParts()
+  }
+
+  function getPlayLabel() {
+    return wires.some((w) => w.userData.step === currentStep) ? 'Voir le branchement' : 'Voir la pose'
+  }
+
+  /* ---------- Arrivée des fils de l'étape : enfichage fluide du connecteur, glisse du fil, enclenchement à l'arrivée ---------- */
+  const WIRE_IN = { lead: 0.16, stagger: 0.28, startPlug: 0.2, pop: 0.34 }
 
   function wireInDuration(w) {
-    return Math.min(0.95, Math.max(0.55, 0.4 + w.userData.curve.getLength() * 0.065))
+    return Math.min(1.05, Math.max(0.62, 0.44 + w.userData.curve.getLength() * 0.068))
   }
 
   function cancelWireIn() {
@@ -1942,14 +2004,14 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     tip.visible = false
   }
 
-  // Chaque fil de l'étape est tracé progressivement, l'un après l'autre : on voit d'où il part et où il arrive.
+  // Chaque fil de l'étape s'enfiche au départ, glisse le long de sa courbe puis s'enclenche à l'arrivée.
   function startWireIn(list) {
     if (!list.length) return
     cancelWireIn()
     const items = []
     let at = WIRE_IN.lead
     for (const w of list) {
-      items.push({ w, delay: at, dur: wireInDuration(w) })
+      items.push({ w, delay: at, dur: wireInDuration(w), startSounded: false, endSounded: false })
       at += WIRE_IN.stagger
     }
     let total = 0
@@ -1971,6 +2033,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     if (!a) return
     a.t += dt
     let tipAt = null
+    let tipColor = null
     for (const it of a.items) {
       const w = it.w
       const local = a.t - it.delay
@@ -1980,27 +2043,42 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
       }
       w.visible = true
       const ud = w.userData
+      // Enfichage vertical doux du connecteur de départ dans sa broche/trou.
+      const sp = Math.min(1, local / WIRE_IN.startPlug)
+      const se = easeOutCubic(sp)
+      setConnectorOffset(ud.startParts, (1 - se) * 0.24)
+      if (!it.startSounded && sp >= 0.85) {
+        it.startSounded = true
+        const p0 = ud.pts[0]
+        animFx.spawnRing([p0.x, Math.max(BB_TOP + 0.008, p0.y), p0.z], { color: ud.baseColor, radius: 0.22, dur: 0.45 })
+        playPlug()
+      }
       const k = Math.min(1, local / it.dur)
       const e = easeInOut(k)
       setWiringProgress(w, e)
-      // Le connecteur de départ éclot puis pulse brièvement ; celui d'arrivée se pose quand le fil arrive.
-      const born = Math.min(1, local / 0.1)
-      const startPulse = 1 + 0.22 * Math.sin(Math.min(1, local / 0.36) * Math.PI)
-      const startScale = Math.max(0.001, born) * startPulse
-      for (const m of ud.startParts) m.scale.setScalar(startScale)
       const after = local - it.dur
       if (after >= 0) {
         const p = Math.min(1, after / WIRE_IN.pop)
-        const endScale = after >= WIRE_IN.pop ? 1 : 0.55 + 0.45 * easeOutBack(p)
-        for (const m of ud.endParts) m.scale.setScalar(endScale)
-        setWireGlow(w, true, 0.34 * (1 - p))
+        const pe = easeOutCubic(p)
+        setConnectorOffset(ud.endParts, (1 - pe) * 0.26)
+        if (!it.endSounded && p >= 0.65) {
+          it.endSounded = true
+          const p1 = ud.pts[ud.pts.length - 1]
+          animFx.spawnRing([p1.x, Math.max(BB_TOP + 0.008, p1.y), p1.z], { color: ud.baseColor, radius: 0.26, dur: 0.52 })
+          playPlug()
+        }
+        setWireGlow(w, true, 0.28 * (1 - p))
       } else {
-        for (const m of ud.endParts) m.scale.setScalar(1)
+        setConnectorOffset(ud.endParts, 0)
         setWireGlow(w, true, 0.14 * Math.sin(k * Math.PI))
       }
-      if (k < 1) tipAt = ud.curve.getPointAt(Math.max(0.001, Math.min(0.999, e)))
+      if (k < 1) {
+        tipAt = ud.curve.getPointAt(Math.max(0.001, Math.min(0.999, e)))
+        tipColor = ud.baseColor
+      }
     }
     if (tipAt) {
+      if (tipColor) tintTip(tipColor)
       tip.position.copy(tipAt)
       tip.visible = true
     } else {
@@ -2064,7 +2142,13 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
 
   function playWiring() {
     const list = wires.filter((w) => w.userData.step === currentStep)
-    if (!list.length) return false
+    if (!list.length) {
+      if (!hasStepParts()) return false
+      const stepId = steps[currentStep] ? steps[currentStep].id : ''
+      animateCamera(STEP_VIEWS[stepId] || VIEWS.hero, 0.55)
+      setInstalled(currentStep, -1, true)
+      return true
+    }
     cancelWireIn()
     if (wiring) cancelWiring()
     camAnim = null
@@ -2090,7 +2174,9 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
       main,
       phase: 'zoom',
       t: 0,
-      timing: { zoom: 0.8, dwell: 0.55, draw: 2.3, hold: 0.85, back: 0.8 },
+      startPlugged: false,
+      endPlugged: false,
+      timing: { zoom: 0.72, dwell: 0.52, draw: 2.1, hold: 0.85, back: 0.72 },
       fromPos: camera.position.clone(),
       fromTarget: controls.target.clone(),
       zoomFrom: camera.zoom,
@@ -2103,7 +2189,8 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
       follow: start.clone(),
       home: { pos: orthoPos(home.pos, home.target), target: new THREE.Vector3(...home.target) },
     }
-    // Dès le début du zoom, la pointe lumineuse et l'anneau montrent le point exact de départ.
+    // Dès le début du zoom, la pointe teintée à la couleur du fil et l'anneau montrent le départ exact.
+    tintTip(main.userData.baseColor)
     tip.position.copy(start)
     tip.visible = true
     spot.position.copy(start)
@@ -2137,19 +2224,26 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
         quality.noteMotion()
       }
     } else if (a.phase === 'dwell') {
-      // Temps d'arrêt sur la broche de départ : l'anneau et la pointe pulsent sur le point exact.
+      // Temps d'arrêt sur la broche de départ : le connecteur s'enfiche proprement + anneau + son.
       placeSpot(a.start)
-      const wave = (a.t / 0.55) % 1
+      const wave = (a.t / 0.52) % 1
       spot.scale.setScalar(0.82 + 0.62 * wave)
       spot.material.opacity = 0.95 * (1 - wave * 0.85)
-      const pulse = Math.sin(Math.min(1, a.t / tm.dwell) * Math.PI)
+      const k = Math.min(1, a.t / tm.dwell)
+      const se = easeOutCubic(Math.min(1, k / 0.55))
+      const pulse = Math.sin(k * Math.PI)
       for (const w of a.list) {
-        for (const m of w.userData.startParts) m.scale.setScalar(1 + 0.4 * pulse)
-        setWireGlow(w, true, 0.3 * pulse)
+        setConnectorOffset(w.userData.startParts, (1 - se) * 0.24)
+        setWireGlow(w, true, 0.24 * pulse)
+      }
+      if (!a.startPlugged && k >= 0.45) {
+        a.startPlugged = true
+        animFx.spawnRing([a.start.x, Math.max(BB_TOP + 0.008, a.start.y), a.start.z], { color: a.main.userData.baseColor, radius: 0.26, dur: 0.5 })
+        playPlug()
       }
       if (a.t >= tm.dwell) {
         for (const w of a.list) {
-          for (const m of w.userData.startParts) m.scale.setScalar(1)
+          setConnectorOffset(w.userData.startParts, 0)
           setWireGlow(w, true)
         }
         spot.visible = false
@@ -2187,18 +2281,24 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
       camera.position.lerpVectors(a.holdFromPos, a.holdToPos, e)
       controls.target.lerpVectors(a.holdFromTarget, a.holdToTarget, e)
       placeSpot(a.end)
-      const wave = (a.t / 0.55) % 1
+      const wave = (a.t / 0.52) % 1
       spot.scale.setScalar(0.82 + 0.62 * wave)
       spot.material.opacity = 0.95 * (1 - wave * 0.85)
+      const se = easeOutCubic(Math.min(1, k / 0.42))
       const pulse = Math.sin(k * Math.PI)
       for (const w of a.list) {
-        for (const m of w.userData.endParts) m.scale.setScalar(1 + 0.45 * pulse)
-        setWireGlow(w, true, 0.38 * pulse)
+        setConnectorOffset(w.userData.endParts, (1 - se) * 0.26)
+        setWireGlow(w, true, 0.28 * pulse)
+      }
+      if (!a.endPlugged && k >= 0.32) {
+        a.endPlugged = true
+        animFx.spawnRing([a.end.x, Math.max(BB_TOP + 0.008, a.end.y), a.end.z], { color: a.main.userData.baseColor, radius: 0.28, dur: 0.54 })
+        playPlug()
       }
       if (k >= 1) {
         spot.visible = false
         for (const w of a.list) {
-          for (const m of w.userData.endParts) m.scale.setScalar(1)
+          setConnectorOffset(w.userData.endParts, 0)
           setWireGlow(w, true)
         }
         a.phase = 'back'
@@ -2376,6 +2476,8 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     if (moved || zooming) needsRender = true
     const pop = updatePops(dtVis)
     if (pop.changed) needsRender = true
+    const fxActive = animFx.update(dtVis)
+    if (fxActive) needsRender = true
     if (pop.active) popPending = true
     else if (popPending) {
       // Ombres recalculées une seule fois, à la fin de la pose des pièces (au lieu de chaque image).
@@ -2407,7 +2509,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     // En rendu logiciel, la rotation automatique de l'aperçu 3D ne compte pas comme un mouvement :
     // l'image reste nette (comme la démo), cadencée par scheduleDemoFrame.
     const autoSpin = software && controls.autoRotate
-    const busy = animating || (moved && !autoSpin) || zooming || pop.active || interacting
+    const busy = animating || (moved && !autoSpin) || zooming || pop.active || fxActive || interacting
     let renderCost = 0
     if (needsRender) {
       const t0 = performance.now()
@@ -2537,6 +2639,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     window.removeEventListener('pinpilot:themechange', onThemeChange)
     orbitZoom.dispose()
     controls.dispose()
+    animFx.dispose()
     if (postfx) postfx.dispose()
     env.dispose()
     // Libère toutes les ressources propres à la scène (pièces, fils, écran, barrette, résistances,
@@ -2562,5 +2665,5 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   if (!software) renderer.shadowMap.needsUpdate = true
   schedule()
 
-  return { setStep, setCamera, resetCamera, setAutoRotate, zoomBy, playWiring, canPlayWiring, toggleWireframe, toggleCallouts, resize, dispose, lowPower: software }
+  return { setStep, setCamera, resetCamera, setAutoRotate, zoomBy, playWiring, canPlayWiring, getPlayLabel, toggleWireframe, toggleCallouts, resize, dispose, lowPower: software }
 }
