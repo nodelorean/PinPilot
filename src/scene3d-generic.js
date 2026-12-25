@@ -875,7 +875,7 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
       if (!it.seated && k >= 0.84) {
         it.seated = true
         if (it.id === 'usbCable') {
-          animFx.spawnRing([it.base.x + 0.08, 0.34, it.base.z], { color: 0x22d3ee, radius: 0.42, dur: 0.55 })
+          animFx.spawnRing([it.base.x + 0.04, 0.49, it.base.z], { color: 0x22d3ee, radius: 0.44, dur: 0.55 })
           playPlug()
         } else {
           const groundY = it.base.y > 0.18 ? 0.228 : 0.016

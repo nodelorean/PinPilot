@@ -1194,7 +1194,7 @@ const CALLOUTS = [
   ['led-verte', 'LED verte · D5', [0.3, 0.9, 0.82]],
   ['led-jaune', 'LED jaune · D6', [1.05, 0.9, 0.82]],
   ['led-rouge', 'LED rouge · D13', [2.05, 0.9, 0.82]],
-  ['code', 'Alimentation USB 5 V → PC / Chargeur', [-6.45, 0.95, -0.4]],
+  ['code', 'Alimentation USB 5 V', [-8.9, 0.78, 0.2]],
   ['code', 'Code téléversé', [-4.55, 0.95, 0.2]],
   ['test', 'Écran LCD', [LCD_CENTER.x, 2.3, LCD_CENTER.z]],
   ['test', 'HC-SR04', [4.175, 1.9, 0.34]],
@@ -1696,7 +1696,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
       if (!it.seated && k >= 0.84) {
         it.seated = true
         if (it.id === 'usbCable') {
-          animFx.spawnRing([it.base.x + 0.08, 0.34, it.base.z], { color: 0x22d3ee, radius: 0.42, dur: 0.55 })
+          animFx.spawnRing([it.base.x + 0.04, 0.49, it.base.z], { color: 0x22d3ee, radius: 0.44, dur: 0.55 })
           playPlug()
         } else if (it.id !== 'lcdScreen' && it.id !== 'lcdGlass') {
           const radius = it.id === 'lcd' ? 0.72 : it.id === 'hcsr' ? 0.56 : it.id === 'dht' || it.id === 'pot' ? 0.4 : 0.26
