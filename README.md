@@ -9,6 +9,8 @@ PinPilot est une application web interactive et 100 % locale (aucun compte, aucu
 
 Conçu autour du kit **ELEGOO UNO R3 Super Starter Kit** (et compatible avec des kits plus simples comme *Découverte Minimal*).
 
+![Accueil scrollytelling PinPilot — Don’t buy it, build it.](docs/screenshots/hero-landing.jpg)
+
 ---
 
 ## Direction visuelle & Expérience
@@ -22,6 +24,9 @@ Conçu autour du kit **ELEGOO UNO R3 Super Starter Kit** (et compatible avec des
 ## Les 3 écrans principaux
 
 ### 1. Montages (Catalogue)
+
+![Onglet Montages : barre Vérifier une idée en Liquid Glass, filtres et grille éditoriale](docs/screenshots/montages.jpg)
+
 - **Vérifier une idée** : décris ton projet en une phrase ; PinPilot identifie le montage le plus proche, liste les pièces que tu possèdes et celles qui manquent.
 - **Inspire-moi** : propose instantanément des montages 100 % réalisables avec ton inventaire coché.
 - **15 montages guidés en 3D** :
@@ -29,12 +34,20 @@ Conçu autour du kit **ELEGOO UNO R3 Super Starter Kit** (et compatible avec des
   - *Feu tricolore*, *Gyrophare*, *Compteur binaire*, *Radar de recul*, *Boîte à musique*, *Bras articulé au joystick*, *Veilleuse automatique*, *Thermomètre d’appoint*, *Lampe d’ambiance RGB*, *Compteur de passages*, *Minuteur de cuisine*, *Ventilateur thermo-contrôlé*, *Mini console LCD de réflexe* et *Bras robotisé programmable*.
 - **Grille éditoriale & Aperçu 3D** : un grand montage mis en avant + grille de cartes avec filtres (niveau, catégorie, tri), badges de compatibilité en direct, aperçus 3D WebP pré-rendus (`960×640`) et modale **Visionneuse 3D** plein cadre (`100dvh`, rotation, zoom, recentrage) pour inspecter le montage fini sous tous les angles.
 
+![Visionneuse 3D plein cadre d’un montage fini sur établi](docs/screenshots/apercu-3d.jpg)
+
 ### 2. Inventaire
+
+![Onglet Inventaire : kits de démarrage, tuiles produits sombres et visionneuse 3D interactive](docs/screenshots/inventaire.jpg)
+
 - **Kits de démarrage** : 4 profils prêts à l’emploi (*ELEGOO Super Starter*, *Découverte Minimal*, *Station Météo & Capteurs*, *Personnalisé*).
 - **Catalogue produit sombre** : les **27 pièces du kit** + **11 composants bonus hors kit** (OLED I2C, PIR HC-SR501, DHT22, encodeur rotatif, capteur d’humidité du sol, moteur pas-à-pas 28BYJ-48, ULN2003, 2N2222, condensateur, diode, carte type Raspberry Pi), chacun avec sa vignette 3D WebP (`320×320`), coche ronde et badge quantité.
 - **Visionneuse 3D interactive** : clic sur n’importe quelle pièce pour la manipuler en 3D sur l’établi et consulter son rôle. Possibilité d’ajouter des composants personnalisés.
 
 ### 3. Guide 3D pas à pas
+
+![Onglet Guide 3D : scène photoréaliste sur établi, câble USB-B 5 V, pose guidée et instructions pas à pas](docs/screenshots/guide-3d.jpg)
+
 - **Rendu photoréaliste sur établi** :
   - Pipeline Three.js calibré sans surexposition (`ACESFilmicToneMapping`, `SRGBColorSpace`, `toneMappingExposure = 0.88`, `OutputPass` + `FXAA`, `PCFSoftShadowMap`, HDRI studio).
   - Plan d’établi / tapis antistatique anthracite mat avec `bumpMap` et `roughnessMap` recevant les ombres douces.
@@ -49,6 +62,10 @@ Conçu autour du kit **ELEGOO UNO R3 Super Starter Kit** (et compatible avec des
   - Chaque guide explique clairement comment alimenter le montage : **USB 5 V** (PC pour téléverser, puis chargeur USB 5 V ou powerbank en autonome) ou **prise Jack DC noire (7–12 V / pile 9 V)**.
 - **Sons mécaniques discrets (Web Audio)** : clics d’enfichage Dupont, enclenchement des pièces et carillon doux de validation synthétisés localement (zéro fichier audio), avec bouton **Son** dans la barre d’outils.
 - **Navigation, Code & Partage** : caméras `3/4`, `Dessus`, `Côté`, `Iso`, mode `Filaire`, `Légendes`, code Arduino C++ commenté avec copie en 1 clic, partage d’étape par **QR code** (`?guide=…&etape=…`), et **Assistant d’aide local** hors ligne.
+
+<p align="center">
+  <img src="docs/screenshots/mobile-guide.jpg" alt="Vue mobile 390 px du Guide 3D PinPilot" width="320" />
+</p>
 
 ---
 
