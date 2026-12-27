@@ -383,9 +383,12 @@ function switchTab(name, after, instant = false) {
         guideReady = false
         if (views.guide) views.guide.innerHTML = ''
       }
-      // Retour sur l'inventaire : remonte la visionneuse sur la pièce sélectionnée.
-      if (name === 'inventaire' && viewerRequested && !partViewer) {
-        window.requestAnimationFrame(() => mountPartViewer(getView().partsMap[state.selectedPartId]))
+      // Ouverture ou retour sur l'inventaire : monte automatiquement la visionneuse 3D sur la pièce sélectionnée.
+      if (name === 'inventaire') {
+        viewerRequested = true
+        if (!partViewer) {
+          window.requestAnimationFrame(() => mountPartViewer(getView().partsMap[state.selectedPartId]))
+        }
       }
       // La carte vedette, le catalogue et la bannière reflètent l'inventaire et le guide actif.
       refreshKitsAndProjects()
@@ -505,6 +508,17 @@ function refreshKitsAndProjects() {
   if (kitsGrid) kitsGrid.innerHTML = kitsGridTemplate(view)
   const projectsGrid = $('#projects-grid')
   if (projectsGrid) projectsGrid.innerHTML = projectsGridTemplate(view)
+  const readiness = $('#catalog-readiness')
+  if (readiness) {
+    const readyCount = projects.filter((p) => p.required.every((id) => view.owned.has(id))).length
+    readiness.classList.toggle('is-full', readyCount === projects.length)
+    const val = readiness.querySelector('.montages-readiness__val strong')
+    const total = readiness.querySelector('.montages-readiness__total')
+    const label = readiness.querySelector('.montages-readiness__label')
+    if (val) val.textContent = String(readyCount)
+    if (total) total.textContent = ` / ${projects.length}`
+    if (label) label.textContent = `prêt${readyCount > 1 ? 's' : ''} avec tes pièces`
+  }
   refreshIdeaSuggest()
 }
 
@@ -1918,6 +1932,10 @@ if (document.fonts && document.fonts.ready) {
 applyUrlState()
 if (state.tab === 'montages' && state.startTab !== 'montages') switchTab(state.startTab, null, true)
 syncHeroVisibility()
+if (state.tab === 'inventaire') {
+  viewerRequested = true
+  window.requestAnimationFrame(() => mountPartViewer(getView().partsMap[state.selectedPartId]))
+}
 
 /* ---------- Préchargement intelligent ---------- */
 
@@ -1930,11 +1948,13 @@ function preloadHeavyModules() {
   if (conn && (conn.saveData || /(^|-)2g$/.test(conn.effectiveType || ''))) return
   preloadStarted = true
   loadChatModule()
+  import('./qr.js').catch(() => {})
   // La détection du rendu logiciel se fait hors fil principal : on attend son résultat avant
   // de charger three.js. En rendu logiciel, pas de préchargement des gros modules 3D ni du HDRI
   // au repos ; ils se chargent à la demande à l'ouverture du guide pour garder l'inventaire réactif.
   warmUpGpu().then(() => {
     if (isLowPower()) return
+    import('./partviewer.js').catch(() => {})
     import('./scene3d.js')
       .then((mod) => {
         if (mod.preloadScene) mod.preloadScene()
@@ -1948,12 +1968,12 @@ function preloadHeavyModules() {
   })
 }
 const preloadTargets =
-  '[data-tab="guide"],[data-action="open-project-3d"],[data-action="open-project-guide"],[data-action="launch-guide"],[data-action="resume-guide"],[data-action="viz-guide"]'
+  '[data-tab="guide"],[data-tab="inventaire"],[data-action="open-project-3d"],[data-action="open-project-guide"],[data-action="launch-guide"],[data-action="resume-guide"],[data-action="viz-guide"]'
 const onPreloadIntent = (event) => {
   const target = event.target
   if (target && target.closest && target.closest(preloadTargets)) preloadHeavyModules()
 }
 document.addEventListener('pointerover', onPreloadIntent, { passive: true })
 document.addEventListener('pointerdown', onPreloadIntent, { passive: true })
-if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(() => preloadHeavyModules(), { timeout: 1200 })
-else window.setTimeout(preloadHeavyModules, 1800)
+if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(() => preloadHeavyModules(), { timeout: 350 })
+else window.setTimeout(preloadHeavyModules, 350)

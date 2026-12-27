@@ -3,3 +3,9 @@ dist/
 .env
 .env.*
 !.env.example
+.agents/
+.agent/
+.gemini/
+.impeccable/
+skills-lock.json
+

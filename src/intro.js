@@ -90,7 +90,13 @@ function buildMarkup({ skipIntro }) {
 
       <div class="hero-finale" id="hero-finale" aria-hidden="true">
         <div class="hero-finale__copy">
-          <p class="hero-finale__brand">PinPilot</p>
+          <p class="hero-finale__brand">
+            <span>PinPilot</span>
+            <span class="hero-finale__eyes" aria-hidden="true">
+              <span class="hero-finale__eye hero-finale__eye--cyan"></span>
+              <span class="hero-finale__eye hero-finale__eye--violet"></span>
+            </span>
+          </p>
           <h1 class="hero-finale__headline">
             <span class="hero-finale__line">Don’t buy it,</span>
             <span class="hero-finale__line">build it.</span>
@@ -101,6 +107,9 @@ function buildMarkup({ skipIntro }) {
           <div class="hero-finale__actions">
             <button class="btn btn--accent btn--lg" type="button" data-hero-action="explore-montages">
               <span>Voir les montages</span>${ARROW_SVG}
+            </button>
+            <button class="btn btn--ghost btn--lg" type="button" data-hero-action="open-guide">
+              <span>Ouvrir le Guide 3D</span>
             </button>
           </div>
         </div>
@@ -388,7 +397,13 @@ function initHeroVideo(rootEl) {
       glowViolet.style.transform = `translate3d(${haloShiftX.toFixed(2)}vw, 0, 0) scale(${haloScale.toFixed(3)})`
     }
     if (cue) cue.style.opacity = (1 - smoothstep(0.01, 0.08, p)).toFixed(3)
-    if (skipBtn) skipBtn.style.opacity = (1 - smoothstep(0.8, 0.93, p)).toFixed(3)
+    if (skipBtn) {
+      const skipAlpha = 1 - smoothstep(0.8, 0.93, p)
+      skipBtn.style.opacity = skipAlpha.toFixed(3)
+      const skipVisible = skipAlpha > 0.08
+      skipBtn.style.pointerEvents = skipVisible ? 'auto' : 'none'
+      skipBtn.tabIndex = skipVisible ? 0 : -1
+    }
     if (railFill) railFill.style.transform = `scaleY(${p.toFixed(4)})`
   }
 

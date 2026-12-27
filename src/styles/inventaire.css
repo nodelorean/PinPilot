@@ -1,5 +1,5 @@
 /* ==========================================================================
-   PinPilot — Onglet Inventaire (Catalogue produit, tuiles sombres, coche ronde)
+   PinPilot — Onglet Inventaire (Atelier matériel, tuiles studio, inspecteur 3D)
    ========================================================================== */
 
 .inventory-head {
@@ -10,10 +10,15 @@
   gap: var(--space-4);
 }
 
+.inventory-head__text h1 {
+  text-wrap: balance;
+}
+
 .inventory-head__lead {
   margin-top: var(--space-2);
   color: var(--ink-muted);
   max-width: 54ch;
+  text-wrap: pretty;
 }
 
 .inventory-head__tools {
@@ -26,11 +31,12 @@
 .count-pill {
   display: inline-flex;
   align-items: center;
-  height: 38px;
+  height: 40px;
   padding: 0 16px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border-strong);
-  background: var(--surface-elevated);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.08) 0%, rgba(14, 17, 24, 0.9) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
   font-family: var(--font-display);
   font-size: var(--text-sm);
   font-weight: 600;
@@ -38,7 +44,8 @@
   color: var(--ink);
 }
 
-/* Sélecteur de kit en pastilles sobres */
+/* ---------- Sélecteur de kits (profils matériels) ---------- */
+
 .section--kits {
   display: flex;
   flex-direction: column;
@@ -48,7 +55,7 @@
 .section-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   gap: var(--space-3);
 }
@@ -60,13 +67,21 @@
 }
 
 .kit-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--cyan-border);
+  background: rgba(34, 211, 238, 0.08);
+  font-family: var(--font-display);
   font-size: var(--text-xs);
-  color: var(--ink-muted);
+  font-weight: 600;
+  color: #cffafe;
 }
 
 .kits-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(228px, 1fr));
   gap: var(--space-3);
 }
 
@@ -75,29 +90,59 @@
   padding: var(--space-4);
   border-radius: var(--radius-md);
   border: 1px solid var(--border);
-  background: var(--surface);
+  background: linear-gradient(160deg, var(--surface-2) 0%, var(--surface) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 9px;
   transition:
-    border-color var(--dur-fast) var(--ease),
-    background-color var(--dur-fast) var(--ease);
+    border-color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    transform var(--dur-instant) var(--ease-out);
 }
 
-.kit-card:hover {
-  border-color: var(--border-strong);
-  background: var(--surface-elevated);
+@media (hover: hover) and (pointer: fine) {
+  .kit-card:hover {
+    border-color: var(--border-strong);
+    background: linear-gradient(160deg, var(--surface-elevated) 0%, var(--surface-2) 100%);
+  }
+}
+
+.kit-card:active {
+  transform: scale(0.985);
 }
 
 .kit-card.is-active {
-  border-color: var(--border-checked);
-  background: var(--surface-elevated);
+  border-color: var(--cyan-border);
+  background: linear-gradient(
+    155deg,
+    rgba(34, 211, 238, 0.09) 0%,
+    rgba(14, 17, 24, 0.96) 52%,
+    rgba(7, 9, 14, 0.98) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 12px 28px -20px rgba(34, 211, 238, 0.35);
+}
+
+.kit-card .tag--terracotta {
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.3);
+}
+
+.kit-card .tag--neutral {
+  color: var(--ink-secondary);
+  background: rgba(255, 255, 255, 0.06);
+  border-color: var(--border-strong);
 }
 
 .kit-card__top {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
 }
 
 .kit-card__check {
@@ -105,16 +150,23 @@
   height: 22px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border-strong);
+  background: rgba(0, 0, 0, 0.45);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   color: transparent;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-spring);
 }
 
 .kit-card.is-active .kit-card__check {
   background: var(--ink);
   border-color: var(--ink);
   color: var(--bg);
+  transform: scale(1.04);
 }
 
 .kit-card__check svg {
@@ -126,24 +178,60 @@
   font-family: var(--font-display);
   font-weight: 600;
   font-size: var(--text-base);
+  letter-spacing: -0.015em;
+  color: var(--ink);
 }
 
 .kit-card__desc {
   font-size: var(--text-xs);
   color: var(--ink-muted);
-  line-height: 1.45;
+  line-height: 1.48;
+}
+
+.kit-card__footer {
+  margin-top: auto;
+  padding-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .kit-card__count {
-  margin-top: auto;
   font-size: var(--text-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   color: var(--ink-secondary);
+  white-space: nowrap;
 }
 
-/* Grille de travail : catalogue de tuiles sombres à gauche + visionneuse 3D sticky à droite */
+.kit-card__meter {
+  flex: 1 1 auto;
+  height: 3px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.kit-card__meter-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  transform-origin: left center;
+  transform: scaleX(var(--kit-scale, 0));
+  background: rgba(255, 255, 255, 0.34);
+  transition: transform 320ms var(--ease-spring);
+}
+
+.kit-card.is-active .kit-card__meter-fill {
+  background: linear-gradient(90deg, var(--cyan), var(--violet));
+}
+
+/* ---------- Grille de travail : pièces à gauche + inspecteur 3D sticky à droite ---------- */
+
 .work-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 360px;
+  grid-template-columns: minmax(0, 1fr) 368px;
   gap: var(--space-5);
   align-items: start;
 }
@@ -157,9 +245,15 @@
 .panel-heading {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   gap: var(--space-3);
+}
+
+.panel-heading p {
+  margin-top: 4px;
+  font-size: var(--text-sm);
+  color: var(--ink-muted);
 }
 
 .panel-heading__actions {
@@ -175,10 +269,29 @@
 }
 
 .part-group__title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-subtle);
   font-family: var(--font-display);
   font-size: var(--text-base);
   font-weight: 600;
+  letter-spacing: -0.015em;
   color: var(--ink-secondary);
+}
+
+.part-group__count {
+  font-family: var(--font-code);
+  font-size: 0.7rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--surface-inset);
+  color: var(--ink-muted);
 }
 
 .part-group__note {
@@ -186,51 +299,64 @@
   color: var(--ink-muted);
 }
 
-/* Tuiles produits sombres : 1 pièce par tuile, coche ronde en haut à droite, contour clair si cochée */
+/* ---------- Tuiles produits sombres (éclairage studio radial + cible tactile 44px) ---------- */
+
 .parts-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
   gap: var(--space-3);
-  content-visibility: auto;
-  contain-intrinsic-size: auto 420px;
 }
 
 .part-card {
   position: relative;
   border-radius: var(--radius-md);
   border: 1px solid var(--border);
-  background: var(--surface);
+  background: linear-gradient(180deg, var(--surface-2) 0%, var(--surface) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
   overflow: hidden;
   transition:
-    border-color var(--dur-fast) var(--ease),
-    background-color var(--dur-fast) var(--ease),
-    transform var(--dur-fast) var(--ease);
+    border-color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    transform var(--dur-instant) var(--ease-out);
   contain: layout style paint;
 }
 
-.part-card:hover {
-  border-color: var(--border-strong);
-  background: var(--surface-elevated);
+@media (hover: hover) and (pointer: fine) {
+  .part-card:hover {
+    border-color: var(--border-strong);
+    background: linear-gradient(180deg, var(--surface-elevated) 0%, var(--surface-2) 100%);
+  }
+  .part-card:hover .part-card__thumb {
+    transform: scale(1.045);
+  }
 }
 
-/* Contour clair si cochée (planche de référence) */
 .part-card.is-owned {
-  border-color: rgba(255, 255, 255, 0.34);
+  border-color: rgba(255, 255, 255, 0.3);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
 .part-card.is-selected {
   border-color: var(--cyan);
-  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.35);
+  box-shadow:
+    0 0 0 1px rgba(34, 211, 238, 0.38),
+    inset 0 1px 0 rgba(103, 232, 249, 0.25);
 }
 
 .part-card__main {
   width: 100%;
-  padding: 14px 12px 12px;
+  padding: 10px 10px 12px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 10px;
   text-align: left;
+  transition: transform var(--dur-instant) var(--ease-out);
+}
+
+.part-card__main:active {
+  transform: scale(0.985);
 }
 
 .part-card__art {
@@ -238,11 +364,23 @@
   width: 100%;
   aspect-ratio: 4 / 3;
   border-radius: var(--radius-sm);
-  background: #050609;
+  background:
+    radial-gradient(ellipse 84% 72% at 50% 44%, rgba(34, 211, 238, 0.12) 0%, #1a1c21 56%, #13151a 100%);
+  border: 1px solid rgba(255, 255, 255, 0.06);
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
+}
+
+.part-card__art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(ellipse 78% 58% at 50% 10%, rgba(255, 255, 255, 0.09), transparent 62%);
+  box-shadow: inset 0 0 24px rgba(4, 5, 8, 0.58);
 }
 
 .part-card__art.has-thumb svg {
@@ -258,24 +396,36 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
-  padding: 6px;
+  padding: 0;
+  opacity: 0.9;
+  transition:
+    transform 320ms var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out);
+}
+
+.part-card.is-owned .part-card__thumb,
+.part-card.is-selected .part-card__thumb,
+.part-card--bonus .part-card__thumb {
+  opacity: 1;
 }
 
 .part-card__name {
   font-family: var(--font-display);
   font-size: 0.84rem;
   font-weight: 600;
-  line-height: 1.25;
+  line-height: 1.28;
+  letter-spacing: -0.01em;
   color: var(--ink);
+  padding: 0 2px;
 }
 
-/* Quantité en badge discret */
 .part-card__qty {
   display: inline-flex;
   align-items: center;
   padding: 2px 8px;
+  margin-left: 2px;
   border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.06);
   border: 1px solid var(--border);
   font-size: 0.7rem;
   font-weight: 600;
@@ -283,12 +433,17 @@
   color: var(--ink-secondary);
 }
 
-/* Coche ronde en haut à droite */
+/* Cible tactile 44×44 centrée autour de la pastille nette de 24×24 */
 .part-card__check {
   position: absolute;
-  top: 10px;
-  right: 10px;
+  top: 4px;
+  right: 4px;
   z-index: 2;
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
 }
 
@@ -303,16 +458,31 @@
   width: 24px;
   height: 24px;
   border-radius: var(--radius-pill);
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  background: rgba(0, 0, 0, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(4, 6, 10, 0.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   color: transparent;
   transition:
-    background-color var(--dur-fast) var(--ease),
-    border-color var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    transform var(--dur-instant) var(--ease-spring);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .part-card__check:hover .check-dot {
+    border-color: rgba(255, 255, 255, 0.58);
+    transform: scale(1.06);
+  }
+}
+
+.part-card__check:active .check-dot {
+  transform: scale(0.92);
 }
 
 .check-dot svg {
@@ -333,18 +503,36 @@
 
 .part-card__remove {
   position: absolute;
-  top: 10px;
-  right: 10px;
+  top: 14px;
+  right: 14px;
   z-index: 2;
   width: 24px;
   height: 24px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border-strong);
-  background: rgba(0, 0, 0, 0.8);
+  background: rgba(4, 6, 10, 0.84);
   color: var(--ink-secondary);
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  transition:
+    color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+}
+
+.part-card__remove::before {
+  content: "";
+  position: absolute;
+  inset: -10px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .part-card__remove:hover {
+    color: var(--danger);
+    border-color: rgba(248, 113, 113, 0.45);
+    background: var(--danger-soft);
+  }
 }
 
 .part-card__remove svg {
@@ -352,14 +540,26 @@
   height: 13px;
 }
 
-/* Formulaire ajout composant */
+/* ---------- Formulaire ajout composant ---------- */
+
 .add-part {
   display: flex;
   gap: var(--space-2);
-  padding: var(--space-3);
-  border-radius: var(--radius-md);
+  padding: 6px 8px 6px 14px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--border);
-  background: var(--surface);
+  background: var(--surface-inset);
+  box-shadow: inset 0 1px 6px rgba(0, 0, 0, 0.5);
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.add-part:focus-within {
+  border-color: rgba(34, 211, 238, 0.48);
+  box-shadow:
+    inset 0 0 0 1px rgba(34, 211, 238, 0.2),
+    0 0 0 3px rgba(34, 211, 238, 0.08);
 }
 
 .add-part input {
@@ -367,16 +567,18 @@
   min-width: 0;
   border: 0;
   background: transparent;
-  padding: 6px 10px;
+  padding: 6px 4px;
   font-size: var(--text-sm);
   outline: none;
+  caret-color: var(--cyan);
 }
 
 .add-part input::placeholder {
   color: var(--ink-muted);
 }
 
-/* Panneau latéral sticky : Visionneuse 3D de la pièce */
+/* ---------- Inspecteur latéral sticky 3D ---------- */
+
 .side {
   position: sticky;
   top: calc(var(--header-h) + 16px);
@@ -385,20 +587,54 @@
 .viewer-panel {
   padding: var(--space-4);
   border-radius: var(--radius-lg);
-  border: 1px solid var(--border);
-  background: var(--surface);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: linear-gradient(170deg, var(--surface-2) 0%, var(--surface-inset) 100%);
+  box-shadow:
+    0 24px 54px -32px rgba(0, 0, 0, 0.95),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 
 .part-viewer {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  transition:
+    opacity 130ms var(--ease-out),
+    transform 130ms var(--ease-out);
+}
+
+.part-viewer.is-leaving {
+  opacity: 0;
+  transform: translate3d(0, 6px, 0) scale(0.985);
+}
+
+.part-viewer.is-entering {
+  animation: pp-viewer-in 240ms var(--ease-spring) both;
+}
+
+@keyframes pp-viewer-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
 }
 
 .part-viewer__label {
-  font-size: var(--text-xs);
-  color: var(--ink-muted);
-  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-display);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cyan);
 }
 
 .part-viewer__stage {
@@ -406,12 +642,33 @@
   width: 100%;
   aspect-ratio: 4 / 3;
   border-radius: var(--radius-md);
-  background: #030407;
-  border: 1px solid var(--border);
+  background:
+    radial-gradient(ellipse 78% 72% at 50% 48%, rgba(34, 211, 238, 0.12) 0%, #0d1016 56%, #030407 100%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), inset 0 0 36px rgba(0, 0, 0, 0.75);
   overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+/* Repères optiques discrets aux 4 coins du banc 3D */
+.part-viewer__stage::before {
+  content: "";
+  position: absolute;
+  inset: 10px;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--cyan), var(--cyan)) top left / 12px 1px no-repeat,
+    linear-gradient(var(--cyan), var(--cyan)) top left / 1px 12px no-repeat,
+    linear-gradient(var(--cyan), var(--cyan)) top right / 12px 1px no-repeat,
+    linear-gradient(var(--cyan), var(--cyan)) top right / 1px 12px no-repeat,
+    linear-gradient(var(--cyan), var(--cyan)) bottom left / 12px 1px no-repeat,
+    linear-gradient(var(--cyan), var(--cyan)) bottom left / 1px 12px no-repeat,
+    linear-gradient(var(--cyan), var(--cyan)) bottom right / 12px 1px no-repeat,
+    linear-gradient(var(--cyan), var(--cyan)) bottom right / 1px 12px no-repeat;
+  opacity: 0.34;
 }
 
 .part-viewer__stage.has-3d .part-viewer__art {
@@ -430,6 +687,16 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
+  padding: 12px;
+}
+
+.part-viewer__art svg {
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
 }
 
 .part-viewer__art.has-thumb svg {
@@ -437,22 +704,25 @@
 }
 
 .part-viewer__thumb {
-  width: 84%;
-  height: 84%;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
 }
 
 .part-viewer__hint {
   position: absolute;
-  bottom: 10px;
+  bottom: 12px;
   left: 50%;
+  z-index: 3;
   transform: translateX(-50%);
-  padding: 4px 10px;
+  padding: 4px 11px;
   border-radius: var(--radius-pill);
-  background: rgba(0, 0, 0, 0.72);
-  border: 1px solid var(--border);
+  background: rgba(4, 6, 10, 0.76);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   font-size: 0.7rem;
-  color: var(--ink-muted);
+  color: var(--ink-secondary);
   pointer-events: none;
   white-space: nowrap;
 }
@@ -461,6 +731,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  min-width: 0;
 }
 
 .part-viewer__title {
@@ -470,23 +741,34 @@
   gap: 8px;
 }
 
+.part-viewer__title h3 {
+  text-wrap: balance;
+}
+
 .part-viewer__desc {
   font-size: var(--text-sm);
   color: var(--ink-muted);
-  line-height: 1.5;
+  line-height: 1.52;
+  text-wrap: pretty;
 }
 
 .part-viewer__used {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(34, 211, 238, 0.22);
+  background: rgba(34, 211, 238, 0.07);
   font-size: var(--text-xs);
-  color: var(--cyan);
+  font-weight: 500;
+  color: #a5f3fc;
 }
 
 .part-viewer__used svg {
   width: 14px;
   height: 14px;
+  color: var(--cyan);
 }
 
 .part-viewer__facts {
@@ -500,24 +782,48 @@
   padding: 10px 12px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
-  background: var(--surface-elevated);
+  background: rgba(255, 255, 255, 0.025);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.part-viewer__facts > div.is-owned {
+  border-color: rgba(52, 211, 153, 0.28);
+  background: rgba(52, 211, 153, 0.06);
 }
 
 .part-viewer__facts dt {
-  font-size: 0.7rem;
-  color: var(--ink-muted);
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-subtle);
 }
 
 .part-viewer__facts dd {
-  margin: 2px 0 0;
+  margin: 3px 0 0;
   font-family: var(--font-display);
   font-size: var(--text-sm);
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
 }
+
+.part-viewer__facts > div.is-owned dd {
+  color: var(--ok);
+}
+
+/* ---------- Responsive ---------- */
 
 @media (max-width: 980px) {
   .work-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .inventory-panel,
+  .side,
+  .viewer-panel,
+  .part-viewer {
+    min-width: 0;
+    max-width: 100%;
   }
   .side {
     position: static;
@@ -530,5 +836,7 @@
   }
   .add-part {
     flex-direction: column;
+    border-radius: var(--radius-md);
+    padding: var(--space-3);
   }
 }
