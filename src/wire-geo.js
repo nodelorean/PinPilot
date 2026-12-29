@@ -418,35 +418,66 @@ export function buildBatteryPowerCable(arduinoX, arduinoZ) {
   grip.castShadow = true
   group.add(grip)
 
-  // Deux fils (rouge + noir) vers la pile 9 V posée à plat sur l'établi (y = -0.34)
-  for (const [dz, mat] of [[-0.04, redMat], [0.04, cableMat]]) {
-    const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-0.42, 0, dz),
-      new THREE.Vector3(-0.92, -0.22, 0.22 + dz),
-      new THREE.Vector3(-1.45, -0.28, 0.48 + dz),
-      new THREE.Vector3(-1.95, -0.14, 0.65 + dz),
-    ])
-    const wire = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.03, 10, false), mat)
+  // Pile 9 V PP3 couchée à plat sur l'établi (bas à y = -0.34 => monde y = 0, centre y = +0.10)
+  // Orientée de -22° autour de Y pour que les bornes supérieures (-Z) et le clip pointent vers le jack DC.
+  const bx = -2.10
+  const by = 0.10
+  const bz = 0.90
+  const angY = -0.38
+  const ca = Math.cos(angY)
+  const sa = Math.sin(angY)
+  const batPt = (lx, ly, lz) => new THREE.Vector3(bx + lx * ca + lz * sa, by + ly, bz - lx * sa + lz * ca)
+
+  const batGroup = new THREE.Group()
+  batGroup.position.set(bx, by, bz)
+  batGroup.rotation.y = angY
+
+  const body = new THREE.Mesh(new RoundedBoxGeometry(1.32, 0.88, 1.68, 4, 0.055), batBodyMat)
+  body.position.set(0, 0, 0.34)
+  body.castShadow = true
+  body.receiveShadow = true
+  batGroup.add(body)
+
+  const collar = new THREE.Mesh(new RoundedBoxGeometry(1.32, 0.88, 0.72, 3, 0.055), collarMat)
+  collar.position.set(0, 0, -0.82)
+  collar.castShadow = true
+  collar.receiveShadow = true
+  batGroup.add(collar)
+
+  const snap = new THREE.Mesh(new RoundedBoxGeometry(1.04, 0.46, 0.16, 2, 0.04), hMat)
+  snap.position.set(0, 0, -1.30)
+  snap.castShadow = true
+  batGroup.add(snap)
+
+  const snapNeck = new THREE.Mesh(new RoundedBoxGeometry(0.26, 0.22, 0.18, 2, 0.025), hMat)
+  snapNeck.position.set(0, 0, -1.43)
+  snapNeck.castShadow = true
+  batGroup.add(snapNeck)
+
+  group.add(batGroup)
+
+  // Deux fils (rouge + / noir -) sortant proprement du clip sur les bornes supérieures jusqu'au jack DC
+  const redCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.42, 0.015, -0.026),
+    new THREE.Vector3(-0.76, -0.14, -0.12),
+    new THREE.Vector3(-0.98, -0.295, -0.36),
+    new THREE.Vector3(-1.22, -0.295, -0.66),
+    batPt(0.055, -0.08, -1.76),
+    batPt(0.055, 0.0, -1.49),
+  ])
+  const blkCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.42, -0.015, 0.026),
+    new THREE.Vector3(-0.78, -0.16, -0.05),
+    new THREE.Vector3(-1.04, -0.295, -0.32),
+    new THREE.Vector3(-1.32, -0.295, -0.70),
+    batPt(-0.055, -0.10, -1.78),
+    batPt(-0.055, 0.0, -1.49),
+  ])
+  for (const [curve, mat] of [[redCurve, redMat], [blkCurve, cableMat]]) {
+    const wire = new THREE.Mesh(new THREE.TubeGeometry(curve, 28, 0.026, 10, false), mat)
     wire.castShadow = true
     group.add(wire)
   }
-
-  // Pile 9 V PP3 couchée à plat sur l'établi (bas à y = -0.34 => monde y = 0)
-  const snap = new THREE.Mesh(new RoundedBoxGeometry(0.24, 0.26, 0.42, 2, 0.03), hMat)
-  snap.position.set(-2.05, -0.13, 0.72)
-  snap.castShadow = true
-  group.add(snap)
-
-  const body = new THREE.Mesh(new RoundedBoxGeometry(1.15, 0.44, 0.86, 4, 0.06), batBodyMat)
-  body.position.set(-2.65, -0.12, 0.72)
-  body.castShadow = true
-  body.receiveShadow = true
-  group.add(body)
-
-  const collar = new THREE.Mesh(new RoundedBoxGeometry(0.22, 0.45, 0.87, 3, 0.04), collarMat)
-  collar.position.set(-2.18, -0.12, 0.72)
-  collar.castShadow = true
-  group.add(collar)
 
   pendingBatteryCables.add(new WeakRef(group))
   ensureBattery9v()

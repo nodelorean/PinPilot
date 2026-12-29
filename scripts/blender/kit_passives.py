@@ -272,19 +272,19 @@ def build_battery_9v(out_dir_glb, out_dir_thumb=None):
     add_cyl("dc_boot", 0.065, 0.105, 0.16, cable_mat, pos=(-0.49, 0, 0), axis='x', segs=16)
 
     # 2. 9V PP3 Battery lying flat on ESD mat (y_min = -0.34, height = 0.88 -> y_center = +0.10)
-    # Compact placement at front-left: center (-1.75, 0.10, +0.92), angled +18 deg around Y
-    bx, by, bz = -1.75, 0.10, 0.92
-    ang_y = 0.30  # ~17 deg
+    # Angled -22 deg around Y so the -Z terminal end & snap clip face cleanly toward the UNO DC jack
+    bx, by, bz = -2.10, 0.10, 0.90
+    ang_y = -0.38  # ~-22 deg
     ca, sa = math.cos(ang_y), math.sin(ang_y)
 
     def bat_pt(lx, ly, lz):
         # Rotate (lx, lz) by +ang_y around glTF +Y: wx = lx*ca + lz*sa, wz = -lx*sa + lz*ca
         return (bx + lx * ca + lz * sa, by + ly, bz - lx * sa + lz * ca)
 
-    # Body (1.32 x 0.88 x 2.38): main dark charcoal shell (lz = -0.50..+1.16) + gold/amber top collar (lz = -1.16..-0.50)
+    # Body (1.32 x 0.88 x 2.38): main dark charcoal shell (lz = -0.50..+1.18) + gold/amber top collar (lz = -1.18..-0.46)
     b_shell = add_box("bat_shell", 1.32, 0.88, 1.68, bat_body_mat, pos=bat_pt(0, 0, 0.34), rot=(0, ang_y, 0), bevel=0.055)
     b_collar = add_box("bat_collar", 1.32, 0.88, 0.72, bat_gold_mat, pos=bat_pt(0, 0, -0.82), rot=(0, ang_y, 0), bevel=0.055)
-    # Black recessed terminal end plate at lz = -1.18
+    # Black recessed terminal end plate at lz = -1.17
     b_end = add_box("bat_end", 1.18, 0.76, 0.04, mats['dark'], pos=bat_pt(0, 0, -1.17), rot=(0, ang_y, 0), bevel=0.015)
 
     # Crisp top label on battery ("9V ALKALINE · PINPILOT" + "+ / -")
@@ -297,37 +297,41 @@ def build_battery_9v(out_dir_glb, out_dir_thumb=None):
     cv.text("PINPILOT", 332, 152, 46, color=0xf4f8ff)
     cv.text("PP3 · 6LR61", 332, 80, 22, color=0x22d3ee)
     lbl_mat = make_tex_mat("M_Bat9V_Label", cv.to_blender_image("bat9v_lbl_tex"), roughness=0.32, coat=0.25)
-    # Label plane facing +Y, rotated with battery so "9V" gold side aligns with -Z collar
+    # Label plane facing +Y, rotated with battery so "9V" gold side aligns with -Z collar (+ on +lx, - on -lx)
     lbl_obj = add_plane("bat_label", 2.16, 1.10, lbl_mat, pos=bat_pt(0, 0.443, -0.02), normal='+y')
     lbl_obj.rotation_euler = rot_g2b(0.0, ang_y - math.pi * 0.5, 0.0)
 
-    # 3. Brass snap terminals (+ hexagon / - round) & molded black 9V snap cap at lz = -1.24
-    snap_p = bat_pt(-0.28, 0.0, -1.21)
-    snap_m = bat_pt(0.28, 0.0, -1.21)
-    add_cyl("bat_stud_p", 0.11, 0.11, 0.07, mats['silver'], pos=snap_p, axis='z', segs=6)
-    add_cyl("bat_stud_m", 0.13, 0.13, 0.07, mats['silver'], pos=snap_m, axis='z', segs=18)
-    # Snap cap body seated cleanly over both studs
-    snap_cap = add_box("bat_snap_cap", 0.96, 0.36, 0.14, snap_mat, pos=bat_pt(0, 0, -1.26), rot=(0, ang_y, 0), bevel=0.03)
-    snap_neck = add_box("bat_snap_neck", 0.24, 0.20, 0.18, snap_mat, pos=bat_pt(0, 0, -1.36), rot=(0, ang_y, 0), bevel=0.02)
+    # 3. Brass/silver snap terminals (+ hexagonal male on +lx / - circular female on -lx) & molded black 9V snap-on clip
+    snap_p = bat_pt(0.26, 0.0, -1.215)
+    snap_m = bat_pt(-0.26, 0.0, -1.215)
+    stud_p = add_cyl("bat_stud_p", 0.095, 0.095, 0.09, mats['silver'], pos=snap_p, axis='z', segs=6)
+    stud_p.rotation_euler = rot_g2b(0.0, ang_y, 0.0)
+    stud_m = add_cyl("bat_stud_m", 0.125, 0.125, 0.09, mats['silver'], pos=snap_m, axis='z', segs=18)
+    stud_m.rotation_euler = rot_g2b(0.0, ang_y, 0.0)
 
-    # 4. Dual red/black insulated leads from barrel plug (-0.56, 0, 0) to snap cap
-    lead_end_r = bat_pt(-0.06, 0.02, -1.42)
-    lead_end_b = bat_pt(0.06, -0.02, -1.42)
+    # Snap-on battery clip cap seated cleanly over both top terminals
+    snap_cap = add_box("bat_snap_cap", 1.04, 0.46, 0.16, snap_mat, pos=bat_pt(0, 0, -1.30), rot=(0, ang_y, 0), bevel=0.045)
+    for tag, sx in (("p", 0.26), ("m", -0.26)):
+        boss = add_cyl(f"bat_snap_boss_{tag}", 0.145, 0.135, 0.06, snap_mat, pos=bat_pt(sx, 0.0, -1.37), axis='z', segs=18)
+        boss.rotation_euler = rot_g2b(0.0, ang_y, 0.0)
+    snap_neck = add_box("bat_snap_neck", 0.26, 0.22, 0.18, snap_mat, pos=bat_pt(0, 0, -1.43), rot=(0, ang_y, 0), bevel=0.025)
+
+    # 4. Dual red (+) / black (-) insulated leads exiting cleanly out of the snap clip (-Z) to the DC barrel jack
     pts_red = [
-        (-0.55, 0.015, -0.026),
-        (-0.82, -0.15, -0.06),
-        (-1.05, -0.305, -0.08),
-        (-1.32, -0.305, -0.16),
-        (-1.68, -0.18, -0.26),
-        lead_end_r,
+        (-0.54, 0.015, -0.026),
+        (-0.76, -0.14, -0.12),
+        (-0.98, -0.295, -0.36),
+        (-1.22, -0.295, -0.66),
+        bat_pt(0.055, -0.08, -1.76),
+        bat_pt(0.055, 0.0, -1.49),
     ]
     pts_blk = [
-        (-0.55, -0.015, 0.026),
-        (-0.82, -0.17, 0.04),
-        (-1.06, -0.305, 0.02),
-        (-1.34, -0.305, -0.06),
-        (-1.74, -0.20, -0.18),
-        lead_end_b,
+        (-0.54, -0.015, 0.026),
+        (-0.78, -0.16, -0.05),
+        (-1.04, -0.295, -0.32),
+        (-1.32, -0.295, -0.70),
+        bat_pt(-0.055, -0.10, -1.78),
+        bat_pt(-0.055, 0.0, -1.49),
     ]
     add_tube("bat_wire_red", pts_red, 0.026, mats['red'], segs_per_span=7, ring_segs=10)
     add_tube("bat_wire_blk", pts_blk, 0.026, mats['black'], segs_per_span=7, ring_segs=10)

@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
 const MODEL_BASE = `${import.meta.env.BASE_URL}models/`
-const MODEL_CACHE = 'pinpilot-models-v8'
+const MODEL_CACHE = 'pinpilot-models-v9'
 const buffers = new Map()
 let dracoLoader = null
 

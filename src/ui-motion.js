@@ -3,8 +3,8 @@
 // - Inclinaison 3D avec interpolation ressort amortie en rAF + suivi d'angle spéculaire (.tilt-card)
 // - Micro-attraction magnétique (2–3 px) sur boutons principaux (.btn--accent / .btn--primary)
 // - Révélation échelonnée IntersectionObserver (once: true, 35 ms × max 6) sur cartes
-// - Scroll lissé Lenis sur desktop uniquement ; respect strict de prefers-reduced-motion.
-import Lenis from 'lenis'
+// - Scroll lissé Lenis unifié via scroll-engine.js (une seule boucle rAF) ; respect strict de prefers-reduced-motion.
+import { startScroll } from './scroll-engine.js'
 
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 const finePointer = window.matchMedia('(pointer: fine)')
@@ -273,73 +273,9 @@ export function observeCardReveals(root = document) {
   })
 }
 
-// 5. Lenis sur desktop uniquement (désactivé sur mobile, tactile et prefers-reduced-motion)
+// 5. Démarrage du moteur de scroll unifié Scrolltide (Lenis + rAF unique)
 function initDesktopLenis() {
-  if (reduceMotion.matches || !finePointer.matches || window.innerWidth < 960) return null
-
-  const lenis = new Lenis({
-    duration: 0.95,
-    easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-    smoothWheel: true,
-    wheelMultiplier: 1.0,
-    prevent: (node) =>
-      Boolean(
-        node.closest(
-          'dialog[open], .chat-panel, .code, .table-wrap, .stepper, .viewport, .part-viewer__stage, select, textarea',
-        ),
-      ),
-  })
-
-  let rafId = 0
-  let stoppedForMotion = false
-  function raf(time) {
-    if (stoppedForMotion) return
-    lenis.raf(time)
-    rafId = requestAnimationFrame(raf)
-  }
-  rafId = requestAnimationFrame(raf)
-
-  // Pause automatique si l'onglet est caché
-  document.addEventListener('visibilitychange', () => {
-    if (stoppedForMotion) return
-    if (document.hidden) {
-      if (rafId) {
-        cancelAnimationFrame(rafId)
-        rafId = 0
-      }
-      lenis.stop()
-    } else {
-      lenis.start()
-      if (!rafId) rafId = requestAnimationFrame(raf)
-    }
-  })
-
-  // Pause quand une modale native <dialog> est ouverte
-  const syncDialogState = () => {
-    if (stoppedForMotion) return
-    const anyOpen = Boolean(document.querySelector('dialog[open]'))
-    if (anyOpen) lenis.stop()
-    else lenis.start()
-  }
-  const mo = new MutationObserver(syncDialogState)
-  document.querySelectorAll('dialog').forEach((d) => mo.observe(d, { attributes: true, attributeFilter: ['open'] }))
-
-  reduceMotion.addEventListener?.('change', (e) => {
-    stoppedForMotion = e.matches
-    if (e.matches) {
-      if (rafId) {
-        cancelAnimationFrame(rafId)
-        rafId = 0
-      }
-      lenis.stop()
-    } else if (!document.hidden && !document.querySelector('dialog[open]')) {
-      lenis.start()
-      if (!rafId) rafId = requestAnimationFrame(raf)
-    }
-  })
-
-  window.__pinpilotLenis = lenis
-  return lenis
+  return startScroll()
 }
 
 // Helper View Transitions (avec repli fluide immédiat si non supporté ou mouvement réduit)
