@@ -44,6 +44,8 @@ export const stationGuide = {
   time: stationProject.duration,
   desc: stationProject.tagline,
   intro: stationProject.tagline,
+  utility:
+    "Pour surveiller la température et l'humidité d'une pièce sans écran allumé en permanence : la station reste en veille, s'éclaire dès qu'une personne s'approche à moins d'un mètre et indique le confort par code couleur de LED.",
   sceneId: 'station-meteo',
   learn: [
     'Brancher un écran LCD 1602 en mode 4 bits (RS, E, D4 à D7)',

@@ -218,8 +218,8 @@ svg.ui-icon {
   border-radius: var(--radius-pill);
   border: 1px solid var(--glass-border);
   background: var(--glass-bg-elevated);
-  backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   box-shadow:
     0 22px 54px -22px rgba(0, 0, 0, 0.94),
     var(--glass-refraction);
@@ -820,8 +820,8 @@ svg.ui-icon {
   .toast {
     background: var(--surface-2);
     border-color: var(--border-strong);
-    backdrop-filter: none;
     -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 
@@ -834,6 +834,6 @@ html.low-power .viewport__hud,
 html.low-power .hero-chapter,
 html.low-power .hero-finale__copy,
 html.low-power .hero-skip {
-  backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }

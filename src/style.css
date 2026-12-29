@@ -1,5 +1,4 @@
-/* PinPilot — Architecture CSS modulaire (Étape 0)
-   Remplace les 16 451 lignes héritées par des feuilles propres par composant. */
+/* PinPilot — Architecture CSS modulaire (Nyx UI Liquid Glass + Motion) */
 @import './styles/tokens.css';
 @import './styles/base.css';
 @import './styles/header.css';
@@ -8,3 +7,4 @@
 @import './styles/inventaire.css';
 @import './styles/guide.css';
 @import './styles/modals-chat.css';
+@import './styles/glass-nyx.css';

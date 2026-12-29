@@ -14,7 +14,7 @@ import { buildDht, buildHcsr, buildLed, buildPot, resistorLayers } from './parts
 import { rng, grainRough, brushedRough, sharedGeo, sharedMat, sharedTex, disposeLocal, xform, instanced, mergeGeo } from './parts3d-common.js'
 import { createOrbitZoom } from './orbit-zoom.js'
 import { tableTexture, tableTextureDark, tableBumpTexture } from './table-texture.js'
-import { createDupontEnd, buildUsbPowerCable } from './wire-geo.js'
+import { createDupontEnd, buildBatteryPowerCable, preloadWireModels } from './wire-geo.js'
 import { createSceneQuality } from './scene-quality.js'
 import { isLowPower } from './low-power.js'
 import { ISO_BASE_ASPECT, PAPER } from './iso-style.js'
@@ -77,7 +77,7 @@ for (const m of Object.values(MAT)) m.userData.shared = true
 // Appelé pendant un temps mort : les modèles GLB sont déjà en cache à l'ouverture du guide.
 let warmScheduled = false
 export function preloadScene() {
-  preloadModels(['arduino', 'breadboard', 'lcd', 'leds'])
+  preloadModels(['uno', 'breadboard', 'lcd', 'led-red', 'led-green', 'led-yellow', 'dupont', 'battery-9v'])
   // Rendu logiciel : ni HDRI, ni renderer d'avance, ni PMREM au repos.
   if (isLowPower()) return
   preloadStudioEnvironment()
@@ -611,22 +611,33 @@ function buildArduino(tex) {
 function buildLcdHeader() {
   const g = new THREE.Group()
   const cx = (LCD_PIN1_X + LCD_PIN16_X) / 2
-  // Barrette noire : bas à ras de la surface de la plaque (y = 0,22), le PCB s'y enfonce de 0,015.
+  const lcdScale = LCD_W / 4.0
+  const yBridge = LCD_CENTER.y - 0.76 * lcdScale
+  const zPcb = LCD_CENTER.z + 0.04 * lcdScale
+  const bridgeLen = Math.abs(zPcb - LCD_PIN_Z) + 0.032
+  // Barrette noire : bas à ras de la surface de la plaque (y = 0,22), broches verticales en rangée a.
   g.add(mesh(sharedGeo('lcdHdr.body', () => new RoundedBoxGeometry(LCD_HDR.w, LCD_HDR.h, LCD_HDR.d, 2, 0.018)), MAT.dark, cx, BB_TOP + LCD_HDR.h / 2, LCD_PIN_Z))
   const xs = Array.from({ length: 16 }, (_, i) => LCD_PIN1_X - i * LCD_PIN_PITCH)
-  // Tiges verticales (perpendiculaires à la plaque) : de la pointe dans le trou au-dessus du header.
+  // Tiges verticales (perpendiculaires à la plaque) : du fond du trou jusqu'au coude à 90°.
   instanced(
     g,
-    sharedGeo('lcdHdr.rod', () => new THREE.BoxGeometry(0.032, LCD_PIN_TOP - LCD_PIN_TIP, 0.032)),
+    sharedGeo('lcdHdr.rod', () => new THREE.BoxGeometry(0.032, yBridge + 0.016 - LCD_PIN_TIP, 0.032)),
     MAT.gold,
-    xs.map((x) => xform(x, (LCD_PIN_TOP + LCD_PIN_TIP) / 2, LCD_PIN_Z)),
+    xs.map((x) => xform(x, (yBridge + 0.016 + LCD_PIN_TIP) / 2, LCD_PIN_Z)),
   )
-  // Pointes de soudure dorées, visibles au-dessus du header devant les pastilles du PCB.
+  // Ponts horizontaux à 90° reliant chaque broche verticale aux 16 pastilles du PCB LCD.
   instanced(
     g,
-    sharedGeo('lcdHdr.tip', () => new THREE.ConeGeometry(0.0226, 0.045, 4)),
+    sharedGeo('lcdHdr.bridge', () => new THREE.BoxGeometry(0.032, 0.032, bridgeLen)),
     MAT.gold,
-    xs.map((x) => xform(x, LCD_PIN_TOP + 0.0225, LCD_PIN_Z, 0, Math.PI / 4, 0)),
+    xs.map((x) => xform(x, yBridge, (LCD_PIN_Z + zPcb) / 2)),
+  )
+  // Pointes de soudure dorées sur la face avant des pastilles du PCB.
+  instanced(
+    g,
+    sharedGeo('lcdHdr.tip', () => new THREE.ConeGeometry(0.0226, 0.04, 4)),
+    MAT.gold,
+    xs.map((x) => xform(x, yBridge, zPcb + 0.02, Math.PI / 2, Math.PI / 4, 0)),
   )
   return g
 }
@@ -747,135 +758,109 @@ function prepareModel(group, maxAniso) {
 }
 
 async function buildRealArduino(maxAniso) {
-  const model = await loadModel('arduino')
-  // Normalisation Box3 : largeur 3,43 unités (modèle en mètres : 1 unité = 2 cm), centre XZ sur ARDUINO, base à y = 0.
-  const g = normalizeModel(model, { target: 3.43, mode: 'width', center: true, sitOnGround: true })
-  g.position.set(ARDUINO.x, 0, ARDUINO.z)
-  prepareModel(g, maxAniso)
-  // PCB redessiné en 2048 px (l'original 1024 du GLB est flou quand on zoome sur la carte).
-  const pcbTex = sharedTex('station:arduinoPcb', arduinoPcbTexture)
-  pcbTex.anisotropy = maxAniso
-  upgradeModel(g, {
-    // Masque de soudure bleu satiné : sérigraphie blanche nette sans éblouissement.
-    PCB_Blue: { physical: true, map: pcbTex, color: 0xffffff, roughness: 0.46, metalness: 0, clearcoat: 0.22, clearcoatRoughness: 0.3 },
-    ...MODEL_METAL_MATS,
-    Chip_Black: { physical: true, roughness: 0.68, clearcoat: 0.08, clearcoatRoughness: 0.5 },
-    Plastic_Black: { physical: true, roughness: 0.72, clearcoat: 0.06, clearcoatRoughness: 0.48 },
-    Cap_Black: { physical: true, roughness: 0.56, clearcoat: 0.16, clearcoatRoughness: 0.38 },
-    Cap_Top: { metalness: 0.85, roughness: 0.25, envMapIntensity: 0.72 },
+  const model = await loadModel('uno')
+  model.position.set(ARDUINO.x, 0, ARDUINO.z)
+  prepareModel(model, maxAniso)
+  upgradeModel(model, {
+    M_PCB_Blue: { physical: true, roughness: 0.46, metalness: 0, clearcoat: 0.22, clearcoatRoughness: 0.3 },
+    M_Uno_Top: { physical: true, roughness: 0.46, metalness: 0, clearcoat: 0.22, clearcoatRoughness: 0.3 },
+    M_Gold: MODEL_METAL_MATS.Pin_Gold,
+    M_Tin: MODEL_METAL_MATS.Pin_Tin,
+    M_Silver: MODEL_METAL_MATS.Metal_Shell,
+    M_IC_Epoxy: { physical: true, roughness: 0.68, clearcoat: 0.08, clearcoatRoughness: 0.5 },
+    M_Dark: { physical: true, roughness: 0.72, clearcoat: 0.06, clearcoatRoughness: 0.48 },
+    M_Black: { physical: true, roughness: 0.74, clearcoat: 0.04, clearcoatRoughness: 0.5 },
   })
-  return g
+  return model
 }
 
-async function buildRealLCD(maxAniso) {
+async function buildRealLCD(maxAniso, lcdTex, lcdScreen, lcdGlass) {
   const model = await loadModel('lcd')
-  const inner = new THREE.Group()
-  inner.add(model)
-  inner.rotation.x = Math.PI / 2
-  const pivot = new THREE.Group()
-  pivot.add(inner)
-  pivot.rotation.z = Math.PI
-  // Rotation combinée : (x, y, z) → (−x, z, y). L'écran regarde vers +Z, le bord du header est en bas.
-  // Normalisation par Box3 : largeur 80 mm → LCD_W (3,937) pour que le pas des 16 broches (2,54 mm)
-  // égale celui des trous de la breadboard (0,125) ; centre du module placé sur LCD_CENTER.
-  const normalized = normalizeModel(pivot, { target: LCD_W, mode: 'width', center: true })
+  model.scale.setScalar(LCD_W / 4.0)
+  const hdrObj = model.getObjectByName('lcd_header')
+  if (hdrObj) hdrObj.visible = false
+  const scrObj = model.getObjectByName('lcd_screen')
+  if (scrObj) {
+    lcdTex.flipY = false
+    lcdTex.needsUpdate = true
+    scrObj.traverse((o) => {
+      if (!o.isMesh) return
+      o.userData.noWireframe = true
+      const oldMat = o.material
+      o.material = new THREE.MeshStandardMaterial({
+        name: oldMat?.name || 'M_LCD_Screen',
+        map: lcdTex,
+        emissive: 0xffffff,
+        emissiveMap: lcdTex,
+        emissiveIntensity: 0.42,
+        roughness: 0.2,
+        metalness: 0.0,
+      })
+      oldMat?.dispose?.()
+    })
+    if (lcdScreen) {
+      lcdScreen.userData.replacedByGlb = true
+      lcdScreen.visible = false
+    }
+    if (lcdGlass) {
+      lcdGlass.userData.replacedByGlb = true
+      lcdGlass.visible = false
+    }
+  }
   const g = new THREE.Group()
   g.position.set(LCD_CENTER.x, LCD_CENTER.y, LCD_CENTER.z)
-  g.add(normalized)
-  // Le header d'origine du GLB (barrette Plastic_Black + broches Pin_Gold) pointe vers l'avant du
-  // module : il est masqué et remplacé par le header vertical (buildLcdHeader) planté dans la plaque.
-  g.traverse((o) => {
-    if (o.isMesh && (o.material?.name === 'Pin_Gold' || o.material?.name === 'Plastic_Black')) o.visible = false
-  })
+  g.add(model)
   const hdr = buildLcdHeader()
   hdr.position.set(-LCD_CENTER.x, -LCD_CENTER.y, -LCD_CENTER.z)
   g.add(hdr)
   prepareModel(g, maxAniso)
   upgradeModel(g, {
-    // PCB vert du module : masque de soudure satiné lisible.
-    PCB_Green: { physical: true, roughness: 0.46, metalness: 0, clearcoat: 0.22, clearcoatRoughness: 0.3 },
-    ...MODEL_METAL_MATS,
-    LCD_Frame: { roughness: 0.42, metalness: 0.3, envMapIntensity: 0.68 },
+    M_PCB_Green: { physical: true, roughness: 0.46, metalness: 0, clearcoat: 0.22, clearcoatRoughness: 0.3 },
+    M_Gold: MODEL_METAL_MATS.Pin_Gold,
+    M_Tin: MODEL_METAL_MATS.Pin_Tin,
+    M_Silver: MODEL_METAL_MATS.Metal_Shell,
+    M_Solder: MODEL_METAL_MATS.Pin_Tin,
+    M_LCD_Bezel: { roughness: 0.42, metalness: 0.3, envMapIntensity: 0.68 },
   })
   return g
 }
 
-async function buildRealBreadboard(bbTex, bumpTex, maxAniso) {
+async function buildRealBreadboard(maxAniso) {
   const model = await loadModel('breadboard')
-  // On ne garde que la plaque nue : puce, fils, LED, bouton et résistance du fichier sont retirés.
-  const meshes = []
-  model.traverse((o) => {
-    if (o.isMesh && o.material && o.material.name === 'Breadboard') meshes.push(o)
-  })
-  if (!meshes.length) throw new Error('Plaque introuvable dans le modèle')
-  const g = new THREE.Group()
-  // Un seul matériau verni pour la plaque : texture dessinée (trous, rails, repères) et bump map.
-  const surface = breadboardSurfaceMaterial(bbTex, bumpTex)
-  surface.name = 'Breadboard'
-  let oldMat = null
-  for (const m of meshes) {
-    oldMat = m.material
-    m.material = surface
-    g.add(m)
-  }
-  if (oldMat) oldMat.dispose()
-  // Normalisation Box3 : même emprise que la plaque procédurale (8,25 × 2,75) ; épaisseur 0,22 pour garder les fils alignés.
-  const fitted = normalizeModel(g, { target: { width: 8.25, height: 0.22, depth: 2.75 }, sitOnGround: true })
-  fitted.position.set(BB.x, 0, BB.z)
-  prepareModel(fitted, maxAniso)
-  return fitted
+  model.position.set(BB.x, 0, BB.z)
+  prepareModel(model, maxAniso)
+  return model
 }
 
-// LED réelles (through-hole-leds.glb) : la lentille de chaque couleur est recentrée, puis posée sur deux pattes en étain.
-const LED_SCENE = [
-  [0.3, 'LED_Green', null],
-  [1.05, 'LED_Off_Yellow', { color: 0xffd23a, emissive: 0xe0a008, emissiveIntensity: 0.72 }],
-  [2.05, 'LED_Red', null],
+const LED_SLOTS = [
+  [0.3, 'led-green'],
+  [1.05, 'led-yellow'],
+  [2.05, 'led-red'],
 ]
 async function buildRealLeds(maxAniso) {
-  const model = await loadModel('leds')
-  const lens = {}
-  model.traverse((o) => {
-    if (o.isMesh && o.material && /^LED_/.test(o.material.name) && !lens[o.material.name]) lens[o.material.name] = o
-  })
+  const models = await Promise.all(LED_SLOTS.map(([, id]) => loadModel(id)))
   const g = new THREE.Group()
-  for (const [x, matName, tweak] of LED_SCENE) {
-    const src = lens[matName]
-    if (!src) throw new Error(`LED introuvable : ${matName}`)
-    const geo = src.geometry.clone()
-    geo.computeBoundingBox()
-    const bb = geo.boundingBox
-    geo.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2)
-    geo.scale(50, 50, 50) // 1 unité = 2 cm
-    // Lentille en époxy translucide : vernis brillant, légère transparence teintée par la
-    // couleur de la LED (le fond se devine à travers) et cœur émissif.
-    const baseColor = tweak ? new THREE.Color(tweak.color) : src.material.color.clone()
-    const emissive = tweak ? new THREE.Color(tweak.emissive) : src.material.emissive ? src.material.emissive.clone() : new THREE.Color(0x000000)
-    const mat = new THREE.MeshPhysicalMaterial({
-      name: src.material.name,
-      color: baseColor,
-      roughness: 0.16,
-      metalness: 0,
-      clearcoat: 0.85,
-      clearcoatRoughness: 0.08,
-      ior: 1.52,
-      // Translucidité légère par transparence (au lieu de `transmission`, qui déclenche une passe
-      // de rendu supplémentaire de toute la scène opaque) : même époxy brillant, même teinte.
-      transparent: true,
-      opacity: tweak ? 0.92 : 0.94,
-      emissive,
-      emissiveIntensity: tweak ? tweak.emissiveIntensity : 0.48,
-      envMapIntensity: 0.8,
-    })
-    // Un groupe par LED, posé à la même origine que la LED procédurale (x, 0, 0.82).
-    // Les deux pattes en étain sont fusionnées en un seul maillage (géométrie partagée).
-    const led = new THREE.Group()
+  for (let i = 0; i < LED_SLOTS.length; i++) {
+    const [x] = LED_SLOTS[i]
+    const led = models[i]
     led.position.set(x, 0, 0.82)
-    led.add(mesh(geo, mat, 0, 0.34, 0))
-    const legsGeo = sharedGeo('led.realLegs', () =>
-      mergeGeo([-1, 1].map((s) => new THREE.CylinderGeometry(0.022, 0.022, 0.26, 10).translate(s * 0.0635, 0.22, 0))),
-    )
-    led.add(mesh(legsGeo, MAT.metal, 0, 0, 0))
+    const lensObj = led.getObjectByName('led_lens')
+    if (lensObj) {
+      lensObj.traverse((o) => {
+        if (!o.isMesh || !o.material) return
+        const cloneMat = (m) => {
+          const next = m.clone()
+          next.userData = { ...(m.userData || {}), shared: false }
+          if (next.color && next.emissive && next.color.r + next.color.g + next.color.b > 0.01) {
+            next.emissive.copy(next.color)
+            next.emissiveIntensity = 0.45
+          }
+          next.needsUpdate = true
+          return next
+        }
+        o.material = Array.isArray(o.material) ? o.material.map(cloneMat) : cloneMat(o.material)
+      })
+    }
     g.add(led)
   }
   prepareModel(g, maxAniso)
@@ -1119,7 +1104,7 @@ function orthoPos(pos, target) {
 const VIEWS = {
   // 3/4 classique : à droite, au-dessus, devant (azimut ~32°, élévation ~29°).
   // Cible décalée à gauche / en bas : le montage se décale à droite de la fiche HUD.
-  hero: { pos: [7.2, 7.5, 11.0], target: [-0.25, 0.85, 0.1], half: ORTHO_HOME_HALF },
+  hero: { pos: [7.2, 7.5, 11.0], target: [-1.15, 0.78, 0.35], half: 5.35 },
   top: { pos: [0.3, 16.0, 1.7], target: [0.3, 0, 0.15], half: 4.6 },
   side: { pos: [-16.5, 6.2, 6.0], target: [-0.6, 0.8, 0.1], half: 4.2 },
   // Isométrique vrai : azimut 45°, élévation 35,26° (direction (1, 1, 1)).
@@ -1132,7 +1117,7 @@ const V_BUS = { pos: [-1.4, 4.2, 9.0], target: [-1.8, 0.8, -0.4], half: 2.6 }
 const V_DHT = { pos: [4.6, 3.8, 8.2], target: [2.0, 0.6, -0.1], half: 2.6 }
 const V_HCSR = { pos: [7.2, 4.2, 8.6], target: [3.2, 0.8, 0.1], half: 2.3 }
 const V_LEDS = { pos: [1.8, 4.8, 9.8], target: [1.2, 0.4, 0.6], half: 2.5 }
-const V_CODE = { pos: [-4.2, 4.4, 10.4], target: [-2.8, 0.5, 0.2], half: 2.6 }
+const V_CODE = { pos: [-4.2, 4.4, 10.4], target: [-4.8, 0.45, 0.85], half: 3.6 }
 
 // Vue de caméra et légendes par identifiant d'étape (data.js).
 const STEP_VIEWS = {
@@ -1194,7 +1179,7 @@ const CALLOUTS = [
   ['led-verte', 'LED verte · D5', [0.3, 0.9, 0.82]],
   ['led-jaune', 'LED jaune · D6', [1.05, 0.9, 0.82]],
   ['led-rouge', 'LED rouge · D13', [2.05, 0.9, 0.82]],
-  ['code', 'Alimentation USB 5 V', [-8.9, 0.78, 0.2]],
+  ['code', 'Pile 9 V · Jack DC', [ARDUINO.x - 3.2, 0.65, ARDUINO.z + 1.3]],
   ['code', 'Code téléversé', [-4.55, 0.95, 0.2]],
   ['test', 'Écran LCD', [LCD_CENTER.x, 2.3, LCD_CENTER.z]],
   ['test', 'HC-SR04', [4.175, 1.9, 0.34]],
@@ -1556,7 +1541,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
 
   const animFx = createAnimFx(scene)
 
-  const usbCable = buildUsbPowerCable(ARDUINO.x, ARDUINO.z)
+  const usbCable = buildBatteryPowerCable(ARDUINO.x, ARDUINO.z)
   scene.add(usbCable)
   const codeStepIdx = steps.findIndex((s) => s.id === 'code')
   const usbStep = codeStepIdx >= 0 ? codeStepIdx : Math.max(0, steps.length - 2)
@@ -1648,7 +1633,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     let order = 0
     animFx.clearGuides()
     for (const it of install) {
-      const show = it.step <= step
+      const show = !it.obj.userData?.replacedByGlb && it.step <= step
       const animatable = it.lift > 0
       if (!show) {
         if (it.shown && animatable) {
@@ -1696,7 +1681,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
       if (!it.seated && k >= 0.84) {
         it.seated = true
         if (it.id === 'usbCable') {
-          animFx.spawnRing([it.base.x + 0.04, 0.49, it.base.z], { color: 0x22d3ee, radius: 0.44, dur: 0.55 })
+          animFx.spawnRing([it.base.x + 0.04, 0.34, it.base.z], { color: 0x22d3ee, radius: 0.44, dur: 0.55 })
           playPlug()
         } else if (it.id !== 'lcdScreen' && it.id !== 'lcdGlass') {
           const radius = it.id === 'lcd' ? 0.72 : it.id === 'hcsr' ? 0.56 : it.id === 'dht' || it.id === 'pot' ? 0.4 : 0.26
@@ -1758,34 +1743,20 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     schedule()
   }
 
-  const upgradeScultaModel = (root, scale) => {
-    root.scale.setScalar(scale)
+  const upgradeBlenderPart = (root) => {
+    prepareModel(root, maxAniso)
     root.traverse((o) => {
-      if (!o.isMesh) return
-      o.castShadow = true
-      o.receiveShadow = true
-      const m = o.material
-      if (!m) return
-      if (m.name === 'M_PcbBlue') {
-        o.material = new THREE.MeshPhysicalMaterial({
-          name: m.name,
-          color: m.color.clone(),
-          roughness: 0.46,
-          metalness: 0.04,
-          clearcoat: 0.22,
-          clearcoatRoughness: 0.3,
-          envMapIntensity: MODEL_ENV_INTENSITY,
-        })
-        m.dispose?.()
-      } else if (m.name === 'M_PinGold' || m.name === 'M_PinTin' || m.name === 'M_MetalSilver' || m.name === 'M_MetalSteel') {
-        m.metalness = 0.85
-        m.roughness = 0.25
-        if ('envMapIntensity' in m) m.envMapIntensity = 0.72
-        m.needsUpdate = true
-      } else if (m.name === 'M_HousingBlack' || m.name === 'M_DupontBlack' || m.name === 'M_KnobBlack' || m.name === 'M_DhtBlue' || m.name === 'M_PotBlue') {
-        m.roughness = Math.max(m.roughness ?? 0.72, 0.7)
-        m.metalness = Math.min(m.metalness ?? 0.02, 0.04)
-        if ('envMapIntensity' in m) m.envMapIntensity = MODEL_ENV_INTENSITY
+      if (!o.isMesh || !o.material) return
+      const mats = Array.isArray(o.material) ? o.material : [o.material]
+      for (const m of mats) {
+        if (!m) continue
+        if (m.name === 'M_PCB_Blue' || m.name === 'M_PCB_Green' || m.name === 'M_PcbBlue') {
+          m.roughness = Math.max(m.roughness ?? 0.46, 0.45)
+        } else if (m.name === 'M_PinGold' || m.name === 'M_PinTin' || m.name === 'M_Gold' || m.name === 'M_Tin' || m.name === 'M_Silver' || m.name === 'M_Solder') {
+          m.metalness = 0.85
+          m.roughness = 0.25
+          if ('envMapIntensity' in m) m.envMapIntensity = 0.72
+        }
         m.needsUpdate = true
       }
     })
@@ -1813,15 +1784,61 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     schedule()
   }
 
-  // Chargement automatique des modèles réels + sculta étanches ; repli procédural PBR immédiat.
+  let resistorRealGroup = null
+  const swapResistors = (model) => {
+    if (disposed) {
+      disposeLocal(model)
+      return
+    }
+    upgradeBlenderPart(model)
+    scene.remove(resistorBank)
+    disposeLocal(resistorBank)
+    resistorRealGroup = new THREE.Group()
+    resistorRealGroup.name = 'resistors-real'
+    scene.add(resistorRealGroup)
+    const ids = ['r0', 'r1', 'r2', 'rLcd']
+    for (let i = 0; i < RESISTOR_SLOTS.length; i++) {
+      const slot = RESISTOR_SLOTS[i]
+      const clone = i === 0 ? model : model.clone()
+      clone.position.set(slot.x, slot.y, slot.z)
+      clone.rotation.y = slot.rotY
+      if (wireframe) {
+        clone.traverse((o) => {
+          if (!o.isMesh) return
+          const mats = Array.isArray(o.material) ? o.material : [o.material]
+          for (const m of mats) if (m && 'wireframe' in m) m.wireframe = true
+        })
+      }
+      resistorRealGroup.add(clone)
+      const inst = install.find((it) => it.id === ids[i])
+      if (inst) {
+        inst.obj = clone
+        inst.base.copy(clone.position)
+        if (inst.active) {
+          inst.active = false
+          clone.scale.setScalar(1)
+          clone.position.copy(inst.base)
+        } else if (!inst.shown) {
+          clone.visible = false
+        }
+      }
+    }
+    dirty = true
+    if (!software) renderer.shadowMap.needsUpdate = true
+    schedule()
+  }
+
+  // Chargement automatique des modèles Blender GLB ; repli procédural PBR immédiat.
   const realModelsReady = Promise.allSettled([
-    buildRealBreadboard(bbTex, bbBump, maxAniso).then((m) => swapPart('breadboard', m)),
+    buildRealBreadboard(maxAniso).then((m) => swapPart('breadboard', m)),
     buildRealArduino(maxAniso).then((m) => swapPart('arduino', m)),
-    buildRealLCD(maxAniso).then((m) => swapPart('lcd', m)),
+    buildRealLCD(maxAniso, lcdTex, lcdScreen, lcdGlass).then((m) => swapPart('lcd', m)),
     buildRealLeds(maxAniso).then((m) => swapPart('leds', m)),
-    loadModel('pot').then((m) => { upgradeScultaModel(m, 50); replaceChildren(pot, m) }).catch(() => {}),
-    loadModel('dht').then((m) => { upgradeScultaModel(m, 50); replaceChildren(dht, m) }).catch(() => {}),
-    loadModel('hcsr').then((m) => { upgradeScultaModel(m, 1.75 / 0.045); replaceChildren(hcsr, m) }).catch(() => {}),
+    loadModel('pot').then((m) => { upgradeBlenderPart(m); replaceChildren(pot, m) }).catch(() => {}),
+    loadModel('dht').then((m) => { upgradeBlenderPart(m); replaceChildren(dht, m) }).catch(() => {}),
+    loadModel('hcsr').then((m) => { upgradeBlenderPart(m); replaceChildren(hcsr, m) }).catch(() => {}),
+    loadModel('resistor').then(swapResistors).catch(() => {}),
+    preloadWireModels(),
   ])
 
   function schedule() {
@@ -2108,10 +2125,10 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
         w.visible = true
         resetWireAnimState(w)
         setWiringProgress(w, 1)
-        setWireGlow(w, true)
       }
       wireIn = null
       tip.visible = false
+      applyWireFocus()
     }
   }
 
@@ -2136,10 +2153,8 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     wiring = null
     tip.visible = false
     spot.visible = false
-    for (const w of wires) {
-      resetWireAnimState(w)
-      setWireGlow(w, w.userData.step === currentStep)
-    }
+    for (const w of wires) resetWireAnimState(w)
+    applyWireFocus()
     notifyWiring(false)
     dirty = true
     schedule()
@@ -2149,10 +2164,8 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     wiring = null
     tip.visible = false
     spot.visible = false
-    for (const w of wires) {
-      resetWireAnimState(w)
-      setWireGlow(w, w.userData.step === currentStep)
-    }
+    for (const w of wires) resetWireAnimState(w)
+    applyWireFocus()
     notifyWiring(false, completed)
     dirty = true
     schedule()
@@ -2401,28 +2414,71 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   }
 
   let focusMode = false
+  let highlightedWireIndex = null
+
   function applyWireFocus() {
-    const hasStepWires = wires.some((w) => w.userData.step === currentStep)
+    const stepWires = wires.filter((w) => w.userData.step === currentStep)
+    const hasStepWires = stepWires.length > 0
     const active = focusMode && !showAll && hasStepWires
+    const targetWire = highlightedWireIndex !== null ? (stepWires[highlightedWireIndex] || null) : null
+    const animatingWire = Boolean(wiring || wireIn)
+
     for (const w of wires) {
       const s = w.userData.step
-      const dimmed = active && s < currentStep
       const ud = w.userData
-      for (const m of ud.materials) {
-        if (m.transparent !== dimmed) {
-          m.transparent = dimmed
-          m.needsUpdate = true
+      if (targetWire) {
+        const isTarget = w === targetWire
+        const dimmed = !isTarget
+        for (const m of ud.materials) {
+          if (m.transparent !== dimmed) {
+            m.transparent = dimmed
+            m.needsUpdate = true
+          }
+          m.opacity = isTarget ? 1 : (s < currentStep && active ? 0.14 : 0.25)
+          m.depthWrite = isTarget
         }
-        m.opacity = dimmed ? 0.18 : 1
-        m.depthWrite = !dimmed
-      }
-      if (s < currentStep) {
-        if (ud.startParts) for (const p of ud.startParts) p.visible = !dimmed
-        if (ud.endParts) for (const p of ud.endParts) p.visible = !dimmed
-      } else if (s === currentStep && !showAll && !wiring && !wireIn) {
-        setWireGlow(w, true, active ? 0.34 : 0)
+        if (s < currentStep) {
+          if (ud.startParts) for (const p of ud.startParts) p.visible = !dimmed
+          if (ud.endParts) for (const p of ud.endParts) p.visible = !dimmed
+        } else if (!animatingWire) {
+          if (ud.startParts) for (const p of ud.startParts) p.visible = true
+          if (ud.endParts) for (const p of ud.endParts) p.visible = true
+        }
+        if (!animatingWire) {
+          setWireGlow(w, isTarget, isTarget ? 0.85 : 0)
+        }
+      } else {
+        const dimmed = active && s < currentStep
+        for (const m of ud.materials) {
+          if (m.transparent !== dimmed) {
+            m.transparent = dimmed
+            m.needsUpdate = true
+          }
+          m.opacity = dimmed ? 0.18 : 1
+          m.depthWrite = !dimmed
+        }
+        if (s < currentStep) {
+          if (ud.startParts) for (const p of ud.startParts) p.visible = !dimmed
+          if (ud.endParts) for (const p of ud.endParts) p.visible = !dimmed
+        } else if (!animatingWire) {
+          if (ud.startParts) for (const p of ud.startParts) p.visible = true
+          if (ud.endParts) for (const p of ud.endParts) p.visible = true
+        }
+        if (!animatingWire) {
+          if (s === currentStep && !showAll) setWireGlow(w, true, active ? 0.34 : 0)
+          else setWireGlow(w, false)
+        }
       }
     }
+  }
+
+  function highlightWire(stepWireIndex) {
+    const next = stepWireIndex === null || stepWireIndex === undefined || !Number.isInteger(stepWireIndex) || stepWireIndex < 0 ? null : stepWireIndex
+    if (next === highlightedWireIndex) return
+    highlightedWireIndex = next
+    applyWireFocus()
+    dirty = true
+    schedule()
   }
 
   let stepInit = false
@@ -2433,6 +2489,7 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     cancelWireIn()
     if (wiring) cancelWiring()
     currentStep = next
+    highlightedWireIndex = null
     stepInit = true
     for (const w of wires) {
       const s = w.userData.step
@@ -2697,7 +2754,9 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
     // pointes et anneaux d'animation, tapis) ; les ressources marquées `userData.shared` sont
     // conservées pour les scènes suivantes.
     for (const p of Object.values(parts)) disposeLocal(p)
-    for (const o of [lcdScreen, lcdGlass, pot, dht, hcsr, resistorBank, usbCable, ...wires, tip, spot]) disposeLocal(o)
+    for (const o of [lcdScreen, lcdGlass, pot, dht, hcsr, resistorBank, resistorRealGroup, usbCable, ...wires, tip, spot]) {
+      if (o) disposeLocal(o)
+    }
     disposeLocal(table)
     for (const c of callouts) c.el.remove()
     try {
@@ -2716,5 +2775,5 @@ export async function createScene({ container, calloutLayer, steps, onFirstFrame
   if (!software) renderer.shadowMap.needsUpdate = true
   schedule()
 
-  return { setStep, setCamera, resetCamera, setAutoRotate, zoomBy, playWiring, canPlayWiring, getPlayLabel, toggleFocus, toggleWireframe, toggleCallouts, resize, dispose, lowPower: software }
+  return { setStep, setCamera, resetCamera, setAutoRotate, zoomBy, playWiring, canPlayWiring, getPlayLabel, toggleFocus, highlightWire, toggleWireframe, toggleCallouts, resize, dispose, lowPower: software }
 }

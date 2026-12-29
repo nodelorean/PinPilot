@@ -41,8 +41,8 @@ html.is-scrolled .site-header::before {
   border-radius: var(--radius-pill);
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: var(--glass-bg-strong);
-  backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   box-shadow:
     0 20px 48px -26px rgba(0, 0, 0, 0.92),
     var(--glass-refraction);
@@ -52,7 +52,8 @@ html.is-scrolled .site-header::before {
   gap: var(--space-4);
   transition:
     border-color var(--dur-base) var(--ease-out),
-    box-shadow var(--dur-base) var(--ease-out);
+    box-shadow var(--dur-base) var(--ease-out),
+    background-color var(--dur-base) var(--ease-out);
 }
 
 html.is-scrolled .site-header__inner {
@@ -185,7 +186,7 @@ html.is-scrolled .site-header__inner {
   font-weight: 600;
   letter-spacing: 0.005em;
   white-space: nowrap;
-  color: var(--ink-muted);
+  color: var(--ink-secondary);
   transition:
     color 180ms var(--ease-out),
     opacity var(--dur-instant) var(--ease-out);
@@ -294,7 +295,8 @@ html.is-scrolled .site-header__inner {
   }
 
   .tab {
-    height: 36px;
+    min-height: 44px;
+    height: auto;
     padding: 0 7px;
     font-size: 0.7rem;
     letter-spacing: -0.005em;
@@ -355,7 +357,7 @@ html.is-scrolled .site-header__inner {
   html.is-scrolled .site-header__inner {
     background: var(--surface-2);
     border-color: rgba(255, 255, 255, 0.36);
-    backdrop-filter: none;
     -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }

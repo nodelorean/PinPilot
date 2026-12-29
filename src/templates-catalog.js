@@ -1,5 +1,5 @@
 // Gabarits HTML des onglets Montages et Inventaire.
-import { parts, partsById, categories, kits, projects, suggestIdeas } from './data.js'
+import { parts, partsById, categories, kits, projects, suggestIdeas, normalizeText } from './data.js'
 import { getGuide } from './guides.js'
 import { partArt } from './art.js'
 import { icons } from './ui-art.js'
@@ -216,6 +216,20 @@ function projectPreviewTemplate(p, guide, { stepIndex = 0, total = 0, done = 0 }
     </div>`
 }
 
+function missingChipsHtml(missing, partsMap) {
+  if (!missing.length) return ''
+  const shown = missing.filter((id) => partsById[id]).slice(0, 3)
+  if (!shown.length) return ''
+  const extra = missing.length - shown.length
+  const chips = shown
+    .map((id) => {
+      const name = partsMap[id]?.name || partsById[id]?.name || id
+      return `<button type="button" class="missing-chip" data-action="quick-add-part" data-part-id="${escapeHtml(id)}" title="Marquer comme disponible dans mon inventaire">+ ${escapeHtml(name)}</button>`
+    })
+    .join('')
+  return `<div class="project-card__missing" aria-label="Pièces manquantes">${chips}${extra > 0 ? `<span class="missing-chip missing-chip--more">+${extra} autre${extra > 1 ? 's' : ''}</span>` : ''}</div>`
+}
+
 function projectCardTemplate(p, view, isFeatured = false) {
   const missing = p.required.filter((id) => !view.owned.has(id))
   const compatClass = missing.length === 0 ? ' is-compatible' : ' has-missing'
@@ -248,6 +262,7 @@ function projectCardTemplate(p, view, isFeatured = false) {
               <span class="tabular">${totalSteps} étapes</span>
               <span class="tabular">${p.required.length} pièces</span>
             </div>
+            ${missingChipsHtml(missing, view.partsMap)}
             ${
               started
                 ? `<div class="project-card__progress">
@@ -297,6 +312,7 @@ function projectCardTemplate(p, view, isFeatured = false) {
           <span class="project-card__time">${icons.clock}<span>${escapeHtml(p.time)}</span></span>
           <span class="tabular">${p.required.length} pièces</span>
         </div>
+        ${missingChipsHtml(missing, view.partsMap)}
         <div class="project-card__actions">
           ${
             guide
@@ -321,10 +337,25 @@ export function orderedProjects(view) {
   const mode = view.catalogSort || 'priority'
   const level = view.catalogLevel || 'all'
   const category = view.catalogCategory || 'all'
+  const q = normalizeText((view.catalogSearch || '').trim())
 
   const filtered = projects.filter((p) => {
     if (level !== 'all' && p.difficulty !== level) return false
     if (category !== 'all' && (p.category || 'Projet') !== category) return false
+    if (q) {
+      const hay = normalizeText(
+        [
+          p.title,
+          p.desc,
+          p.category,
+          p.difficulty,
+          p.time,
+          ...(p.keywords || []),
+          ...(p.required || []).map((id) => view.partsMap?.[id]?.name || partsById[id]?.name || id),
+        ].join(' '),
+      )
+      if (!hay.includes(q)) return false
+    }
     return true
   })
 
@@ -452,10 +483,44 @@ export function ideaResultTemplate(result, view) {
     <p class="idea-result__note">Ajoute quelques mots-clés : température, écran LCD, présence, LED, buzzer, bouton…</p>`
 }
 
+function onboardingCardTemplate() {
+  return `
+    <section class="onboarding-card" id="onboarding-card" aria-label="Bien démarrer avec PinPilot">
+      <div class="onboarding-card__head">
+        <div>
+          <p class="onboarding-card__kicker">Première visite · 3 étapes</p>
+          <h2 class="onboarding-card__title">Prêt à monter ton premier circuit en 3D ?</h2>
+        </div>
+        <button class="onboarding-card__close" type="button" data-action="dismiss-onboarding" aria-label="Fermer ce guide de démarrage" title="Masquer">${icons.x}</button>
+      </div>
+      <ol class="onboarding-steps">
+        <li class="onboarding-step">
+          <span class="onboarding-step__num" aria-hidden="true">1</span>
+          <p class="onboarding-step__title">Coche ton kit</p>
+          <p class="onboarding-step__desc">Indique les pièces sur ton bureau pour voir instantanément les montages compatibles.</p>
+          <button class="btn btn--ghost btn--sm" type="button" data-action="go-inventaire"><span>Ouvrir l'inventaire</span>${icons.arrowRight}</button>
+        </li>
+        <li class="onboarding-step">
+          <span class="onboarding-step__num" aria-hidden="true">2</span>
+          <p class="onboarding-step__title">Choisis un montage</p>
+          <p class="onboarding-step__desc">Décris une idée ci-dessus ou parcours les 15 guides classés par niveau et durée.</p>
+          <button class="btn btn--ghost btn--sm" type="button" data-action="onboarding-idea"><span>Tester une idée</span>${icons.sparkles}</button>
+        </li>
+        <li class="onboarding-step">
+          <span class="onboarding-step__num" aria-hidden="true">3</span>
+          <p class="onboarding-step__title">Suis la 3D</p>
+          <p class="onboarding-step__desc">Câble broche par broche avec l'animation des fils, le code Arduino et l'aide locale.</p>
+          <button class="btn btn--accent btn--sm" type="button" data-action="launch-guide"><span>Ouvrir le Guide 3D</span>${icons.arrowRight}</button>
+        </li>
+      </ol>
+    </section>`
+}
+
 export function catalogTemplate(view) {
   const sort = view.catalogSort || 'priority'
   const level = view.catalogLevel || 'all'
   const category = view.catalogCategory || 'all'
+  const search = view.catalogSearch || ''
   const readyCount = projects.filter((p) => p.required.every((id) => view.owned.has(id))).length
   const allReady = readyCount === projects.length
 
@@ -474,7 +539,7 @@ export function catalogTemplate(view) {
   ]
 
   return `
-    <div class="page page--montages">
+    <div class="page page--montages${allReady ? ' is-all-ready' : ''}">
       <header class="montages-head">
         <div class="montages-head__top">
           <div class="montages-head__intro">
@@ -506,6 +571,8 @@ export function catalogTemplate(view) {
         </section>
       </header>
 
+      ${view.onboarded ? '' : onboardingCardTemplate()}
+
       <section class="section section--catalog" aria-labelledby="projects-title">
         <h2 class="sr-only" id="projects-title">Catalogue des montages</h2>
         <div class="catalog-toolbar">
@@ -525,6 +592,11 @@ export function catalogTemplate(view) {
               .join('')}
           </div>
           <div class="catalog-sort">
+            <label class="catalog-search">
+              <span class="catalog-search__icon" aria-hidden="true">${icons.search}</span>
+              <input id="catalog-search" type="search" value="${escapeHtml(search)}" placeholder="Rechercher un montage ou une pièce…" aria-label="Rechercher un montage ou une pièce" autocomplete="off" />
+              <button class="catalog-search__clear" id="catalog-search-clear" type="button" data-action="clear-catalog-search" aria-label="Effacer la recherche"${search ? '' : ' hidden'}>${icons.x}</button>
+            </label>
             <span class="catalog-sort__label" aria-hidden="true">Tri</span>
             <div class="catalog-sort__options" role="group" aria-label="Trier les montages">
               ${sortOptions
@@ -627,9 +699,17 @@ export function inventoryTemplate(view) {
                 <p>Touche une tuile pour l'inspecter en 3D, coche la pastille en haut à droite si tu l'as.</p>
               </div>
               <div class="panel-heading__actions">
+                <label class="inventory-search">
+                  <span class="inventory-search__icon" aria-hidden="true">${icons.search}</span>
+                  <input id="inventory-search" type="search" value="${escapeHtml(view.inventorySearch || '')}" placeholder="Filtrer les pièces…" aria-label="Filtrer les pièces de l'inventaire" autocomplete="off" />
+                </label>
+                <button class="btn btn--ghost btn--sm" type="button" data-action="export-inventory" title="Télécharger une sauvegarde JSON de ton inventaire">${icons.download}<span>Exporter</span></button>
+                <button class="btn btn--ghost btn--sm" type="button" data-action="import-inventory" title="Restaurer un inventaire depuis un fichier JSON">${icons.upload}<span>Importer</span></button>
+                <input id="import-inventory-file" type="file" accept="application/json,.json" hidden />
                 <button class="btn btn--ghost btn--sm inventory-clear" type="button" data-action="clear-inventory" title="Décocher toutes les pièces et retirer les composants ajoutés"${owned.size === 0 && !customParts.length ? ' disabled' : ''}>${icons.reset}<span>Tout effacer</span></button>
               </div>
             </header>
+            <p class="inventory-search__empty" id="inventory-search-empty" hidden>Aucune pièce ne correspond à ta recherche.</p>
             ${groups}
             <form class="add-part" data-form="add-part">
               <input type="text" name="partName" placeholder="Ajouter un composant (ex. : écran OLED, capteur de son…)" aria-label="Nom du composant à ajouter" autocomplete="off" />

@@ -165,9 +165,9 @@ export const guideScenes = {
       R(1.95, 1.04, 'led-yellow'),
       { id: 'led-red', x: 2.95, z: 0.68 },
       R(2.95, 1.04, 'led-red'),
-      { id: 'joystick', x: 5.05, z: 0.0 },
-      { id: 'servo', x: 5.0, z: -1.2, label: 'Servo 1 (épaule)' },
-      { id: 'servo', x: 5.0, z: 1.2, label: 'Servo 2 (pince)' },
+      { id: 'joystick', x: 5.05, z: -0.15 },
+      { id: 'servo', x: 5.0, z: -1.35, label: 'Servo 1 (épaule)' },
+      { id: 'servo', x: 5.0, z: 1.38, label: 'Servo 2 (pince)' },
     ],
   },
 }
@@ -1605,7 +1605,7 @@ export function buildProjectScene(projectId, steps = [], options = {}) {
       const inst = (m[1].toLowerCase() === 'actif' ? find('buzzer-on') : find('buzzer-passive')) || findAny('buzzer-on', 'buzzer-passive')
       if (inst) {
         const plus = m[2] === '+'
-        return localInfo(inst, plus ? -0.1 : 0.1, 0.34, 0.43, 0, 1, 'rise', 0.46)
+        return localInfo(inst, plus ? -0.1 : 0.1, 0.53, 0.43, 0, 1, 'rise', 0.52)
       }
       return null
     }
@@ -1662,7 +1662,7 @@ export function buildProjectScene(projectId, steps = [], options = {}) {
         if (n >= 1 && n <= 12) {
           const bottom = n <= 6
           const lx = bottom ? -0.6 + (n - 1) * 0.24 : 0.6 - (n - 7) * 0.24
-          return localInfo(inst, lx, bottom ? 0.25 : 1.12, 0, 0, bottom ? -1 : 1, 'lateral', 0.38)
+          return localInfo(inst, lx, bottom ? 0.25 : 1.12, 0, 0, -1, 'lateral', 0.38)
         }
       }
       return null
@@ -1686,7 +1686,7 @@ export function buildProjectScene(projectId, steps = [], options = {}) {
       if (inst) {
         const key = m[1].toUpperCase()
         const lx = { GND: -0.3, '+5V': -0.15, VRX: 0, VRY: 0.15, SW: 0.3 }[key]
-        return localInfo(inst, lx, 0.34, 0.45, 0, 1, 'rise', 0.46)
+        return localInfo(inst, lx, 0.46, 0.56, 0, 1, 'rise', 0.46)
       }
       return null
     }
@@ -1697,11 +1697,11 @@ export function buildProjectScene(projectId, steps = [], options = {}) {
       const inst = find('relay')
       if (inst) {
         const key = m[1].toUpperCase()
-        if (key === 'VCC') return localInfo(inst, -0.72, 0.34, 0.46, 0, 1, 'rise', 0.46)
-        if (key === 'GND') return localInfo(inst, -0.56, 0.34, 0.46, 0, 1, 'rise', 0.46)
-        if (key === 'IN') return localInfo(inst, -0.4, 0.34, 0.46, 0, 1, 'rise', 0.46)
+        if (key === 'VCC') return localInfo(inst, -0.72, 0.62, 0.46, 0, 1, 'rise', 0.54)
+        if (key === 'GND') return localInfo(inst, -0.56, 0.62, 0.46, 0, 1, 'rise', 0.54)
+        if (key === 'IN') return localInfo(inst, -0.4, 0.62, 0.46, 0, 1, 'rise', 0.54)
         const lz = key === 'COM' ? 0 : key === 'NO' ? -0.42 : 0.42
-        return localInfo(inst, 0.66, 0.5, lz, 1, 0, 'rise', 0.48)
+        return localInfo(inst, 0.8, 0.56, lz, 1, 0, 'rise', 0.48)
       }
       return null
     }
@@ -2030,9 +2030,9 @@ export function buildProjectScene(projectId, steps = [], options = {}) {
 
   /* ---------- Emprise de la scène (cadrage des caméras) ---------- */
 
-  // Arduino + breadboard, puis chaque pièce, les fils et l'écran (les légendes HTML ne comptent pas).
-  const min = [-6.35, 0, -1.3]
-  const max = [5.6, 1.0, 1.65]
+  // Arduino + pile 9 V + breadboard, puis chaque pièce, les fils et l'écran (les légendes HTML ne comptent pas).
+  const min = [-8.85, 0, -1.3]
+  const max = [5.6, 1.0, 3.05]
   const grow = (p, margin = 0.12) => {
     for (let i = 0; i < 3; i++) {
       min[i] = Math.min(min[i], p[i] - margin)

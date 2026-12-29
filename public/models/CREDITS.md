@@ -1,15 +1,23 @@
 # Crédits des modèles 3D
 
-Les modèles de ce dossier sont l'œuvre de **vinish.dev** (https://vinish.dev/free-3d-models/), publiés sous licence [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/) (CC BY 4.0). Ils sont redistribués ici avec des modifications pour la scène de PinPilot.
+L'ensemble des **41 modèles 3D glTF/GLB** de ce dossier (`public/models/blender/*.glb`), ainsi que les **38 vignettes studio** (`public/thumbs/*.webp`), les **15 aperçus de montages** (`public/previews/*.webp`) et la vidéo d'introduction (`public/scroll.mp4`), ont été modélisés, texturés et rendus sur mesure sous **Blender** pour **PinPilot**.
 
-| Fichier | Modèle d'origine | Auteur | Licence | Modifications |
-| --- | --- | --- | --- | --- |
-| `microcontroller-dev-board.glb` | « Microcontroller Dev Board » | vinish.dev | CC BY 4.0 | Mise à l'échelle et positionnement dans la scène. |
-| `lcd-display-module.glb` | « LCD Display Module » | vinish.dev | CC BY 4.0 | Rotation, mise à l'échelle et positionnement ; ajout d'un écran dynamique par-dessus la vitre. |
-| `breadboard-with-jumper-wires.glb` | « Breadboard With Jumper Wires » | vinish.dev | CC BY 4.0 | Seule la plaque nue est utilisée (puce, fils, LED, bouton et résistance retirés) ; texture remplacée par celle de PinPilot pour aligner les trous sur le câblage ; mise à l'échelle. |
-| `through-hole-leds.glb` | « Through Hole LEDs » | vinish.dev | CC BY 4.0 | Lentille de chaque couleur recentrée, pattes en étain ajoutées et mise à l'échelle pour la scène (les autres LED du fichier ne sont pas utilisées). |
-| `single-board-computer.glb` | « Single Board Computer » | vinish.dev | CC BY 4.0 | Utilisé tel quel, mis à l'échelle pour la visionneuse 3D de la pièce bonus « Carte type Raspberry Pi ». |
+## Inventaire des modèles (`public/models/blender/`)
 
-Les autres pièces de la scène et de l'inventaire (résistances, fils, potentiomètre, DHT11, HC-SR04, etc.) sont modélisées par le code de PinPilot (`src/parts3d.js` pour le kit, `src/parts3d-bonus.js` pour les pièces bonus hors kit). Les vignettes 3D de l'inventaire (`public/thumbs/`) sont pré-rendues à partir de ces modèles.
+| Catégorie | Fichiers (`.glb`) | Origine & licence |
+| --- | --- | --- |
+| Cartes & supports | `uno.glb`, `breadboard.glb`, `power.glb`, `pi.glb` | PinPilot (modélisation Blender PBR) |
+| Écrans & afficheurs | `lcd.glb`, `seg1.glb`, `seg4.glb`, `oled.glb` | PinPilot (modélisation Blender PBR + textures dynamiques `CanvasTexture`) |
+| Capteurs | `dht.glb`, `dht22.glb`, `hcsr.glb`, `ldr.glb`, `pir.glb`, `soil.glb` | PinPilot (modélisation Blender PBR) |
+| Entrées & actionneurs | `button.glb`, `pot.glb`, `rotary.glb`, `joystick.glb`, `ir.glb`, `servo.glb`, `relay.glb`, `motor.glb`, `stepper.glb`, `uln2003.glb` | PinPilot (modélisation Blender PBR avec pivots articulés `servo_horn`, `stick_cap`, `propeller`, `ir_remote`) |
+| LED & composants | `led-red.glb`, `led-green.glb`, `led-yellow.glb`, `led-blue.glb`, `led-rgb.glb`, `resistor.glb`, `buzzer-on.glb`, `buzzer-passive.glb`, `chip.glb`, `transistor.glb`, `capacitor.glb`, `diode.glb` | PinPilot (modélisation Blender PBR) |
+| Câblage & alimentation | `wires-mm.glb`, `wires-fm.glb`, `dupont-housing.glb`, `battery-9v.glb`, `usb-power-cable.glb` | PinPilot (modélisation Blender PBR) |
 
-L'environnement HDRI `public/env/studio.hdr` (reflets PBR de la scène) est généré pour PinPilot et placé dans le domaine public (CC0). Le décodeur Draco est celui fourni par Three.js (licence Apache 2.0) ; il n'est téléchargé que si un GLB compressé est détecté.
+Les modèles procéduraux (`src/parts3d.js` et `src/parts3d-bonus.js`) sont conservés comme repli instantané pendant le chargement ou en cas d'indisponibilité réseau.
+
+## Environnement & bibliothèques
+
+- L'environnement HDRI `public/env/studio.hdr` (reflets PBR du studio) est généré pour PinPilot et placé dans le domaine public (CC0).
+- Le décodeur Draco éventuel provient de Three.js (licence MIT/Apache 2.0) ; les modèles `public/models/blender/*.glb` sont exportés sans compression Draco pour un chargement natif immédiat.
+
+*Historique : les versions précédentes du dépôt redistribuaient des modèles de référence de vinish.dev (CC BY 4.0) et des géométries générées par Sculta (`public/models/sculta/`).*

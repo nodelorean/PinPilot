@@ -3,7 +3,7 @@
 // de parts3d.js, fils par étape, montage progressif, animation de branchement et caméras.
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { loadModel, normalizeModel, preloadModels } from './modelcache.js'
+import { loadModel, preloadModels } from './modelcache.js'
 import { createStudioEnvironment, preloadStudioEnvironment, releaseWarmEnvironment, MODEL_ENV_INTENSITY, ENV_INTENSITY } from './env-hdri.js'
 import { precompileScene } from './scene-precompile.js'
 import { waitForIdlePaint } from './paint-wait.js'
@@ -15,7 +15,7 @@ import { rng, grainRough, sharedTex, disposeLocal } from './parts3d-common.js'
 import { createOrbitZoom } from './orbit-zoom.js'
 import { PAPER } from './iso-style.js'
 import { tableTexture, tableTextureDark, tableBumpTexture } from './table-texture.js'
-import { createDupontEnd, buildUsbPowerCable } from './wire-geo.js'
+import { createDupontEnd, buildBatteryPowerCable, preloadWireModels } from './wire-geo.js'
 import { createSceneQuality } from './scene-quality.js'
 import { buildProjectScene, ARDUINO, LCD_CENTER, LCD_STAND } from './guide-scenes.js'
 import { createDemo, drawGenericLcd, DEMO_FRAME_MS, DEMO_MIN_DT } from './scene-demo.js'
@@ -44,7 +44,7 @@ function orthoPos(pos, target) {
 
 // Appelé pendant un temps mort : les modèles et le HDRI sont déjà en cache à l'ouverture d'un guide.
 export function preloadScene() {
-  preloadModels(['arduino', 'breadboard', 'lcd'])
+  preloadModels(['uno', 'breadboard', 'lcd', 'led-red', 'led-green', 'led-yellow', 'dupont', 'battery-9v'])
   // Rendu logiciel : pas de téléchargement ni de conversion PMREM du HDRI au repos.
   if (isLowPower()) return
   preloadStudioEnvironment()
@@ -72,100 +72,6 @@ function canvasTexture(width, height, draw) {
   return tex
 }
 
-// Texture 2048×1024 de breadboard ABS mate haute netteté (trous sombres nets, rails +/-, lettres et numéros).
-function breadboardTexture() {
-  const c = document.createElement('canvas')
-  c.width = 2048
-  c.height = 1024
-  const ctx = c.getContext('2d')
-  ctx.scale(2, 2)
-  ctx.fillStyle = '#ddd6c5'
-  ctx.fillRect(0, 0, 1024, 512)
-  ctx.fillStyle = '#c4baa4'
-  ctx.fillRect(0, 236, 1024, 40)
-  ctx.strokeStyle = '#9e937d'
-  ctx.lineWidth = 4
-  ctx.beginPath()
-  ctx.moveTo(0, 236)
-  ctx.lineTo(1024, 236)
-  ctx.moveTo(0, 276)
-  ctx.lineTo(1024, 276)
-  ctx.stroke()
-  const rail = (y, color) => {
-    ctx.strokeStyle = color
-    ctx.lineWidth = 8
-    ctx.globalAlpha = 0.94
-    ctx.beginPath()
-    ctx.moveTo(14, y)
-    ctx.lineTo(1010, y)
-    ctx.stroke()
-    ctx.globalAlpha = 1
-  }
-  rail(24, '#b83229')
-  rail(92, '#1f53a8')
-  rail(420, '#b83229')
-  rail(488, '#1f53a8')
-  const hole = (x, y, r) => {
-    ctx.fillStyle = '#827762'
-    ctx.beginPath()
-    ctx.arc(x, y, r, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = '#201b15'
-    ctx.beginPath()
-    ctx.arc(x, y, r * 0.64, 0, Math.PI * 2)
-    ctx.fill()
-  }
-  for (let i = 0; i < 63; i++) {
-    const x = 22 + i * 15.8
-    for (const y of [44, 74, 438, 468]) hole(x, y, 5.2)
-    for (const y of [122, 145, 168, 191, 214, 298, 321, 344, 367, 390]) hole(x, y, 5.8)
-  }
-  ctx.fillStyle = '#52493b'
-  ctx.font = 'bold 14px monospace'
-  ctx.textAlign = 'center'
-  for (let i = 0; i < 63; i += 5) {
-    ctx.fillText(String(i + 1), 22 + i * 15.8, 108)
-    ctx.fillText(String(i + 1), 22 + i * 15.8, 412)
-  }
-  const letters = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j']
-  const rowYs = [122, 145, 168, 191, 214, 298, 321, 344, 367, 390]
-  ctx.font = 'bold 13px monospace'
-  for (let r = 0; r < 10; r++) {
-    ctx.fillText(letters[r], 10, rowYs[r] + 4)
-    ctx.fillText(letters[r], 1014, rowYs[r] + 4)
-  }
-  const t = new THREE.CanvasTexture(c)
-  t.colorSpace = THREE.SRGBColorSpace
-  t.anisotropy = 8
-  return t
-}
-
-function breadboardBumpTexture() {
-  const c = document.createElement('canvas')
-  c.width = 1024
-  c.height = 512
-  const ctx = c.getContext('2d')
-  ctx.fillStyle = '#e0e0e0'
-  ctx.fillRect(0, 0, 1024, 512)
-  ctx.fillStyle = '#9a9a9a'
-  ctx.fillRect(0, 236, 1024, 40)
-  ctx.fillStyle = '#181818'
-  const hole = (x, y, r) => {
-    ctx.beginPath()
-    ctx.arc(x, y, r, 0, Math.PI * 2)
-    ctx.fill()
-  }
-  for (let i = 0; i < 63; i++) {
-    const x = 22 + i * 15.8
-    for (const y of [44, 74, 438, 468]) hole(x, y, 5.2)
-    for (const y of [122, 145, 168, 191, 214, 298, 321, 344, 367, 390]) hole(x, y, 5.8)
-  }
-  const t = new THREE.CanvasTexture(c)
-  t.colorSpace = THREE.NoColorSpace
-  t.anisotropy = 8
-  return t
-}
-
 function lcdTexture(lines) {
   return canvasTexture(1024, 288, (ctx, W, H) => drawGenericLcd(ctx, W, H, lines))
 }
@@ -187,7 +93,7 @@ function prepareModel(root, maxAniso) {
         m.metalness = 0.85
         m.roughness = Math.max(m.roughness ?? 0.25, 0.24)
         if ('envMapIntensity' in m) m.envMapIntensity = 0.72
-      } else if (m.name === 'PCB_Blue' || m.name === 'PCB_Green' || m.name === 'M_PcbBlue') {
+      } else if (m.name === 'M_PCB_Blue' || m.name === 'M_PCB_Green' || m.name === 'M_PCB_Black' || m.name === 'PCB_Blue' || m.name === 'PCB_Green' || m.name === 'M_PcbBlue') {
         m.roughness = Math.max(m.roughness ?? 0.46, 0.45)
       }
       for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
@@ -459,8 +365,8 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
   scene.add(arduinoGroup)
   addInstall('arduino', arduinoGroup, plan.arduinoStep, 0)
 
-  // Câble d'alimentation USB-B 5 V : se branche à l'étape Code / Téléversement et reste alimenté au test.
-  const usbCable = buildUsbPowerCable(ARDUINO.x, ARDUINO.z)
+  // Alimentation autonome par pile 9 V (fiche jack DC sur l'Arduino) : s'installe à l'étape Code / Test.
+  const usbCable = buildBatteryPowerCable(ARDUINO.x, ARDUINO.z)
   scene.add(usbCable)
   const codeStepIdx = steps.findIndex((s) => s.id === 'code')
   const usbStep = codeStepIdx >= 0 ? codeStepIdx : Math.max(0, steps.length - 2)
@@ -477,6 +383,7 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
   // projet, et barrette porteuse noire entre la breadboard et la rangée de broches.
   let lcdGroup = null
   let lcdModule = null
+  let lcdScreenFallback = null
   let lcdHandle = null
   if (plan.lcd) {
     lcdGroup = new THREE.Group()
@@ -499,13 +406,13 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     const screenTex = lcdTexture(plan.lcd.lines)
     screenTex.anisotropy = maxAniso
     lcdHandle = { texture: screenTex, defaultLines: plan.lcd.lines }
-    // Écran affiché à plat, sans éclairage : couleurs franches et lisibles.
+    // Écran affiché à plat, sans éclairage : couleurs franches et lisibles (remplacé par lcd_screen au chargement GLB).
     const screenMat = new THREE.MeshBasicMaterial({ map: screenTex })
-    const screen = new THREE.Mesh(new THREE.PlaneGeometry(3.28, 0.96), screenMat)
-    screen.position.set(0, 0, 0.35)
-    screen.castShadow = false
-    screen.userData.noWireframe = true
-    lcdGroup.add(screen)
+    lcdScreenFallback = new THREE.Mesh(new THREE.PlaneGeometry(3.28, 0.96), screenMat)
+    lcdScreenFallback.position.set(0, 0, 0.35)
+    lcdScreenFallback.castShadow = false
+    lcdScreenFallback.userData.noWireframe = true
+    lcdGroup.add(lcdScreenFallback)
     // Barrette porteuse : de la surface de la breadboard (y = 0,22) au bas des broches (0,47).
     const standMat = new THREE.MeshStandardMaterial({ color: 0x1d1d21, roughness: 0.6 })
     const stand = new THREE.Mesh(new THREE.BoxGeometry(LCD_STAND.w, LCD_STAND.h, LCD_STAND.d), standMat)
@@ -518,26 +425,17 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     addInstall('lcd', lcdGroup, plan.lcd.step, 0.9)
   }
 
-  // Pièces procédurales du montage (et remplacement par modèles Sculta GLB quand disponibles).
+  // Pièces procédurales du montage (et remplacement par modèles Blender GLB à l'échelle 1.0).
   // `demoEntries` garde les objets montés pour la démonstration de l'étape finale.
   const demoEntries = []
-  const servoContainers = []
-  const relayContainers = []
-  const joystickContainers = []
-  const motorContainers = []
-  const staticScultaContainers = []
-  const STATIC_SCULTA_IDS = new Set(['button', 'buzzer-on', 'buzzer-passive', 'ldr', 'ir', 'chip'])
+  const partContainers = []
   for (const part of plan.parts) {
     const obj = buildPart(part.id)
     if (!obj) continue
     obj.position.set(...part.pos)
     obj.rotation.y = part.rot || 0
     prepareModel(obj, maxAniso)
-    if (part.id === 'servo') servoContainers.push(obj)
-    if (part.id === 'relay') relayContainers.push(obj)
-    if (part.id === 'joystick') joystickContainers.push(obj)
-    if (part.id === 'motor') motorContainers.push(obj)
-    if (STATIC_SCULTA_IDS.has(part.id)) staticScultaContainers.push({ id: part.id, container: obj })
+    partContainers.push({ id: part.id, container: obj })
     if (part.id.startsWith('led-')) {
       // Les matériaux des LED procédurales sont partagés entre les scènes et l'inventaire :
       // on les clone avant de changer teinte/émissivité pour ne pas contaminer les autres vues.
@@ -576,7 +474,7 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     demoEntries.push({ id: part.id, obj, label: part.label || '', pos: part.pos, rot: part.rot || 0 })
   }
 
-  // Modèles réels (Arduino et breadboard) en remplacement des replis procéduraux.
+  // Modèles réels (Arduino, breadboard, LCD et toutes les pièces) en remplacement des replis procéduraux.
   function replaceGroupChildren(group, child) {
     while (group.children.length) {
       const old = group.children[0]
@@ -597,19 +495,123 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     schedule()
   }
 
-  // Modèles réels : chargés en parallèle, puis attendus (au plus 1,5 s) avant la compilation
-  // des shaders pour que la première image montre déjà les modèles définitifs.
+  function bindBlenderPart(id, container, model) {
+    if (id === 'servo') {
+      model.updateMatrixWorld(true)
+      const root = new THREE.Group()
+      const hornPivot = new THREE.Group()
+      hornPivot.position.set(-0.056, 0, 0)
+      root.add(model)
+      root.add(hornPivot)
+      root.updateMatrixWorld(true)
+      for (const name of ['servo_horn', 'screw_horn']) {
+        const obj = model.getObjectByName(name)
+        if (obj) hornPivot.attach(obj)
+      }
+      prepareModel(root, maxAniso)
+      container.userData.hornPivot = hornPivot
+      replaceGroupChildren(container, root)
+      return
+    }
+    if (id === 'joystick') {
+      model.updateMatrixWorld(true)
+      const root = new THREE.Group()
+      const stickPivot = new THREE.Group()
+      stickPivot.position.set(0, 0.448, -0.08)
+      root.add(model)
+      root.add(stickPivot)
+      root.updateMatrixWorld(true)
+      const stickCap = model.getObjectByName('stick_cap')
+      if (stickCap) stickPivot.attach(stickCap)
+      prepareModel(root, maxAniso)
+      container.userData.stickPivot = stickPivot
+      replaceGroupChildren(container, root)
+      return
+    }
+    if (id === 'motor') {
+      model.updateMatrixWorld(true)
+      const root = new THREE.Group()
+      const propPivot = new THREE.Group()
+      propPivot.position.set(0, 0.34, 0.46)
+      root.add(model)
+      root.add(propPivot)
+      root.updateMatrixWorld(true)
+      const prop = model.getObjectByName('propeller')
+      if (prop) propPivot.attach(prop)
+      prepareModel(root, maxAniso)
+      container.userData.propPivot = propPivot
+      replaceGroupChildren(container, root)
+      return
+    }
+    if (id === 'ir') {
+      const remoteObj = model.getObjectByName('ir_remote')
+      if (remoteObj) container.userData.remotePivot = remoteObj
+      prepareModel(model, maxAniso)
+      replaceGroupChildren(container, model)
+      return
+    }
+    if (id === 'relay') {
+      const ledObj = model.getObjectByName('status_led')
+      if (ledObj) {
+        ledObj.traverse((o) => {
+          if (!o.isMesh || !o.material) return
+          const cloneMat = (m) => {
+            const next = m.clone()
+            next.userData = { ...(m.userData || {}), shared: false }
+            next.emissive = new THREE.Color(0x22c55e)
+            next.emissiveIntensity = 0.75
+            next.needsUpdate = true
+            return next
+          }
+          o.material = Array.isArray(o.material) ? o.material.map(cloneMat) : cloneMat(o.material)
+        })
+      }
+      prepareModel(model, maxAniso)
+      replaceGroupChildren(container, model)
+      return
+    }
+    if (id.startsWith('led-')) {
+      const lensObj = model.getObjectByName('led_lens')
+      if (lensObj) {
+        lensObj.traverse((o) => {
+          if (!o.isMesh || !o.material) return
+          const cloneMat = (m) => {
+            const next = m.clone()
+            next.userData = { ...(m.userData || {}), shared: false }
+            if (id === 'led-rgb') {
+              next.color.set(0x9a5cff)
+              next.emissive.set(0x8a3dff)
+              next.emissiveIntensity = 1.6
+              next.opacity = 0.92
+            } else if (next.color && next.emissive && next.color.r + next.color.g + next.color.b > 0.01) {
+              next.emissive.copy(next.color)
+              next.emissiveIntensity = 0.45
+            }
+            next.needsUpdate = true
+            return next
+          }
+          o.material = Array.isArray(o.material) ? o.material.map(cloneMat) : cloneMat(o.material)
+        })
+      }
+      prepareModel(model, maxAniso)
+      replaceGroupChildren(container, model)
+      return
+    }
+    prepareModel(model, maxAniso)
+    replaceGroupChildren(container, model)
+  }
+
+  // Modèles Blender GLB : chargés en parallèle à l'échelle 1.0, puis attendus (au plus 1,5 s)
+  // avant la compilation des shaders pour que la première image montre déjà les modèles définitifs.
   const realModelsReady = Promise.allSettled([
-    loadModel('arduino')
+    loadModel('uno')
       .then((model) => {
         if (disposed) {
           disposeLocal(model)
           return
         }
-        // Normalisation Box3 : largeur 3,43 unités, centre XZ et base à y = 0 (même échelle que le guide station).
-        const fitted = normalizeModel(model, { target: 3.43, mode: 'width', center: true, sitOnGround: true })
-        prepareModel(fitted, maxAniso)
-        replaceGroupChildren(arduinoGroup, fitted)
+        prepareModel(model, maxAniso)
+        replaceGroupChildren(arduinoGroup, model)
       })
       .catch(() => {}),
     loadModel('breadboard')
@@ -618,38 +620,8 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
           disposeLocal(model)
           return
         }
-        const plate = new THREE.Group()
-        const bbTex = sharedTex('generic:breadboard', breadboardTexture)
-        const bbBump = software ? null : sharedTex('generic:breadboardBump', breadboardBumpTexture)
-        bbTex.anisotropy = maxAniso
-        if (bbBump) bbBump.anisotropy = maxAniso
-        const meshes = []
-        // On collecte d'abord : déplacer un mesh pendant traverse() fausse la boucle.
-        model.traverse((o) => {
-          if (o.isMesh && o.material && o.material.name === 'Breadboard') meshes.push(o)
-        })
-        const bbMat = new THREE.MeshStandardMaterial({
-          name: 'Breadboard',
-          map: bbTex,
-          bumpMap: bbBump,
-          bumpScale: bbBump ? 0.016 : 0,
-          color: 0xd8d1c2,
-          roughness: 0.8,
-          metalness: 0,
-          envMapIntensity: 0.35,
-        })
-        let oldMat = null
-        for (const o of meshes) {
-          oldMat = o.material
-          o.material = bbMat
-          plate.add(o)
-        }
-        if (oldMat) oldMat.dispose?.()
-        if (!plate.children.length) return
-        // Normalisation Box3 : emprise 8,25 × 2,75 et épaisseur 0,22 (fils alignés sur la surface).
-        const fitted = normalizeModel(plate, { target: { width: 8.25, height: 0.22, depth: 2.75 }, sitOnGround: true })
-        prepareModel(fitted, maxAniso)
-        replaceGroupChildren(breadboardGroup, fitted)
+        prepareModel(model, maxAniso)
+        replaceGroupChildren(breadboardGroup, model)
       })
       .catch(() => {}),
     loadModel('lcd')
@@ -658,135 +630,49 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
           disposeLocal(model)
           return
         }
-        // Même orientation que la station météo : l'écran regarde vers +Z, broche 1 à droite;
-        // normalisation par Box3 (largeur 4,0) et centre sur LCD_CENTER.
-        const inner = new THREE.Group()
-        inner.add(model)
-        inner.rotation.x = Math.PI / 2
-        const pivot = new THREE.Group()
-        pivot.add(inner)
-        pivot.rotation.z = Math.PI
-        const fitted = normalizeModel(pivot, { target: 4.0, mode: 'width', center: true })
-        prepareModel(fitted, maxAniso)
-        replaceGroupChildren(lcdModule, fitted)
+        const scrObj = model.getObjectByName('lcd_screen')
+        if (scrObj && lcdHandle) {
+          const tex = lcdHandle.texture
+          tex.flipY = false
+          tex.needsUpdate = true
+          scrObj.traverse((o) => {
+            if (!o.isMesh) return
+            o.userData.noWireframe = true
+            const oldMat = o.material
+            o.material = new THREE.MeshStandardMaterial({
+              name: oldMat?.name || 'M_LCD_Screen',
+              map: tex,
+              emissive: 0xffffff,
+              emissiveMap: tex,
+              emissiveIntensity: 0.45,
+              roughness: 0.2,
+              metalness: 0.0,
+            })
+            oldMat?.dispose?.()
+          })
+          if (lcdScreenFallback && lcdScreenFallback.parent) {
+            lcdScreenFallback.parent.remove(lcdScreenFallback)
+            lcdScreenFallback.geometry.dispose()
+            lcdScreenFallback.material.dispose()
+            lcdScreenFallback = null
+          }
+        }
+        prepareModel(model, maxAniso)
+        replaceGroupChildren(lcdModule, model)
       })
       .catch(() => {}),
-    ...servoContainers.map((container) =>
-      loadModel('servo')
-        .then((model) => {
-          if (disposed) {
-            disposeLocal(model)
-            return
-          }
-          // Modèle Sculta SG90 : 1 unité scène = 25 mm (facteur 40×), broches calées sur guide-scenes.js.
-          model.scale.setScalar(40)
-          model.updateMatrixWorld(true)
-          const root = new THREE.Group()
-          const hornPivot = new THREE.Group()
-          hornPivot.position.set(-1.4 * 0.04, 0, 0)
-          root.add(model)
-          root.add(hornPivot)
-          root.updateMatrixWorld(true)
-          const hornParts = []
-          model.traverse((o) => {
-            if (o.isMesh && (o.name === 'servo_horn' || o.name === 'screw_horn')) hornParts.push(o)
-          })
-          for (const m of hornParts) hornPivot.attach(m)
-          prepareModel(root, maxAniso)
-          container.userData.hornPivot = hornPivot
-          replaceGroupChildren(container, root)
-        })
-        .catch(() => {}),
-    ),
-    ...relayContainers.map((container) =>
-      loadModel('relay')
-        .then((model) => {
-          if (disposed) {
-            disposeLocal(model)
-            return
-          }
-          // Modèle Sculta relais 5 V : 1 unité scène = 25 mm (facteur 40×), broches calées sur guide-scenes.js.
-          model.scale.setScalar(40)
-          model.traverse((o) => {
-            if (o.isMesh && o.name === 'status_led' && o.material) {
-              const m = o.material.clone()
-              m.emissive = new THREE.Color(0x22c55e)
-              m.emissiveIntensity = 0.75
-              o.material = m
-            }
-          })
-          prepareModel(model, maxAniso)
-          replaceGroupChildren(container, model)
-        })
-        .catch(() => {}),
-    ),
-    ...joystickContainers.map((container) =>
-      loadModel('joystick')
-        .then((model) => {
-          if (disposed) {
-            disposeLocal(model)
-            return
-          }
-          model.scale.setScalar(40)
-          model.updateMatrixWorld(true)
-          const root = new THREE.Group()
-          const stickPivot = new THREE.Group()
-          // Centre du cardan : (0, 2.0, 11.2) mm Sculta -> (0, 0.448, -0.08) u Three.js.
-          stickPivot.position.set(0, 11.2 * 0.04, -2.0 * 0.04)
-          root.add(model)
-          root.add(stickPivot)
-          root.updateMatrixWorld(true)
-          const stickParts = []
-          model.traverse((o) => {
-            if (o.isMesh && o.name === 'stick_cap') stickParts.push(o)
-          })
-          for (const m of stickParts) stickPivot.attach(m)
-          prepareModel(root, maxAniso)
-          container.userData.stickPivot = stickPivot
-          replaceGroupChildren(container, root)
-        })
-        .catch(() => {}),
-    ),
-    ...motorContainers.map((container) =>
-      loadModel('motor')
-        .then((model) => {
-          if (disposed) {
-            disposeLocal(model)
-            return
-          }
-          model.scale.setScalar(40)
-          model.updateMatrixWorld(true)
-          const root = new THREE.Group()
-          const propPivot = new THREE.Group()
-          // Axe d'hélice : (0, -11.5, 8.5) mm Sculta -> (0, 0.34, +0.46) u Three.js.
-          propPivot.position.set(0, 8.5 * 0.04, 11.5 * 0.04)
-          root.add(model)
-          root.add(propPivot)
-          root.updateMatrixWorld(true)
-          const propParts = []
-          model.traverse((o) => {
-            if (o.isMesh && o.name === 'propeller') propParts.push(o)
-          })
-          for (const m of propParts) propPivot.attach(m)
-          prepareModel(root, maxAniso)
-          container.userData.propPivot = propPivot
-          replaceGroupChildren(container, root)
-        })
-        .catch(() => {}),
-    ),
-    ...staticScultaContainers.map(({ id, container }) =>
+    ...partContainers.map(({ id, container }) =>
       loadModel(id)
         .then((model) => {
           if (disposed) {
             disposeLocal(model)
             return
           }
-          model.scale.setScalar(40)
-          prepareModel(model, maxAniso)
-          replaceGroupChildren(container, model)
+          bindBlenderPart(id, container, model)
         })
         .catch(() => {}),
     ),
+    preloadWireModels(),
   ])
 
   // Pose guidée en 3 temps : présentation en vol au-dessus des trous (0→0.26), descente verticale
@@ -875,7 +761,7 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
       if (!it.seated && k >= 0.84) {
         it.seated = true
         if (it.id === 'usbCable') {
-          animFx.spawnRing([it.base.x + 0.04, 0.49, it.base.z], { color: 0x22d3ee, radius: 0.44, dur: 0.55 })
+          animFx.spawnRing([it.base.x + 0.04, 0.34, it.base.z], { color: 0x22d3ee, radius: 0.44, dur: 0.55 })
           playPlug()
         } else {
           const groundY = it.base.y > 0.18 ? 0.228 : 0.016
@@ -1324,10 +1210,10 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
         w.visible = true
         resetWireAnimState(w)
         setWiringProgress(w, 1)
-        setWireGlow(w, true)
       }
       wireIn = null
       tip.visible = false
+      applyWireFocus()
       if (!software) renderer.shadowMap.needsUpdate = true
     }
     dirty = true
@@ -1356,10 +1242,8 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     wiring = null
     tip.visible = false
     spot.visible = false
-    for (const w of wires) {
-      resetWireAnimState(w)
-      setWireGlow(w, w.userData.step === currentStep)
-    }
+    for (const w of wires) resetWireAnimState(w)
+    applyWireFocus()
     notifyWiring(false)
     dirty = true
     schedule()
@@ -1369,10 +1253,8 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     wiring = null
     tip.visible = false
     spot.visible = false
-    for (const w of wires) {
-      resetWireAnimState(w)
-      setWireGlow(w, w.userData.step === currentStep)
-    }
+    for (const w of wires) resetWireAnimState(w)
+    applyWireFocus()
     notifyWiring(false, completed)
     dirty = true
     schedule()
@@ -1617,28 +1499,71 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
   }
 
   let focusMode = false
+  let highlightedWireIndex = null
+
   function applyWireFocus() {
-    const hasStepWires = wires.some((w) => w.userData.step === currentStep)
+    const stepWires = wires.filter((w) => w.userData.step === currentStep)
+    const hasStepWires = stepWires.length > 0
     const active = focusMode && !showAll && hasStepWires
+    const targetWire = highlightedWireIndex !== null ? (stepWires[highlightedWireIndex] || null) : null
+    const animatingWire = Boolean(wiring || wireIn)
+
     for (const w of wires) {
       const s = w.userData.step
-      const dimmed = active && s < currentStep
       const ud = w.userData
-      for (const m of ud.materials) {
-        if (m.transparent !== dimmed) {
-          m.transparent = dimmed
-          m.needsUpdate = true
+      if (targetWire) {
+        const isTarget = w === targetWire
+        const dimmed = !isTarget
+        for (const m of ud.materials) {
+          if (m.transparent !== dimmed) {
+            m.transparent = dimmed
+            m.needsUpdate = true
+          }
+          m.opacity = isTarget ? 1 : (s < currentStep && active ? 0.14 : 0.25)
+          m.depthWrite = isTarget
         }
-        m.opacity = dimmed ? 0.18 : 1
-        m.depthWrite = !dimmed
-      }
-      if (s < currentStep) {
-        if (ud.startParts) for (const p of ud.startParts) p.visible = !dimmed
-        if (ud.endParts) for (const p of ud.endParts) p.visible = !dimmed
-      } else if (s === currentStep && !showAll && !wiring && !wireIn) {
-        setWireGlow(w, true, active ? 0.34 : 0)
+        if (s < currentStep) {
+          if (ud.startParts) for (const p of ud.startParts) p.visible = !dimmed
+          if (ud.endParts) for (const p of ud.endParts) p.visible = !dimmed
+        } else if (!animatingWire) {
+          if (ud.startParts) for (const p of ud.startParts) p.visible = true
+          if (ud.endParts) for (const p of ud.endParts) p.visible = true
+        }
+        if (!animatingWire) {
+          setWireGlow(w, isTarget, isTarget ? 0.85 : 0)
+        }
+      } else {
+        const dimmed = active && s < currentStep
+        for (const m of ud.materials) {
+          if (m.transparent !== dimmed) {
+            m.transparent = dimmed
+            m.needsUpdate = true
+          }
+          m.opacity = dimmed ? 0.18 : 1
+          m.depthWrite = !dimmed
+        }
+        if (s < currentStep) {
+          if (ud.startParts) for (const p of ud.startParts) p.visible = !dimmed
+          if (ud.endParts) for (const p of ud.endParts) p.visible = !dimmed
+        } else if (!animatingWire) {
+          if (ud.startParts) for (const p of ud.startParts) p.visible = true
+          if (ud.endParts) for (const p of ud.endParts) p.visible = true
+        }
+        if (!animatingWire) {
+          if (s === currentStep && !showAll) setWireGlow(w, true, active ? 0.34 : 0)
+          else setWireGlow(w, false)
+        }
       }
     }
+  }
+
+  function highlightWire(stepWireIndex) {
+    const next = stepWireIndex === null || stepWireIndex === undefined || !Number.isInteger(stepWireIndex) || stepWireIndex < 0 ? null : stepWireIndex
+    if (next === highlightedWireIndex) return
+    highlightedWireIndex = next
+    applyWireFocus()
+    dirty = true
+    schedule()
   }
 
   function setStep(index) {
@@ -1649,6 +1574,7 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
     cancelWireIn()
     if (wiring) cancelWiring()
     currentStep = next
+    highlightedWireIndex = null
     stepInit = true
     for (const w of wires) {
       const s = w.userData.step
@@ -1932,5 +1858,5 @@ export async function createScene({ container, calloutLayer, projectId, steps = 
   canRender = true
   schedule()
 
-  return { setStep, setCamera, resetCamera, setAutoRotate, zoomBy, playWiring, canPlayWiring, getPlayLabel, toggleFocus, toggleWireframe, toggleCallouts, resize, dispose, lowPower: software }
+  return { setStep, setCamera, resetCamera, setAutoRotate, zoomBy, playWiring, canPlayWiring, getPlayLabel, toggleFocus, highlightWire, toggleWireframe, toggleCallouts, resize, dispose, lowPower: software }
 }

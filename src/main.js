@@ -1,7 +1,7 @@
 import '@fontsource-variable/space-grotesk'
 import '@fontsource-variable/plus-jakarta-sans'
 import './style.css'
-import { withViewTransition } from './ui-motion.js'
+import { withViewTransition, observeCardReveals } from './ui-motion.js'
 import './intro.js'
 import { warmUpGpu } from './gpu-warmup.js'
 import { isLowPower } from './low-power.js'
@@ -18,6 +18,7 @@ import {
   inspireProjects,
   suggestIdeas,
   shareStepEnabled,
+  normalizeText,
 } from './data.js'
 import { icons, logoMark } from './ui-art.js'
 import { getGuide } from './guides.js'
@@ -59,6 +60,12 @@ const state = {
   catalogSort: 'priority',
   catalogLevel: 'all',
   catalogCategory: 'all',
+  catalogSearch: '',
+  inventorySearch: '',
+  notes: {},
+  workshopMode: false,
+  sim: { temp: 22, presence: true },
+  onboarded: false,
   startTab: 'montages',
 }
 
@@ -209,6 +216,14 @@ function loadState() {
     const savedGuide = typeof data.activeGuideId === 'string' && getGuide(data.activeGuideId) ? data.activeGuideId : DEFAULT_GUIDE_ID
     setActiveGuide(savedGuide)
     if (CATALOG_SORTS.includes(data.catalogSort)) state.catalogSort = data.catalogSort
+    if (typeof data.onboarded === 'boolean') state.onboarded = data.onboarded
+    if (data.notes && typeof data.notes === 'object') {
+      for (const [gid, txt] of Object.entries(data.notes)) {
+        if (typeof gid === 'string' && typeof txt === 'string' && getGuide(gid)) {
+          state.notes[gid] = txt.slice(0, 1000)
+        }
+      }
+    }
     // Migration : avant la v8.3 à deux onglets, « inventaire » désignait l'accueil (aujourd'hui « montages »).
     const savedTab = TAB_IDS.includes(data.tab) ? data.tab : null
     state.startTab = data.tabV === 2 && savedTab ? savedTab : savedTab === 'guide' ? 'guide' : 'montages'
@@ -235,6 +250,8 @@ function saveState() {
         stepIndex: state.stepIndex,
         validated: [...state.validated],
         catalogSort: state.catalogSort,
+        notes: state.notes,
+        onboarded: state.onboarded,
         tabV: 2,
         tab: state.tab,
       }),
@@ -270,6 +287,10 @@ function getView() {
     catalogSort: state.catalogSort,
     catalogLevel: state.catalogLevel,
     catalogCategory: state.catalogCategory,
+    catalogSearch: state.catalogSearch,
+    inventorySearch: state.inventorySearch,
+    onboarded: state.onboarded,
+    sim: state.sim,
   }
 }
 
@@ -333,6 +354,7 @@ function updateTabs() {
 }
 
 function syncHeroVisibility() {
+  document.body.dataset.tab = state.tab
   const heroEl = document.getElementById('hero-scrolly')
   if (heroEl) heroEl.hidden = state.tab !== 'montages'
   window.dispatchEvent(new CustomEvent('pinpilot:tabchange', { detail: { tab: state.tab } }))
@@ -507,11 +529,16 @@ function refreshKitsAndProjects() {
   const kitsGrid = $('#kits-grid')
   if (kitsGrid) kitsGrid.innerHTML = kitsGridTemplate(view)
   const projectsGrid = $('#projects-grid')
-  if (projectsGrid) projectsGrid.innerHTML = projectsGridTemplate(view)
+  if (projectsGrid) {
+    projectsGrid.innerHTML = projectsGridTemplate(view)
+    observeCardReveals(projectsGrid)
+  }
   const readiness = $('#catalog-readiness')
   if (readiness) {
     const readyCount = projects.filter((p) => p.required.every((id) => view.owned.has(id))).length
-    readiness.classList.toggle('is-full', readyCount === projects.length)
+    const allReady = readyCount === projects.length
+    readiness.classList.toggle('is-full', allReady)
+    $('.page--montages')?.classList.toggle('is-all-ready', allReady)
     const val = readiness.querySelector('.montages-readiness__val strong')
     const total = readiness.querySelector('.montages-readiness__total')
     const label = readiness.querySelector('.montages-readiness__label')
@@ -618,6 +645,8 @@ function addCustomPart(rawName) {
 
 function renderInventory() {
   views.inventaire.innerHTML = inventoryTemplate(getView())
+  observeCardReveals(views.inventaire)
+  filterInventoryDom()
   if (partViewer) {
     const p = getView().partsMap[state.selectedPartId]
     const stage = $('.part-viewer__stage')
@@ -625,9 +654,95 @@ function renderInventory() {
   }
 }
 
+function filterInventoryDom() {
+  const q = normalizeText((state.inventorySearch || '').trim())
+  const groups = $$('#view-inventaire .part-group')
+  let totalVisible = 0
+  groups.forEach((group) => {
+    let visibleInGroup = 0
+    $$('.part-card', group).forEach((card) => {
+      const name = normalizeText(card.querySelector('.part-card__name')?.textContent || '')
+      const id = normalizeText(card.dataset.part || '')
+      const match = !q || name.includes(q) || id.includes(q)
+      card.hidden = !match
+      if (match) visibleInGroup++
+    })
+    group.hidden = visibleInGroup === 0
+    totalVisible += visibleInGroup
+  })
+  const empty = $('#inventory-search-empty')
+  if (empty) empty.hidden = totalVisible > 0
+}
+
+function exportInventoryJson() {
+  const payload = {
+    app: 'PinPilot',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    owned: [...state.owned],
+    customParts: state.customParts,
+    notes: state.notes,
+  }
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = 'pinpilot-inventaire.json'
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  showToast('Inventaire exporté (pinpilot-inventaire.json)', 'sage')
+}
+
+function importInventoryFile(file) {
+  if (!file) return
+  file
+    .text()
+    .then((raw) => {
+      const data = JSON.parse(raw)
+      if (!data || typeof data !== 'object' || !Array.isArray(data.owned)) throw new Error('Format invalide')
+      const custom = Array.isArray(data.customParts)
+        ? data.customParts.filter((p) => p && typeof p.id === 'string' && typeof p.name === 'string')
+        : []
+      const known = new Set([...parts.map((p) => p.id), ...custom.map((p) => p.id)])
+      state.customParts = custom
+      state.owned = new Set(data.owned.filter((id) => known.has(id)))
+      if (data.notes && typeof data.notes === 'object') {
+        for (const [gid, txt] of Object.entries(data.notes)) {
+          if (typeof gid === 'string' && typeof txt === 'string' && getGuide(gid)) state.notes[gid] = txt.slice(0, 1000)
+        }
+      }
+      saveState()
+      renderInventory()
+      refreshKitsAndProjects()
+      showToast(`Inventaire restauré (${state.owned.size} pièces)`, 'sage')
+    })
+    .catch(() => showToast('Fichier JSON invalide ou incompatible', 'amber'))
+}
+
 function renderCatalog() {
   views.montages.innerHTML = catalogTemplate(getView())
+  observeCardReveals(views.montages)
   refreshIdeaSuggest()
+}
+
+function dismissOnboarding() {
+  state.onboarded = true
+  saveState()
+  const card = $('#onboarding-card')
+  if (card) card.remove()
+}
+
+function quickAddPart(id) {
+  if (!id || !partsById[id]) return
+  toggleOwned(id, true)
+  saveState()
+  renderStepPanel(false)
+  renderInventory()
+  refreshKitsAndProjects()
+  if (wgDialog && wgDialog.open) renderWrittenGuide(false)
+  showToast(`« ${partsById[id].name} » ajouté à ton inventaire`, 'sage')
 }
 
 /* ---------- Idées ---------- */
@@ -675,14 +790,39 @@ function suggestIdea(id) {
 
 let stepTimer = 0
 
+function updateGuidePageState() {
+  const page = $('.page--guide')
+  if (!page) return
+  const guide = activeGuide()
+  const reqIds = (guide.required || (guide.parts || []).map((p) => p.id)).filter(Boolean)
+  const isComplete = guide.steps.length > 0 && guide.steps.every((s) => state.validated.has(s.id))
+  const hasMissing = reqIds.some((id) => partsById[id] && !state.owned.has(id))
+  page.classList.toggle('is-guide-complete', isComplete)
+  page.classList.toggle('has-missing-parts', hasMissing)
+  page.classList.toggle('is-workshop', state.workshopMode)
+  const wsBtn = $('[data-action="toggle-workshop"]', page)
+  if (wsBtn) {
+    wsBtn.classList.toggle('is-active', state.workshopMode)
+    wsBtn.setAttribute('aria-pressed', String(state.workshopMode))
+  }
+}
+
 function ensureGuide() {
   if (guideReady) return
   const guide = activeGuide()
-  views.guide.innerHTML = guideShellTemplate(guide)
+  const view = getView()
+  views.guide.innerHTML = guideShellTemplate(guide, {
+    validated: state.validated,
+    owned: state.owned,
+    partsMap: view.partsMap,
+    note: state.notes[guide.id] || '',
+    workshopMode: state.workshopMode,
+  })
   guideReady = true
   renderProgress()
   renderStepPanel(false)
   updateHud()
+  updateGuidePageState()
   initScene(guide)
   syncScene()
 }
@@ -719,6 +859,7 @@ function renderProgress() {
   updateBannerCta()
   updateChatPlaceholder()
   updatePillIndicator()
+  updateGuidePageState()
 }
 
 // Indice visuel de défilement quand toutes les pastilles d'étape ne tiennent pas à l'écran.
@@ -758,6 +899,7 @@ function renderStepPanel(animate = true) {
       owned: state.owned,
       partsMap: view.partsMap,
       validated: state.validated,
+      sim: state.sim,
     })
     if (focusAction) focusAfterRender(mount, focusAction)
   }
@@ -819,6 +961,7 @@ function updateWiringButton() {
 function disposeScene() {
   sceneToken += 1
   window.clearTimeout(sceneWatchdog)
+  clearWireHighlight()
   if (scene && typeof scene.dispose === 'function') {
     try {
       scene.dispose()
@@ -929,13 +1072,33 @@ function initScene(guide = activeGuide()) {
     })
     .catch((err) => {
       console.error(err)
-      window.clearTimeout(watchdog)
+      window.clearTimeout(sceneWatchdog)
       setFallback(true)
     })
 }
 
+let activeWireIndex = null
+let lockedWireIndex = null
+
+function applyWireHighlight(index) {
+  activeWireIndex = index
+  const mount = $('#step-mount')
+  if (mount) {
+    $$('.wiring__row[data-wire-index]', mount).forEach((row) => {
+      row.classList.toggle('is-highlighted', index !== null && Number(row.dataset.wireIndex) === index)
+    })
+  }
+  scene?.highlightWire?.(index)
+}
+
+function clearWireHighlight() {
+  lockedWireIndex = null
+  applyWireHighlight(null)
+}
+
 function syncScene() {
   wiringPlayed = false
+  clearWireHighlight()
   if (scene && typeof scene.setStep === 'function') scene.setStep(state.stepIndex)
   updateWiringButton()
 }
@@ -1194,7 +1357,7 @@ function openProjectApercu(id) {
 
 // Sélectionne un guide du catalogue : il devient le guide actif (carte vedette + onglet Guide 3D)
 // et sa progression propre est restaurée.
-function selectGuide(id, { switchTo = true, stepId = null } = {}) {
+function selectGuide(id, { switchTo = true, stepId = null, instant = false } = {}) {
   const guide = getGuide(id)
   if (!guide) return
   syncProgress()
@@ -1228,7 +1391,7 @@ function selectGuide(id, { switchTo = true, stepId = null } = {}) {
     ensureGuide()
     window.scrollTo(0, 0)
   } else {
-    switchTab('guide')
+    switchTab('guide', null, instant)
   }
 }
 
@@ -1582,7 +1745,13 @@ document.addEventListener('click', (event) => {
         block: 'start',
       })
     } else if (heroAction === 'open-guide') {
-      switchTab('guide')
+      withViewTransition(() => switchTab('guide', null, true))
+    } else if (heroAction === 'replay-intro') {
+      if (window.__pinpilotLenis) {
+        window.__pinpilotLenis.scrollTo(0, { immediate: reduceMotion.matches })
+      } else {
+        window.scrollTo({ top: 0, behavior: reduceMotion.matches ? 'auto' : 'smooth' })
+      }
     }
     return
   }
@@ -1594,6 +1763,36 @@ document.addEventListener('click', (event) => {
     else if (action === 'remove-custom-part') removeCustomPart(actionEl.dataset.id)
     else if (action === 'clear-inventory') clearInventory()
     else if (action === 'select-kit') selectKit(actionEl.dataset.kit)
+    else if (action === 'dismiss-onboarding') dismissOnboarding()
+    else if (action === 'onboarding-idea') {
+      const input = $('#idea-input')
+      if (input) {
+        input.scrollIntoView({ behavior: reduceMotion.matches ? 'auto' : 'smooth', block: 'center' })
+        input.focus()
+      }
+    }
+    else if (action === 'quick-add-part') quickAddPart(actionEl.dataset.partId)
+    else if (action === 'clear-catalog-search') {
+      state.catalogSearch = ''
+      const inp = $('#catalog-search')
+      if (inp) {
+        inp.value = ''
+        inp.focus()
+      }
+      const clr = $('#catalog-search-clear')
+      if (clr) clr.hidden = true
+      refreshKitsAndProjects()
+    } else if (action === 'export-inventory') exportInventoryJson()
+    else if (action === 'import-inventory') $('#import-inventory-file')?.click()
+    else if (action === 'print-guide') window.print()
+    else if (action === 'toggle-workshop') {
+      state.workshopMode = !state.workshopMode
+      updateGuidePageState()
+      window.requestAnimationFrame(() => scene?.resize?.())
+    } else if (action === 'sim-toggle-presence') {
+      state.sim.presence = !state.sim.presence
+      updateSimUi()
+    }
     else if (action === 'analyze-idea') analyzeIdea()
     else if (action === 'inspire-me') inspireMe()
     else if (action === 'suggest-idea') suggestIdea(actionEl.dataset.suggest)
@@ -1630,7 +1829,7 @@ document.addEventListener('click', (event) => {
       refreshKitsAndProjects()
     }
     else if (action === 'launch-guide' || action === 'resume-guide') withViewTransition(() => switchTab('guide', null, true))
-    else if (action === 'open-project-guide') withViewTransition(() => selectGuide(actionEl.dataset.project))
+    else if (action === 'open-project-guide') withViewTransition(() => selectGuide(actionEl.dataset.project, { instant: true }))
     else if (action === 'open-project-apercu') withViewTransition(() => openProjectApercu(actionEl.dataset.project))
     else if (action === 'close-project-guide') closeProjectGuide()
     else if (action === 'open-project-3d') openProject3d(actionEl.dataset.project)
@@ -1743,11 +1942,134 @@ document.addEventListener('click', (event) => {
     return
   }
 
-  const tabEl = event.target.closest('[data-tab]')
-  if (tabEl) switchTab(tabEl.dataset.tab)
+  const tabEl = event.target.closest('.tab[data-tab], [role="tab"][data-tab]')
+  if (tabEl) {
+    switchTab(tabEl.dataset.tab)
+    return
+  }
+
+  const wireRow = event.target.closest('#step-mount .wiring__row[data-wire-index]')
+  if (wireRow) {
+    const idx = Number(wireRow.dataset.wireIndex)
+    if (Number.isInteger(idx)) {
+      lockedWireIndex = lockedWireIndex === idx ? null : idx
+      applyWireHighlight(lockedWireIndex)
+    }
+  }
+})
+
+if (views.guide) {
+  views.guide.addEventListener('pointerover', (event) => {
+    if (event.pointerType === 'touch') return
+    const row = event.target.closest('#step-mount .wiring__row[data-wire-index]')
+    if (!row) return
+    const idx = Number(row.dataset.wireIndex)
+    if (Number.isInteger(idx)) applyWireHighlight(idx)
+  })
+  views.guide.addEventListener('pointerout', (event) => {
+    if (event.pointerType === 'touch') return
+    const row = event.target.closest('#step-mount .wiring__row[data-wire-index]')
+    if (!row) return
+    if (event.relatedTarget instanceof Node && row.contains(event.relatedTarget)) return
+    applyWireHighlight(lockedWireIndex)
+  })
+  views.guide.addEventListener('focusin', (event) => {
+    const row = event.target.closest('#step-mount .wiring__row[data-wire-index]')
+    if (!row) return
+    const idx = Number(row.dataset.wireIndex)
+    if (Number.isInteger(idx)) applyWireHighlight(idx)
+  })
+  views.guide.addEventListener('focusout', (event) => {
+    const row = event.target.closest('#step-mount .wiring__row[data-wire-index]')
+    if (!row) return
+    if (event.relatedTarget instanceof Node && row.contains(event.relatedTarget)) return
+    applyWireHighlight(lockedWireIndex)
+  })
+  views.guide.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return
+    const row = event.target.closest('#step-mount .wiring__row[data-wire-index]')
+    if (!row) return
+    event.preventDefault()
+    const idx = Number(row.dataset.wireIndex)
+    if (Number.isInteger(idx)) {
+      lockedWireIndex = lockedWireIndex === idx ? null : idx
+      applyWireHighlight(lockedWireIndex)
+    }
+  })
+}
+
+let notesTimer = 0
+
+function updateSimUi() {
+  const temp = Number.isFinite(state.sim.temp) ? state.sim.temp : 22
+  const presence = state.sim.presence !== false
+  let ledTone = 'green'
+  let ledLabel = 'LED verte · plage de confort (18–27 °C)'
+  let line1 = `T:${temp.toFixed(1)}C H:48%`
+  let line2 = 'Presence detectee'
+  if (!presence) {
+    ledTone = 'off'
+    ledLabel = 'LED éteintes · mode veille'
+    line1 = 'Station meteo'
+    line2 = 'En veille'
+  } else if (temp < 18 || temp > 27) {
+    ledTone = 'yellow'
+    ledLabel = temp > 27 ? 'LED jaune · trop chaud (> 27 °C)' : 'LED jaune · trop frais (< 18 °C)'
+    line2 = temp > 27 ? 'Trop chaud !' : 'Trop frais !'
+  }
+  const tv = $('#sim-temp-val')
+  if (tv) tv.textContent = `${temp.toFixed(1)} °C`
+  const l1 = $('#sim-lcd-l1')
+  if (l1) l1.textContent = line1
+  const l2 = $('#sim-lcd-l2')
+  if (l2) l2.textContent = line2
+  const lbl = $('#sim-led-label')
+  if (lbl) lbl.textContent = ledLabel
+  const dot = $('.test-sim-card__status .led-dot')
+  if (dot) dot.className = `led-dot led-dot--${ledTone === 'off' ? 'dark' : ledTone}`
+  const pbtn = $('#sim-presence-btn')
+  if (pbtn) {
+    pbtn.setAttribute('aria-pressed', String(presence))
+    const sp = pbtn.querySelector('span')
+    if (sp) sp.textContent = presence ? 'Présence : détectée (< 1 m)' : 'Présence : aucune (veille)'
+  }
+}
+
+document.addEventListener('input', (event) => {
+  const target = event.target
+  if (!(target instanceof HTMLElement)) return
+  if (target.id === 'catalog-search') {
+    state.catalogSearch = target.value
+    const clr = $('#catalog-search-clear')
+    if (clr) clr.hidden = !state.catalogSearch
+    refreshKitsAndProjects()
+  } else if (target.id === 'inventory-search') {
+    state.inventorySearch = target.value
+    filterInventoryDom()
+  } else if (target.id === 'guide-notes-input') {
+    const gid = state.activeGuideId
+    state.notes[gid] = target.value.slice(0, 1000)
+    const status = $('#notes-status')
+    if (status) status.textContent = 'Enregistrement…'
+    window.clearTimeout(notesTimer)
+    notesTimer = window.setTimeout(() => {
+      saveState()
+      const s = $('#notes-status')
+      if (s) s.textContent = 'Enregistré dans ton navigateur'
+    }, 280)
+  } else if (target.id === 'sim-temp-input') {
+    state.sim.temp = Number(target.value) || 22
+    updateSimUi()
+  }
 })
 
 document.addEventListener('change', (event) => {
+  if (event.target instanceof HTMLInputElement && event.target.id === 'import-inventory-file') {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    importInventoryFile(file)
+    return
+  }
   const input = event.target.closest('[data-action]')
   if (!input) return
   if (input.dataset.action === 'toggle') toggleOwned(input.dataset.id, input.checked)

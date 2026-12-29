@@ -1,5 +1,5 @@
 // Gabarits HTML du Guide 3D, des modales (Fiche écrite, Visionneuse 3D, QR) et de l'aide locale.
-import { wireColors, shareStepEnabled } from './data.js'
+import { wireColors, shareStepEnabled, partsById } from './data.js'
 import { catalogGuides } from './guides.js'
 import { partArt } from './art.js'
 import { icons, stageArt } from './ui-art.js'
@@ -7,10 +7,139 @@ import { escapeHtml, highlightCode, PREVIEW_BASE, hasThumb, thumbImg } from './t
 
 /* ---------- Guide 3D ---------- */
 
-export function guideShellTemplate(guide) {
-  const time = guide.time || guide.duration || ''
+function testSimulatorTemplate(guide, sim = {}, { inModal = false } = {}) {
+  const temp = Number.isFinite(sim.temp) ? sim.temp : 22
+  const presence = sim.presence !== false
+  let ledTone = 'green'
+  let ledLabel = 'LED verte · plage de confort (18–27 °C)'
+  let line1 = `T:${temp.toFixed(1)}C H:48%`
+  let line2 = 'Presence detectee'
+  if (guide.id === 'station-meteo') {
+    if (!presence) {
+      ledTone = 'off'
+      ledLabel = 'LED éteintes · mode veille'
+      line1 = 'Station meteo'
+      line2 = 'En veille'
+    } else if (temp < 18 || temp > 27) {
+      ledTone = 'yellow'
+      ledLabel = temp > 27 ? 'LED jaune · trop chaud (> 27 °C)' : 'LED jaune · trop frais (< 18 °C)'
+      line2 = temp > 27 ? 'Trop chaud !' : 'Trop frais !'
+    }
+    return `
+      <section class="test-sim-card" aria-label="Simulateur interactif de test">
+        <div class="test-sim-card__head">
+          <p class="test-sim-card__title">${icons.bolt}<span>Test interactif avant téléversement</span></p>
+          <span class="test-sim-card__status"><span class="led-dot led-dot--${ledTone === 'off' ? 'dark' : ledTone}"></span><span id="sim-led-label">${escapeHtml(ledLabel)}</span></span>
+        </div>
+        <div class="lcd-mock" aria-live="polite">
+          <div class="lcd-mock__screen"><span id="sim-lcd-l1">${escapeHtml(line1)}</span><span id="sim-lcd-l2">${escapeHtml(line2)}</span></div>
+        </div>
+        <div class="test-sim-card__controls">
+          <label class="test-sim-range">
+            <span>Température simulée : <strong id="sim-temp-val">${temp.toFixed(1)} °C</strong></span>
+            <input id="sim-temp-input" type="range" min="12" max="34" step="0.5" value="${temp}" />
+          </label>
+          <button type="button" class="btn btn--ghost btn--sm" id="sim-presence-btn" data-action="sim-toggle-presence" aria-pressed="${presence}">
+            <span>${presence ? 'Présence : détectée (< 1 m)' : 'Présence : aucune (veille)'}</span>
+          </button>
+        </div>
+      </section>`
+  }
+  if (inModal) {
+    return `
+      <section class="test-sim-card" aria-label="Vérification finale en 3D">
+        <div class="test-sim-card__head">
+          <p class="test-sim-card__title">${icons.bolt}<span>Vérification finale en 3D</span></p>
+        </div>
+        <p class="test-sim-card__hint">Ouvre le Guide 3D interactif pour revoir l’animation du câblage broche par broche ou imprimer la fiche.</p>
+        <div class="test-sim-card__controls">
+          <button type="button" class="btn btn--accent btn--sm" data-action="wg-start">${icons.cube}<span>Ouvrir le Guide 3D</span>${icons.arrowRight}</button>
+        </div>
+      </section>`
+  }
   return `
-    <div class="page page--guide" data-guide="${escapeHtml(guide.id)}">
+    <section class="test-sim-card" aria-label="Vérification finale en 3D">
+      <div class="test-sim-card__head">
+        <p class="test-sim-card__title">${icons.bolt}<span>Vérification finale du montage</span></p>
+      </div>
+      <p class="test-sim-card__hint">Lance l’animation complète ou bascule la caméra pour contrôler chaque broche avant de brancher l’alimentation USB.</p>
+      <div class="test-sim-card__controls">
+        <button type="button" class="btn btn--dark btn--sm" data-action="play-wiring">${icons.play}<span>Revoir le câblage</span></button>
+        <button type="button" class="btn btn--ghost btn--sm" data-action="cam" data-cam="top"><span>Vue de dessus</span></button>
+        <button type="button" class="btn btn--ghost btn--sm" data-action="print-guide">${icons.printer}<span>Imprimer la fiche</span></button>
+      </div>
+    </section>`
+}
+
+function notesCardTemplate(guide, note = '') {
+  return `
+    <section class="panel notes-card" aria-label="Notes d'atelier">
+      <header class="notes-card__head">
+        <h3 class="notes-card__title">${icons.note}<span>Notes d'atelier · ${escapeHtml(guide.title)}</span></h3>
+        <span class="notes-card__status" id="notes-status">Enregistré dans ton navigateur</span>
+      </header>
+      <label class="sr-only" for="guide-notes-input">Notes personnelles pour ce montage</label>
+      <textarea id="guide-notes-input" class="notes-card__input" rows="2" maxlength="1000" placeholder="Note ici un réglage, une résistance de remplacement ou une astuce de câblage…">${escapeHtml(note)}</textarea>
+    </section>`
+}
+
+function printSheetTemplate(guide, owned = new Set(), partsMap = {}) {
+  const reqIds = (guide.required || (guide.parts || []).map((p) => p.id)).filter(Boolean)
+  const partsRows = reqIds
+    .map((id) => {
+      const p = partsMap[id] || partsById[id]
+      if (!p) return ''
+      return `<li>${owned.has(id) ? '☑' : '☐'} ${escapeHtml(p.name)}</li>`
+    })
+    .join('')
+  const stepsHtml = (guide.steps || [])
+    .map(
+      (s, idx) => `
+      <article class="print-step">
+        <h3>Étape ${String(idx + 1).padStart(2, '0')} — ${escapeHtml(s.title)}</h3>
+        <p>${escapeHtml(s.intro)}</p>
+        ${s.wires?.length ? wiresTableHtml(s) : ''}
+      </article>`,
+    )
+    .join('')
+  return `
+    <section class="print-sheet" aria-hidden="true">
+      <header class="print-sheet__head">
+        <p class="print-sheet__brand">PinPilot · Fiche de câblage sans soudure</p>
+        <h1>${escapeHtml(guide.title)}</h1>
+        <p>${escapeHtml(guide.difficulty || '')} · ${escapeHtml(guide.time || guide.duration || '')} · ${guide.steps.length} étapes</p>
+      </header>
+      <section class="print-sheet__parts">
+        <h2>Matériel requis</h2>
+        <ul>${partsRows}</ul>
+      </section>
+      <section class="print-sheet__steps">${stepsHtml}</section>
+      <section class="print-sheet__code">
+        <h2>Code Arduino</h2>
+        <pre><code>${escapeHtml(guide.code || '')}</code></pre>
+      </section>
+    </section>`
+}
+
+export function guideShellTemplate(guide, view = {}) {
+  const time = guide.time || guide.duration || ''
+  const validated = view.validated || new Set()
+  const owned = view.owned || new Set()
+  const partsMap = view.partsMap || partsById
+  const reqIds = (guide.required || (guide.parts || []).map((p) => p.id)).filter(Boolean)
+  const isComplete = guide.steps.length > 0 && guide.steps.every((s) => validated.has(s.id))
+  const hasMissing = reqIds.some((id) => partsById[id] && !owned.has(id))
+  const cls = [
+    'page',
+    'page--guide',
+    isComplete ? 'is-guide-complete' : '',
+    hasMissing ? 'has-missing-parts' : '',
+    view.workshopMode ? 'is-workshop' : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+  return `
+    <div class="${cls}" data-guide="${escapeHtml(guide.id)}">
       <header class="guide-head">
         <div class="guide-head__top">
           <div class="guide-head__title">
@@ -25,6 +154,7 @@ export function guideShellTemplate(guide) {
                   .join('')}
               </select>
             </label>
+            <button class="btn btn--ghost btn--sm" type="button" data-action="print-guide" aria-label="Imprimer la fiche de câblage" title="Imprimer la fiche de câblage complète">${icons.printer}<span>Imprimer</span></button>
             ${
               shareStepEnabled
                 ? `<button class="btn btn--ghost btn--sm" type="button" data-action="share-step" aria-label="Partager l’étape" title="Partager l’étape">${icons.qr}<span>Partager</span></button>`
@@ -46,7 +176,9 @@ export function guideShellTemplate(guide) {
         <div class="guide-stage-col">${viewportTemplate(guide)}</div>
         <div class="step-mount" id="step-mount"></div>
       </div>
+      ${notesCardTemplate(guide, view.note || '')}
       ${codeCardTemplate(guide)}
+      ${printSheetTemplate(guide, owned, partsMap)}
     </div>`
 }
 
@@ -71,6 +203,7 @@ export function viewportTemplate(guide) {
         <div class="viewport__actions">
           <button class="hud-btn hud-btn--play viewport__play" type="button" data-action="play-wiring" title="Animer le branchement de cette étape">${icons.play}<span>Voir le branchement</span></button>
           <button class="hud-btn viewport__reset" type="button" data-action="reset-camera" title="Recentrer la caméra sur le montage">${icons.reset}<span>Recentrer</span></button>
+          <button class="hud-btn viewport__workshop" type="button" data-action="toggle-workshop" aria-pressed="false" title="Agrandir la vue 3D pour l'atelier">${icons.maximize}<span>Atelier large</span></button>
         </div>
         <div class="viewport__canvas" id="scene-container">
           <div class="callout-layer" id="callout-layer"></div>
@@ -188,7 +321,7 @@ function wiresTableHtml(step) {
   const rows = step.wires
     .map((w, i) => {
       const c = wireColors[w.color] || wireColors.yellow
-      return `<tr class="wiring__row" style="--c:${c.hex}">
+      return `<tr class="wiring__row" data-wire-index="${i}" tabindex="0" style="--c:${c.hex}">
               <td class="wiring__num"><span class="wiring__idx">${String(i + 1).padStart(2, '0')}</span></td>
               <td class="wiring__from">${pinHtml(w.from)}</td>
               <td class="wiring__to"><span class="wiring__to-in"><span class="wiring__arrow" aria-hidden="true">${icons.arrowRight}</span>${pinHtml(w.to)}</span></td>
@@ -207,7 +340,7 @@ function wireCountHtml(step) {
   return n ? `<span class="block__count">${n} fil${n > 1 ? 's' : ''}</span>` : ''
 }
 
-export function stepPanelTemplate({ guide, stepIndex, owned, partsMap, validated = new Set() }) {
+export function stepPanelTemplate({ guide, stepIndex, owned, partsMap, validated = new Set(), sim = {} }) {
   const step = guide.steps[stepIndex]
   const total = guide.steps.length
   const isDone = validated.has(step.id)
@@ -217,10 +350,15 @@ export function stepPanelTemplate({ guide, stepIndex, owned, partsMap, validated
       const p = partsMap[id]
       if (!p) return ''
       const has = owned.has(id)
+      const quickAdd =
+        !has && partsById[id]
+          ? `<button type="button" class="btn btn--ghost btn--sm step-part__add" data-action="quick-add-part" data-part-id="${escapeHtml(id)}">+ J'ai cette pièce</button>`
+          : ''
       return `<li class="step-part${has ? '' : ' is-missing'}">
         <span class="step-part__art">${hasThumb(p) ? thumbImg(p, 'step-part__thumb') : partArt(p)}</span>
         <span class="step-part__name">${escapeHtml(p.name)}</span>
         <span class="step-part__qty">${has ? `× ${qty}` : 'manquant'}</span>
+        ${quickAdd}
       </li>`
     })
     .join('')
@@ -260,11 +398,13 @@ export function stepPanelTemplate({ guide, stepIndex, owned, partsMap, validated
 
       ${
         step.id === 'code'
-          ? `<p class="tip">${icons.bolt}<span><strong>Alimentation du montage :</strong> branche le câble USB-B sur le port argenté de l’Arduino Uno (5 V via PC pour téléverser). Une fois le code envoyé, il reste en mémoire : tu peux aussi l’alimenter sans PC via un chargeur USB 5 V, une powerbank ou la prise Jack DC noire (7–12 V, pile 9 V du kit).</span></p>`
+          ? `<p class="tip">${icons.bolt}<span><strong>Alimentation du montage :</strong> branche le câble USB-B sur le port argenté de l’Arduino Uno (5 V via PC) pour téléverser le programme. Une fois le code en mémoire, la carte peut fonctionner de façon autonome grâce à la <strong>pile 9 V du kit ELEGOO</strong> branchée sur la prise <strong>Jack DC noire (7–12 V)</strong> visible dans la scène 3D (ou via un chargeur USB 5 V).</span></p>`
           : ''
       }
 
       ${step.tip ? `<p class="tip">${icons.bulb}<span>${escapeHtml(step.tip)}</span></p>` : ''}
+
+      ${stepIndex === total - 1 || step.id === 'test' ? testSimulatorTemplate(guide, sim) : ''}
 
       <section class="trouble-box">
         <h3 class="trouble-box__title">${icons.tool}<span>Dépannage rapide</span></h3>
@@ -312,16 +452,23 @@ export function codeCardTemplate(guide) {
 
 /* ---------- Guides pas à pas des projets du catalogue ---------- */
 
-function writtenStepPanelTemplate(step, stepIndex, view) {
+function writtenStepPanelTemplate(step, stepIndex, view, guide) {
+  const total = guide?.steps?.length || 0
+  const sim = view.sim || {}
   const partsHtml = step.parts
     .map(({ id, qty }) => {
       const p = view.partsMap[id]
       if (!p) return ''
       const has = view.owned.has(id)
+      const quickAdd =
+        !has && partsById[id]
+          ? `<button type="button" class="btn btn--ghost btn--sm step-part__add" data-action="quick-add-part" data-part-id="${escapeHtml(id)}">+ J'ai cette pièce</button>`
+          : ''
       return `<li class="step-part${has ? '' : ' is-missing'}">
         <span class="step-part__art">${hasThumb(p) ? thumbImg(p, 'step-part__thumb') : partArt(p)}</span>
         <span class="step-part__name">${escapeHtml(p.name)}</span>
         <span class="step-part__qty">${has ? `× ${qty}` : 'manquant'}</span>
+        ${quickAdd}
       </li>`
     })
     .join('')
@@ -360,6 +507,8 @@ function writtenStepPanelTemplate(step, stepIndex, view) {
       </section>
 
       ${step.tip ? `<p class="tip">${icons.bulb}<span>${escapeHtml(step.tip)}</span></p>` : ''}
+
+      ${total && (stepIndex === total - 1 || step.id === 'test') ? testSimulatorTemplate(guide, sim, { inModal: true }) : ''}
 
       <section class="trouble-box">
         <h3 class="trouble-box__title">${icons.tool}<span>Dépannage rapide</span></h3>
@@ -506,7 +655,7 @@ export function writtenGuideTemplate(projectItem, guide, { stepIndex = 0, tab = 
           <ol class="stepper" aria-label="Aller à une étape">${dots}</ol>
         </div>
         <div class="wg-grid">
-          <div class="wg-main">${writtenStepPanelTemplate(step, index, view)}</div>
+          <div class="wg-main">${writtenStepPanelTemplate(step, index, view, guide)}</div>
           <aside class="wg-side" aria-label="Matériel du montage">
             <section class="panel">
               <h3 class="wg-side__title">${icons.box}<span>Matériel du montage</span></h3>

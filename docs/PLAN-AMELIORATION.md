@@ -121,3 +121,10 @@ Remarques sans gravité : `?guide=nexistepas&etape=999` ne plante pas et restaur
 ---
 
 *Limites du test : Edge headless avec rendu logiciel (pas de vrai GPU), pas de téléphone ni de tablette physiques, pas de lecteur d'écran, orbite 3D au doigt non testée, mode hors ligne non testé, mesures de performance en mode développement (les temps de production seront plus courts).*
+
+## Mise à jour visuelle & ergonomique (28 décembre 2026)
+
+- **Nyx UI Liquid Glass (`src/styles/glass-nyx.css`, `src/styles/tokens.css`, `index.html`)** : 4 presets calibrés (`.nyx-dome`, `.nyx-prism`, `.nyx-crystal`, `.nyx-frost`), banque de filtres SVG optiques (`#nyx-refract-dome`, `#nyx-refract-prism`) sous `@supports`, budget strict sans imbrication de `backdrop-filter`, repli obsidienne élevé sur `html.low-power` et `prefers-reduced-transparency` / `prefers-contrast`.
+- **Glassmorphism Motion (`src/ui-motion.js`, `src/intro.js`)** : tilt 3D à ressort amorti en `requestAnimationFrame` avec suivi d'angle spéculaire, micro-attraction magnétique sur les boutons principaux, révélation échelonnée `IntersectionObserver` sur les cartes, compression fluide de l'en-tête au défilement et parallaxe cyan/violet sur l'intro vidéo.
+- **Correctifs & UX complétés** : cibles tactiles mobiles ≥ 44 px et dégagement du bouton Aide (n° 6), champ `utility` et parité « Aperçu » pour la station météo (n° 7), carte d'accueil 3 étapes mémorisée dans `pinpilot_v1.onboarded`, liaison tableau de câblage ↔ scène 3D (`highlightWire`), et bouton rapide `+ J'ai cette pièce` sur les pièces manquantes du guide.
+- **Améliorations visuelles & fonctionnalités atelier ajoutées** : micro-trame dot-matrix sous les caustiques cyan/violet adaptatives, recherche instantanée dans Montages et Inventaire, puces d'ajout rapide des pièces manquantes sur les cartes du catalogue, mode « Atelier large » dans le Guide 3D, simulateur interactif sur l'étape de test, bloc-notes local par guide (`pinpilot_v1.notes`), export/import JSON d'inventaire, et fiche de câblage imprimable A4 (`@media print`).

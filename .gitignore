@@ -8,4 +8,7 @@ dist/
 .gemini/
 .impeccable/
 skills-lock.json
+__pycache__/
+*.pyc
+
 

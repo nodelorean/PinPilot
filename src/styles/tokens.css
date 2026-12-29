@@ -17,8 +17,8 @@
   /* Encre et bordures */
   --ink: #ffffff;
   --ink-secondary: #d4d7df;
-  --ink-muted: #8b91a0;
-  --ink-subtle: #646a78;
+  --ink-muted: #9399a8;
+  --ink-subtle: #858c9c;
   --border-subtle: rgba(255, 255, 255, 0.06);
   --border: rgba(255, 255, 255, 0.09);
   --border-strong: rgba(255, 255, 255, 0.22);
@@ -42,7 +42,7 @@
   --danger: #f87171;
   --danger-soft: rgba(248, 113, 113, 0.12);
 
-  /* Liquid Glass (réservé : nav, titre/hero, Vérifier une idée, CTA principaux) */
+  /* Liquid Glass & Nyx UI Optical System */
   --glass-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.03) 100%);
   --glass-bg-strong: linear-gradient(145deg, rgba(22, 25, 34, 0.82) 0%, rgba(8, 10, 15, 0.78) 100%);
   --glass-bg-elevated: linear-gradient(155deg, rgba(26, 30, 42, 0.86) 0%, rgba(9, 11, 17, 0.82) 100%);
@@ -51,6 +51,48 @@
   --glass-refraction: inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 0 0 1px rgba(255, 255, 255, 0.04);
   --glass-blur: blur(18px) saturate(160%);
   --glass-shadow: 0 20px 50px -24px rgba(0, 0, 0, 0.92), var(--glass-specular);
+
+  /* Nyx Glass Presets (dome / prism / crystal / frost + obsidian élevé) */
+  --nyx-dome-bg: linear-gradient(
+    138deg,
+    rgba(255, 255, 255, 0.13) 0%,
+    rgba(34, 211, 238, 0.075) 36%,
+    rgba(168, 85, 247, 0.07) 72%,
+    rgba(8, 11, 19, 0.76) 100%
+  );
+  --nyx-prism-bg: linear-gradient(
+    144deg,
+    rgba(255, 255, 255, 0.11) 0%,
+    rgba(34, 211, 238, 0.08) 32%,
+    rgba(168, 85, 247, 0.07) 70%,
+    rgba(7, 10, 18, 0.78) 100%
+  );
+  --nyx-crystal-bg: linear-gradient(
+    142deg,
+    rgba(255, 255, 255, 0.15) 0%,
+    rgba(34, 211, 238, 0.085) 45%,
+    rgba(8, 12, 21, 0.74) 100%
+  );
+  --nyx-frost-bg: linear-gradient(
+    158deg,
+    rgba(24, 31, 46, 0.82) 0%,
+    rgba(12, 16, 26, 0.82) 55%,
+    rgba(7, 9, 15, 0.88) 100%
+  );
+  --nyx-obsidian-elevated: linear-gradient(
+    152deg,
+    rgba(255, 255, 255, 0.095) 0%,
+    rgba(34, 211, 238, 0.04) 24%,
+    rgba(13, 17, 27, 0.84) 58%,
+    rgba(6, 8, 13, 0.92) 100%
+  );
+  --nyx-rim-cyan: rgba(34, 211, 238, 0.46);
+  --nyx-rim-violet: rgba(168, 85, 247, 0.42);
+  --nyx-rim-white: rgba(255, 255, 255, 0.36);
+  --nyx-blur-dome: blur(22px) saturate(185%) brightness(1.06);
+  --nyx-blur-prism: blur(20px) saturate(185%) brightness(1.05);
+  --nyx-blur-crystal: blur(14px) saturate(190%) brightness(1.08);
+  --nyx-blur-frost: blur(24px) saturate(165%);
 
   /* Typographie (strictement 2 polices web) */
   --font-display: "Space Grotesk Variable", "Space Grotesk", system-ui, -apple-system, sans-serif;

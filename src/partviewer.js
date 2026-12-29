@@ -3,18 +3,19 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { buildPart } from './parts3d.js'
 import { disposeLocal, sharedTex } from './parts3d-common.js'
-import { loadModel, normalizeModel } from './modelcache.js'
+import { loadModel, MODELS } from './modelcache.js'
 import { createStudioEnvironment, MODEL_ENV_INTENSITY, ENV_INTENSITY } from './env-hdri.js'
 import { isSoftwareRenderer } from './gpu-warmup.js'
 import { isLowPower } from './low-power.js'
 import { createViewRenderer } from './warm-renderer.js'
 import { createPostFx } from './postfx.js'
 import { tableTextureDark, tableBumpTexture } from './table-texture.js'
+import { drawSeg } from './scene-demo.js'
 
 const CAM_DIR = new THREE.Vector3(0.8, 0.6, 1.25).normalize()
 const CAM_DIST = 4.55
 
-function screenTexture() {
+function screenTexture(maxAniso = 8) {
   const c = document.createElement('canvas')
   c.width = 640
   c.height = 180
@@ -35,175 +36,65 @@ function screenTexture() {
   ctx.fillText('Presence detectee', 26, 124)
   const t = new THREE.CanvasTexture(c)
   t.colorSpace = THREE.SRGBColorSpace
+  t.flipY = false
+  t.anisotropy = maxAniso
   return t
 }
 
-// Texture 2048×1024 de breadboard ABS mate haute netteté (trous profonds, rails +/-, lettres et numéros).
-function breadboardThumbTexture() {
+function segDisplayTexture(text, width, height = 144, maxAniso = 8) {
   const c = document.createElement('canvas')
-  c.width = 2048
-  c.height = 1024
+  c.width = width
+  c.height = height
   const ctx = c.getContext('2d')
-  ctx.scale(2, 2)
-  ctx.fillStyle = '#ddd6c5'
-  ctx.fillRect(0, 0, 1024, 512)
-  ctx.fillStyle = '#c4baa4'
-  ctx.fillRect(0, 236, 1024, 40)
-  ctx.strokeStyle = '#9e937d'
-  ctx.lineWidth = 4
-  ctx.beginPath()
-  ctx.moveTo(0, 236)
-  ctx.lineTo(1024, 236)
-  ctx.moveTo(0, 276)
-  ctx.lineTo(1024, 276)
-  ctx.stroke()
-  const rail = (y, color) => {
-    ctx.strokeStyle = color
-    ctx.lineWidth = 7
-    ctx.beginPath()
-    ctx.moveTo(16, y)
-    ctx.lineTo(1008, y)
-    ctx.stroke()
-  }
-  rail(24, '#b83229')
-  rail(92, '#1f53a8')
-  rail(420, '#b83229')
-  rail(488, '#1f53a8')
-  const hole = (x, y, r) => {
-    ctx.fillStyle = '#827762'
-    ctx.beginPath()
-    ctx.arc(x, y, r, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = '#241f18'
-    ctx.beginPath()
-    ctx.arc(x, y, r * 0.62, 0, Math.PI * 2)
-    ctx.fill()
-  }
-  for (let i = 0; i < 63; i++) {
-    const x = 22 + i * 15.8
-    for (const y of [44, 74, 438, 468]) hole(x, y, 5.2)
-    for (const y of [122, 145, 168, 191, 214, 298, 321, 344, 367, 390]) hole(x, y, 5.8)
-  }
-  ctx.fillStyle = '#52493b'
-  ctx.font = 'bold 14px monospace'
-  ctx.textAlign = 'center'
-  for (let i = 0; i < 63; i += 5) {
-    ctx.fillText(String(i + 1), 22 + i * 15.8, 108)
-    ctx.fillText(String(i + 1), 22 + i * 15.8, 412)
-  }
-  const letters = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j']
-  const rowYs = [122, 145, 168, 191, 214, 298, 321, 344, 367, 390]
-  ctx.font = 'bold 13px monospace'
-  for (let r = 0; r < 10; r++) {
-    ctx.fillText(letters[r], 10, rowYs[r] + 4)
-    ctx.fillText(letters[r], 1014, rowYs[r] + 4)
-  }
+  drawSeg(ctx, width, height, text)
   const t = new THREE.CanvasTexture(c)
   t.colorSpace = THREE.SRGBColorSpace
-  t.anisotropy = 8
+  t.flipY = false
+  t.anisotropy = maxAniso
   return t
 }
 
-function breadboardThumbBump() {
-  const c = document.createElement('canvas')
-  c.width = 1024
-  c.height = 512
-  const ctx = c.getContext('2d')
-  ctx.fillStyle = '#e0e0e0'
-  ctx.fillRect(0, 0, 1024, 512)
-  ctx.fillStyle = '#9a9a9a'
-  ctx.fillRect(0, 236, 1024, 40)
-  ctx.fillStyle = '#181818'
-  const hole = (x, y, r) => {
-    ctx.beginPath()
-    ctx.arc(x, y, r, 0, Math.PI * 2)
-    ctx.fill()
-  }
-  for (let i = 0; i < 63; i++) {
-    const x = 22 + i * 15.8
-    for (const y of [44, 74, 438, 468]) hole(x, y, 5.2)
-    for (const y of [122, 145, 168, 191, 214, 298, 321, 344, 367, 390]) hole(x, y, 5.8)
-  }
-  const t = new THREE.CanvasTexture(c)
-  t.colorSpace = THREE.NoColorSpace
-  t.anisotropy = 8
-  return t
-}
-
-// Version « studio » des modèles réels : même géométrie que dans le guide, centrée sur l'origine.
-async function buildRealDisplayPart(id) {
-  if (id === 'uno' || id === 'pi') {
-    const model = await loadModel(id === 'pi' ? 'pi' : 'arduino')
-    return normalizeModel(model, { target: 3.43, mode: 'width', center: true })
-  }
-  if (id === 'breadboard') {
-    const model = await loadModel('breadboard')
-    const g = new THREE.Group()
-    const tex = sharedTex('viewer:bbTex', breadboardThumbTexture)
-    const bump = sharedTex('viewer:bbBump', breadboardThumbBump)
-    const plates = []
-    model.traverse((o) => {
-      if (o.isMesh && o.material && o.material.name === 'Breadboard') plates.push(o)
+function bindScreenMesh(root, nodeName, tex, emissiveIntensity) {
+  const target = root.getObjectByName(nodeName)
+  if (!target) return
+  target.traverse((o) => {
+    if (!o.isMesh) return
+    o.userData.noWireframe = true
+    const oldMat = o.material
+    o.material = new THREE.MeshStandardMaterial({
+      name: oldMat?.name || nodeName,
+      map: tex,
+      emissive: 0xffffff,
+      emissiveMap: tex,
+      emissiveIntensity,
+      roughness: 0.22,
+      metalness: 0.0,
     })
-    for (const o of plates) {
-      o.material = new THREE.MeshStandardMaterial({
-        name: 'Breadboard',
-        map: tex,
-        bumpMap: bump,
-        bumpScale: 0.015,
-        color: 0xd8d1c2,
-        roughness: 0.8,
-        metalness: 0,
-        envMapIntensity: 0.35,
-      })
-      g.add(o)
-    }
-    if (!g.children.length) throw new Error('Plaque introuvable')
-    return normalizeModel(g, { target: 8.25, mode: 'width', center: true })
-  }
-  if (SCULTA_DISPLAY_IDS.has(id)) {
-    const model = await loadModel(id)
-    const target = id === 'hcsr' ? 2.8 : id === 'dht' ? 2.0 : id === 'servo' || id === 'relay' || id === 'joystick' || id === 'motor' || id === 'chip' ? 2.2 : 1.7
-    const wrap = normalizeModel(model, { target, mode: 'max', center: true })
-    return wrap
-  }
-  // LCD 1602 : écran vers +Z, broches en bas, écran dynamique devant la vitre.
-  const model = await loadModel('lcd')
-  const inner = new THREE.Group()
-  inner.add(model)
-  inner.rotation.x = Math.PI / 2
-  const pivot = new THREE.Group()
-  pivot.add(inner)
-  pivot.rotation.z = Math.PI
-  // Normalisation par Box3 : l'écran fait 4 unités de large et son centre est ramené sur l'origine.
-  const normalized = normalizeModel(pivot, { target: 4.0, mode: 'width', center: true })
-  const g = new THREE.Group()
-  g.add(normalized)
-  const tex = screenTexture()
-  const screen = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.2, 0.9),
-    new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.42, roughness: 0.25 }),
-  )
-  const fittedSize = new THREE.Vector3(4.0, 0, 0)
-  new THREE.Box3().setFromObject(normalized).getSize(fittedSize)
-  screen.position.set(0, 0, fittedSize.z / 2 + 0.008)
-  screen.userData.noWireframe = true
-  g.add(screen)
-  return g
+    if (Array.isArray(oldMat)) oldMat.forEach((m) => m?.dispose?.())
+    else oldMat?.dispose?.()
+  })
 }
 
-const SCULTA_DISPLAY_IDS = new Set([
-  'hcsr', 'dht', 'pot', 'servo', 'relay', 'joystick', 'motor', 'button',
-  'buzzer-on', 'buzzer-passive', 'ldr', 'ir', 'chip',
-])
+// Modèles Blender GLB chargés à l'échelle 1.0 (repère PinPilot : +Y haut, +Z avant).
+async function buildRealDisplayPart(id, maxAniso = 8) {
+  const model = await loadModel(id)
+  if (id === 'lcd') {
+    bindScreenMesh(model, 'lcd_screen', screenTexture(maxAniso), 0.45)
+  } else if (id === 'seg1') {
+    bindScreenMesh(model, 'seg_display', segDisplayTexture('8', 80, 144, maxAniso), 0.72)
+  } else if (id === 'seg4') {
+    bindScreenMesh(model, 'seg_display', segDisplayTexture('12:34', 296, 144, maxAniso), 0.72)
+  }
+  return model
+}
 
 export async function buildDisplayPart(part, maxAniso = 8) {
   const id = typeof part === 'string' ? part : part.id
   let group = null
   let isReal = false
-  if (id === 'uno' || id === 'breadboard' || id === 'lcd' || id === 'pi' || SCULTA_DISPLAY_IDS.has(id)) {
+  if (MODELS[id]) {
     try {
-      group = await buildRealDisplayPart(id)
+      group = await buildRealDisplayPart(id, maxAniso)
       isReal = Boolean(group)
     } catch {
       group = null
@@ -224,7 +115,7 @@ export async function buildDisplayPart(part, maxAniso = 8) {
         if (typeof m.metalness === 'number' && m.metalness > 0.6) {
           m.metalness = 0.85
           m.roughness = Math.max(m.roughness ?? 0.25, 0.24)
-        } else if (m.name === 'PCB_Blue' || m.name === 'PCB_Green' || m.name === 'M_PcbBlue') {
+        } else if (m.name === 'M_PCB_Blue' || m.name === 'M_PCB_Green' || m.name === 'M_PCB_Black' || m.name === 'PCB_Blue' || m.name === 'PCB_Green' || m.name === 'M_PcbBlue') {
           m.roughness = Math.max(m.roughness ?? 0.46, 0.45)
         }
       }

@@ -373,7 +373,8 @@ function makeLedController(getObj, kind = 'plain') {
     mats = []
     base = []
     const seen = new Set()
-    obj.traverse((m) => {
+    const targetRoot = obj.getObjectByName('led_lens') || obj
+    targetRoot.traverse((m) => {
       if (!m.isMesh || !m.material) return
       const list = Array.isArray(m.material) ? m.material : [m.material]
       list.forEach((mat, idx) => {
@@ -520,25 +521,45 @@ function makeLcdController(def) {
 // Afficheur 7 segments : texture canvas dédiée qu'on redessine pour chaque valeur.
 function makeSegController(part) {
   let mesh = null
-  part.obj.traverse((m) => {
-    if (mesh || !m.isMesh || !m.material || !m.material.map) return
-    const img = m.material.map.image
-    if (img && typeof img.getContext === 'function' && img.width >= 64 && img.height >= 100 && img.height <= 200) mesh = m
-  })
+  let isBlenderSeg = false
+  const named = part.obj.getObjectByName('seg_display')
+  if (named) {
+    named.traverse((m) => {
+      if (!mesh && m.isMesh && m.material) mesh = m
+    })
+    isBlenderSeg = Boolean(mesh)
+  }
+  if (!mesh) {
+    part.obj.traverse((m) => {
+      if (mesh || !m.isMesh || !m.material || !m.material.map) return
+      const img = m.material.map.image
+      if (img && typeof img.getContext === 'function' && img.width >= 64 && img.height >= 100 && img.height <= 200) mesh = m
+    })
+  }
   if (!mesh) return null
   const origMap = mesh.material.map
   const origMat = mesh.material
-  const W = origMap.image.width
-  const H = origMap.image.height
+  const img = origMap?.image
+  const hasCanvas = img && typeof img.getContext === 'function'
+  const W = !isBlenderSeg && hasCanvas ? img.width : 296
+  const H = !isBlenderSeg && hasCanvas ? img.height : 144
   const canvas = document.createElement('canvas')
   canvas.width = W
   canvas.height = H
   const ctx = canvas.getContext('2d')
   const tex = new THREE.CanvasTexture(canvas)
   tex.colorSpace = THREE.SRGBColorSpace
+  tex.flipY = isBlenderSeg ? false : (origMap?.flipY ?? true)
   tex.anisotropy = 8
   const mat = origMat.clone()
   mat.map = tex
+  if (isBlenderSeg) {
+    mat.emissiveMap = tex
+    mat.emissive.setHex(0xffffff)
+    mat.emissiveIntensity = 0.72
+  } else if (mat.emissiveMap) {
+    mat.emissiveMap = tex
+  }
   mat.userData = { ...(origMat.userData || {}), shared: false }
   mat.needsUpdate = true
   mesh.material = mat
@@ -733,12 +754,12 @@ const RECIPES = {
     const P = 8
     const block = makeBlock(0xc9915a)
     const sensor = kit.pos('hcsr')
-    kit.addActor(block, [sensor[0], 0, sensor[2] + 1.9], 0)
+    kit.addActor(block, [sensor[0], 0, 3.2], 0)
     return {
       update(time) {
         const t = time % P
         const d01 = 0.5 - 0.5 * Math.cos((2 * Math.PI * t) / P) // 0 loin → 1 tout près
-        block.position.set(sensor[0], 0, sensor[2] + 0.86 + (1 - d01) * 1.1)
+        block.position.set(sensor[0], 0, 1.95 + (1 - d01) * 1.25)
         kit.sonar('hcsr', true, t)
         if (d01 > 0.6) kit.led('led-red', C.red, 1)
         else kit.ledOff('led-red')
@@ -860,13 +881,13 @@ const RECIPES = {
     const PASSES = [1.8, 5.2, 8.6]
     const block = makeBlock(0x7d9d6a, 0.72, 0.74, 0.5)
     const sensor = kit.pos('hcsr')
-    kit.addActor(block, [sensor[0], 0, sensor[2] + 1.9], 0)
+    kit.addActor(block, [sensor[0], 0, 3.17], 0)
     return {
       update(time) {
         const t = time % P
         let near = 0
         for (const p of PASSES) near = Math.max(near, Math.max(0, 1 - Math.abs(t - p) / 1.5))
-        block.position.set(sensor[0], 0, sensor[2] + 0.8 + (1 - near) * 1.1)
+        block.position.set(sensor[0], 0, 1.92 + (1 - near) * 1.25)
         kit.sonar('hcsr', true, t)
         const count = PASSES.filter((p) => t >= p).length
         const shown = t > 10.0 ? 0 : count
@@ -1175,8 +1196,10 @@ export function createDemo(opts) {
         partCtrls.set(key, s)
         resetters.push(() => stick.rotation.copy(s.base))
       }
-      s.stick.rotation.z = s.base.z - x * 0.5
-      s.stick.rotation.x = s.base.x + y * 0.42
+      const tx = Math.max(-1, Math.min(1, x))
+      const ty = Math.max(-1, Math.min(1, y))
+      s.stick.rotation.z = s.base.z - tx * 0.28
+      s.stick.rotation.x = s.base.x + ty * 0.28
     },
     motor(id, index, speed, t) {
       const key = `motor:${id}:${index}`
@@ -1200,19 +1223,28 @@ export function createDemo(opts) {
         const p = partAt(id, index)
         if (!p) return
         let ledMat = null
-        p.obj.traverse((m) => {
-          if (ledMat || !m.isMesh || !m.material || !m.material.emissive) return
-          const e = m.material.emissive
-          if (e.r + e.g + e.b > 0.05) {
-            let mat = m.material
-            if (mat.userData && mat.userData.shared) {
-              mat = mat.clone()
-              mat.userData = { ...(m.material.userData || {}), shared: false }
-              m.material = mat
-            }
-            ledMat = mat
+        const cloneMat = (m) => {
+          let mat = m.material
+          if (mat.userData && mat.userData.shared) {
+            mat = mat.clone()
+            mat.userData = { ...(m.material.userData || {}), shared: false }
+            m.material = mat
           }
-        })
+          return mat
+        }
+        const namedLed = p.obj.getObjectByName('status_led')
+        if (namedLed) {
+          namedLed.traverse((m) => {
+            if (!ledMat && m.isMesh && m.material && m.material.emissive) ledMat = cloneMat(m)
+          })
+        }
+        if (!ledMat) {
+          p.obj.traverse((m) => {
+            if (ledMat || !m.isMesh || !m.material || !m.material.emissive) return
+            const e = m.material.emissive
+            if (e.r + e.g + e.b > 0.05) ledMat = cloneMat(m)
+          })
+        }
         if (!ledMat) return
         s = { mat: ledMat, base: ledMat.emissiveIntensity ?? 0.8 }
         partCtrls.set(key, s)
@@ -1228,9 +1260,13 @@ export function createDemo(opts) {
       if (!s) {
         const p = partAt(id)
         if (!p) return
-        const groups = p.obj.children.filter((c) => c.isGroup)
-        const remote = groups[groups.length - 1]
-        if (!remote || remote === groups[0]) return
+        let remote = p.obj.userData.remotePivot || null
+        if (!remote) {
+          const groups = p.obj.children.filter((c) => c.isGroup)
+          const cand = groups[groups.length - 1]
+          if (cand && cand !== groups[0]) remote = cand
+        }
+        if (!remote) return
         s = { remote, base: remote.rotation.clone() }
         partCtrls.set(key, s)
         resetters.push(() => remote.rotation.copy(s.base))

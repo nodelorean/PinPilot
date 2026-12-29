@@ -18,6 +18,9 @@ const ARROW_SVG =
 const CHEVRON_SVG =
   '<svg class="hero-cue__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>'
 
+const REPLAY_SVG =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>'
+
 const CHAPTERS = [
   {
     kicker: '01 · Tes pièces',
@@ -75,8 +78,8 @@ function buildMarkup({ skipIntro }) {
           class="hero-video"
           id="hero-video"
           poster="${poster}"
-          width="640"
-          height="360"
+          width="1280"
+          height="720"
           muted
           playsinline
           webkit-playsinline
@@ -90,13 +93,18 @@ function buildMarkup({ skipIntro }) {
 
       <div class="hero-finale" id="hero-finale" aria-hidden="true">
         <div class="hero-finale__copy">
-          <p class="hero-finale__brand">
-            <span>PinPilot</span>
-            <span class="hero-finale__eyes" aria-hidden="true">
-              <span class="hero-finale__eye hero-finale__eye--cyan"></span>
-              <span class="hero-finale__eye hero-finale__eye--violet"></span>
-            </span>
-          </p>
+          <div class="hero-finale__top">
+            <p class="hero-finale__brand">
+              <span>PinPilot</span>
+              <span class="hero-finale__eyes" aria-hidden="true">
+                <span class="hero-finale__eye hero-finale__eye--cyan"></span>
+                <span class="hero-finale__eye hero-finale__eye--violet"></span>
+              </span>
+            </p>
+            <button class="hero-replay" type="button" data-hero-action="replay-intro" aria-label="Revoir l'animation d'intro">
+              ${REPLAY_SVG}<span>Revoir</span>
+            </button>
+          </div>
           <h1 class="hero-finale__headline">
             <span class="hero-finale__line">Don’t buy it,</span>
             <span class="hero-finale__line">build it.</span>
@@ -337,7 +345,8 @@ function initHeroVideo(rootEl) {
       flushSeek()
     }
 
-    // 2. Courts titres HTML + pastilles de chapitres pendant la séquence
+    // 2. Courts titres HTML + pastilles de chapitres pendant la séquence (avec entrée flou -> net + lueur)
+    const noMotion = reduceMotion.matches
     for (let i = 0; i < CHAPTERS.length; i++) {
       const ch = CHAPTERS[i]
       const el = chapterEls[i]
@@ -345,8 +354,13 @@ function initHeroVideo(rootEl) {
       const fadeIn = smoothstep(ch.start, ch.peak, p)
       const fadeOut = 1 - smoothstep(ch.peak + 0.08, ch.end, p)
       const alpha = fadeIn * fadeOut
+      const blurAmt = noMotion ? 0 : (1 - fadeIn) * 6
       el.style.opacity = alpha.toFixed(3)
-      el.style.transform = `translate3d(0, ${((1 - fadeIn) * 14 - (1 - fadeOut) * 10).toFixed(1)}px, 0)`
+      el.style.setProperty('--chapter-glow', alpha.toFixed(3))
+      el.style.transform = noMotion
+        ? 'translate3d(0, 0, 0)'
+        : `translate3d(0, ${((1 - fadeIn) * 14 - (1 - fadeOut) * 10).toFixed(1)}px, 0)`
+      el.style.filter = blurAmt > 0.1 ? `blur(${blurAmt.toFixed(1)}px)` : 'none'
       const dot = chapterDots[i]
       if (dot) dot.classList.toggle('is-active', alpha > 0.35)
     }
@@ -355,7 +369,7 @@ function initHeroVideo(rootEl) {
     const finaleT = smoothstep(0.72, 0.94, p)
     const videoBlur = finaleT * 6.5
     const videoOpacity = 1 - finaleT * 0.24
-    const sloganBlur = (1 - finaleT) * 10
+    const sloganBlur = noMotion ? 0 : (1 - finaleT) * 10
     const mobile = window.innerWidth <= 820
 
     if (stage) {
@@ -375,26 +389,29 @@ function initHeroVideo(rootEl) {
     if (finale) {
       finale.style.opacity = finaleT.toFixed(3)
       finale.style.filter = sloganBlur > 0.1 ? `blur(${sloganBlur.toFixed(1)}px)` : 'none'
-      const sc = 0.97 + finaleT * 0.03
-      finale.style.transform = mobile
-        ? `translate3d(0, ${((1 - finaleT) * 14).toFixed(1)}px, 0) scale(${sc.toFixed(3)})`
-        : `translate3d(${((1 - finaleT) * -14).toFixed(1)}px, 0, 0) scale(${sc.toFixed(3)})`
+      const sc = noMotion ? 1 : 0.97 + finaleT * 0.03
+      finale.style.transform = noMotion
+        ? 'translate3d(0, 0, 0)'
+        : mobile
+          ? `translate3d(0, ${((1 - finaleT) * 14).toFixed(1)}px, 0) scale(${sc.toFixed(3)})`
+          : `translate3d(${((1 - finaleT) * -14).toFixed(1)}px, 0, 0) scale(${sc.toFixed(3)})`
       const interactive = finaleT > 0.6
       finale.classList.toggle('is-interactive', interactive)
       finale.setAttribute('aria-hidden', interactive ? 'false' : 'true')
     }
 
-    // Halos cyan & violet synchronisés à l'allumage des yeux du robot (progress 0.56 → 0.92)
+    // Halos cyan & violet : parallaxe verticale subtile + allumage synchronisé aux yeux du robot (0.56 → 0.92)
     const eyeIgnition = smoothstep(0.56, 0.88, p)
     const haloShiftX = mobile ? 0 : finaleT * 18
+    const haloShiftY = noMotion ? 0 : (0.5 - p) * 28
     const haloScale = 0.88 + eyeIgnition * 0.22
     if (glowCyan) {
       glowCyan.style.opacity = (0.08 + eyeIgnition * 0.84).toFixed(3)
-      glowCyan.style.transform = `translate3d(${haloShiftX.toFixed(2)}vw, 0, 0) scale(${haloScale.toFixed(3)})`
+      glowCyan.style.transform = `translate3d(${haloShiftX.toFixed(2)}vw, ${haloShiftY.toFixed(1)}px, 0) scale(${haloScale.toFixed(3)})`
     }
     if (glowViolet) {
       glowViolet.style.opacity = (0.06 + smoothstep(0.62, 0.92, p) * 0.86).toFixed(3)
-      glowViolet.style.transform = `translate3d(${haloShiftX.toFixed(2)}vw, 0, 0) scale(${haloScale.toFixed(3)})`
+      glowViolet.style.transform = `translate3d(${haloShiftX.toFixed(2)}vw, ${(-haloShiftY * 0.7).toFixed(1)}px, 0) scale(${haloScale.toFixed(3)})`
     }
     if (cue) cue.style.opacity = (1 - smoothstep(0.01, 0.08, p)).toFixed(3)
     if (skipBtn) {

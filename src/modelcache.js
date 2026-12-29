@@ -3,31 +3,57 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
 const MODEL_BASE = `${import.meta.env.BASE_URL}models/`
-const MODEL_CACHE = 'pinpilot-models-v5'
+const MODEL_CACHE = 'pinpilot-models-v8'
 const buffers = new Map()
 let dracoLoader = null
 
 export const MODELS = {
-  arduino: 'microcontroller-dev-board.glb',
-  lcd: 'lcd-display-module.glb',
-  breadboard: 'breadboard-with-jumper-wires.glb',
-  leds: 'through-hole-leds.glb',
-  pi: 'single-board-computer.glb',
-  dupont: 'sculta/dupont-housing.glb',
-  hcsr: 'sculta/hc-sr04.glb',
-  dht: 'sculta/dht11.glb',
-  pot: 'sculta/potentiometer.glb',
-  chassis: 'sculta/kit-chassis.glb',
-  servo: 'sculta/servo-sg90.glb',
-  relay: 'sculta/relay-5v.glb',
-  joystick: 'sculta/joystick-ky023.glb',
-  motor: 'sculta/motor-dc.glb',
-  button: 'sculta/tactile-button.glb',
-  'buzzer-on': 'sculta/buzzer-active.glb',
-  'buzzer-passive': 'sculta/buzzer-passive.glb',
-  ldr: 'sculta/ldr-gl5528.glb',
-  ir: 'sculta/ir-vs1838b.glb',
-  chip: 'sculta/ic-dip16.glb',
+  // 27 pièces du kit
+  uno: 'blender/uno.glb',
+  breadboard: 'blender/breadboard.glb',
+  power: 'blender/power.glb',
+  'wires-mm': 'blender/wires-mm.glb',
+  'wires-fm': 'blender/wires-fm.glb',
+  lcd: 'blender/lcd.glb',
+  seg1: 'blender/seg1.glb',
+  seg4: 'blender/seg4.glb',
+  dht: 'blender/dht.glb',
+  hcsr: 'blender/hcsr.glb',
+  ldr: 'blender/ldr.glb',
+  joystick: 'blender/joystick.glb',
+  ir: 'blender/ir.glb',
+  button: 'blender/button.glb',
+  pot: 'blender/pot.glb',
+  servo: 'blender/servo.glb',
+  relay: 'blender/relay.glb',
+  motor: 'blender/motor.glb',
+  'led-red': 'blender/led-red.glb',
+  'led-green': 'blender/led-green.glb',
+  'led-yellow': 'blender/led-yellow.glb',
+  'led-blue': 'blender/led-blue.glb',
+  'led-rgb': 'blender/led-rgb.glb',
+  resistor: 'blender/resistor.glb',
+  'buzzer-on': 'blender/buzzer-on.glb',
+  'buzzer-passive': 'blender/buzzer-passive.glb',
+  chip: 'blender/chip.glb',
+  // 11 pièces bonus hors kit
+  oled: 'blender/oled.glb',
+  pir: 'blender/pir.glb',
+  dht22: 'blender/dht22.glb',
+  rotary: 'blender/rotary.glb',
+  soil: 'blender/soil.glb',
+  stepper: 'blender/stepper.glb',
+  uln2003: 'blender/uln2003.glb',
+  transistor: 'blender/transistor.glb',
+  capacitor: 'blender/capacitor.glb',
+  diode: 'blender/diode.glb',
+  pi: 'blender/pi.glb',
+  // Auxiliaires de câblage & alimentation
+  dupont: 'blender/dupont-housing.glb',
+  'usb-power': 'blender/usb-power-cable.glb',
+  'battery-9v': 'blender/battery-9v.glb',
+  // Alias rétrocompatibilité
+  arduino: 'blender/uno.glb',
 }
 
 // Les GLB actuels ne sont pas compressés : le décodeur Draco n'est téléchargé que si un
@@ -146,7 +172,7 @@ export function normalizeModel(object, { target, mode = 'width', center = true, 
 }
 
 // Préchargement (temps mort ou survol) : télécharge et met en cache les modèles sans bloquer l'affichage.
-export function preloadModels(names = ['arduino', 'breadboard', 'lcd', 'leds']) {
+export function preloadModels(names = ['uno', 'breadboard', 'lcd', 'led-red', 'led-green', 'led-yellow']) {
   for (const name of names) {
     fetchModelBuffer(MODELS[name] || name).catch(() => null)
   }
